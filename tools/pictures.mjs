@@ -41,6 +41,19 @@ const PICTURES = {
     await page.locator('.message', { hasText: 'Surprise!' }).locator('p').tap();
     return card(await cut(page, page.locator('.game')), 'left: 50px; width: 300px; bottom: 20px; border-radius: 18px');
   },
+  managing: async (page) => {
+    await signIn(page.context(), annas); // It's her group, so she sees the switches.
+    await page.goto(`${BASE}/g/${id}`);
+    await page.locator('.group-name').tap();
+    await page.getByRole('menuitem', { name: 'Edit group' }).tap();
+    await page.locator('dialog :is(header, h3, p)').evaluateAll((parts) => parts.forEach((it) => (it.style.display = 'none')));
+    return card(await cut(page, page.locator('.dialog')), 'left: 40px; width: 320px; top: 50%; translate: 0 -50%; border-radius: 18px');
+  },
+};
+
+const signIn = (app, login) => {
+  const [name, value] = login.split('=');
+  return app.addCookies([{ name, value, url: BASE.replace('http:', 'https:'), httpOnly: true, secure: true, sameSite: 'Strict' }]);
 };
 
 /** A piece of the app: an element, or a part of the page. */
@@ -57,6 +70,7 @@ const { invite } = await anna.next('welcome');
 const { cookie } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
 const bo = connect(id, cookie);
 await bo.next('welcome');
+anna.send({ type: 'let-manage', member: 2, manages: true });
 let table;
 do {
   anna.send({ type: 'new-game', against: 2 });
@@ -87,8 +101,7 @@ await bo.next('read');
 async function take(name, dark) {
   const colorScheme = dark ? 'dark' : 'light';
   const app = await browser.newContext({ viewport: { width: 400, height: 1100 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, colorScheme, locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
-  const [key, value] = cookie.split('=');
-  await app.addCookies([{ name: key, value, url: BASE.replace('http:', 'https:'), httpOnly: true, secure: true, sameSite: 'Strict' }]);
+  await signIn(app, cookie);
   const page = await app.newPage();
   await page.goto(`${BASE}/g/${id}/${table.id}`);
   await page.locator('.message').first().waitFor();

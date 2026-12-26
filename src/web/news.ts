@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'managing',
+    day: '2026-12-26',
+    icon: 'edit',
+    headline: 'Rename your group, and pick who helps run it',
+    text: [
+      'If you started a group, tap its name and choose Edit group. There you can give it a new name, remove someone, and switch on who else may do that.',
+      'When the one who started a group leaves, it passes to whoever has been there longest.',
+    ],
+    picture: 'The name of a group in a field, and its people: you as the owner, and Bo, who can manage.',
+  },
+  {
     id: 'messages',
     day: '2026-12-26',
     icon: 'bell',
