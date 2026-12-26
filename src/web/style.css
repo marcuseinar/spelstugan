@@ -315,7 +315,11 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .promotion button { position: relative; flex: 1; border: 0; }
 .piece.slides { z-index: 1; animation: slide 0.28s var(--glide); }
 .square:has(.slides) { z-index: 1; }
-.status { width: 100%; min-height: 52px; padding: 4px 16px; display: flex; align-items: center; gap: 12px; font-size: 16px; }
+.status { width: 100%; min-height: 52px; padding: 4px 16px; display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.steps { flex: none; margin-left: -10px; display: flex; }
+.steps .icon-button { width: 42px; }
+.steps .icon { width: 21px; }
+.your-move { background: var(--turn); color: #fff; }
 .mini-board .light { fill: #e6eadf; }
 .mini-board .dark { fill: #86a38f; }
 .mini-board .last { fill: #e3d489; }

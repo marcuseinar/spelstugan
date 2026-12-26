@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 const ICONS = {
   back: 'M15 5l-7 7 7 7',
+  forward: 'M9 5l7 7-7 7',
   send: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
   add: 'M12 5v14M5 12h14',

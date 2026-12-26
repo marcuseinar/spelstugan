@@ -26,15 +26,15 @@ function Piece({ type, white, from }: { type: PieceSymbol; white: boolean; from?
   );
 }
 
-/** How far each piece in the last move came, in squares. Castling moves two. */
-function comingFrom(last: Move | undefined, flipped: boolean): ReadonlyMap<string, From> {
-  if (!last) return new Map();
-  const rank = last.from[1];
-  const moved: string[][] = [[last.from, last.to]];
-  if (last.isKingsideCastle()) moved.push([`h${rank}`, `f${rank}`]);
-  if (last.isQueensideCastle()) moved.push([`a${rank}`, `d${rank}`]);
+/** How far each piece in a move came, in squares, or has to go back when it is undone. Castling moves two. */
+function comingFrom(move: Move | undefined, undone: boolean, flipped: boolean): ReadonlyMap<string, From> {
+  if (!move) return new Map();
+  const rank = move.from[1];
+  const moved: string[][] = [[move.from, move.to]];
+  if (move.isKingsideCastle()) moved.push([`h${rank}`, `f${rank}`]);
+  if (move.isQueensideCastle()) moved.push([`a${rank}`, `d${rank}`]);
   const way = flipped ? -1 : 1;
-  return new Map(moved.map(([from, to]) => [to!, { right: way * (from!.charCodeAt(0) - to!.charCodeAt(0)), down: way * (Number(to![1]) - Number(from![1])) }]));
+  return new Map(moved.map((squares) => (undone ? squares.toReversed() : squares)).map(([from, to]) => [to!, { right: way * (from!.charCodeAt(0) - to!.charCodeAt(0)), down: way * (Number(to![1]) - Number(from![1])) }]));
 }
 
 /** A small picture of a game, to know it by in a list. */
@@ -68,11 +68,13 @@ interface Props {
   readonly flipped: boolean;
   /** Shows an earlier moment of the game. */
   readonly past: boolean;
+  /** The move that was just taken back to get here, if any. */
+  readonly undone: Move | undefined;
   /** Left out when it isn't your move to make. */
   readonly onMove: ((san: string) => void) | undefined;
 }
 
-export function Board({ position, flipped, past, onMove }: Props) {
+export function Board({ position, flipped, past, undone, onMove }: Props) {
   const [chosen, setPicked] = useState<Square | null>(null);
   const [promoting, setPromoting] = useState<Square | null>(null);
   const picked = onMove ? chosen : null; // What you picked waits while you look back.
@@ -80,7 +82,7 @@ export function Board({ position, flipped, past, onMove }: Props) {
   const moves = picked ? position.moves({ square: picked, verbose: true }) : [];
   const played = useMemo(() => position.history({ verbose: true }), [position]);
   const last = played.at(-1);
-  const moved = useMemo(() => comingFrom(last, flipped), [last, flipped]);
+  const moved = useMemo(() => comingFrom(undone ?? last, undone !== undefined, flipped), [undone, last, flipped]);
 
   const clear = (): void => {
     setPicked(null);
@@ -118,7 +120,7 @@ export function Board({ position, flipped, past, onMove }: Props) {
             disabled={!onMove}
             onClick={() => tap(square)}
           >
-            {piece && <Piece key={moved.has(square) ? played.length : 0} type={piece.type} white={piece.color === 'w'} from={moved.get(square)} />}
+            {piece && <Piece key={moved.has(square) ? `${played.length}${undone ? ' undone' : ''}` : ''} type={piece.type} white={piece.color === 'w'} from={moved.get(square)} />}
           </button>
         );
       })}

@@ -4,6 +4,7 @@ import type { Game } from '../shared/chess';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { Face } from './art';
+import type { Moment } from './GamePanel';
 import { GamePanel } from './GamePanel';
 import type { LiveGroup } from './live';
 import { MenuButton, MessageMenu } from './MessageMenu';
@@ -49,12 +50,6 @@ interface Props {
   readonly back: string | null;
 }
 
-/** An earlier moment in a game, and the message that took you there. */
-interface Moment {
-  readonly ply: number;
-  readonly message: number;
-}
-
 export function ChannelView({ live, state, channel, back }: Props) {
   const title = titleOf(state, channel);
   const [then, setThen] = useState<Moment | null>(null);
@@ -66,7 +61,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
         <Here state={state} />
       </header>
       <div className="table">
-        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then?.ply ?? null} onNow={() => setThen(null)} />}
+        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then} onLook={setThen} />}
         <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={setThen} />
       </div>
     </main>
@@ -130,13 +125,21 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
     toLatest('instant');
   };
 
-  /** Takes the board to the moment a message is about. A second tap on it leads back to now. */
-  const look = ({ target }: MouseEvent, { id, ply }: Message): void => {
+  // While you step through the moves, the chat follows along.
+  useEffect(() => {
+    const rows = [...(scroller.current?.querySelectorAll('.message.chosen') ?? [])];
+    const { top = 0, bottom = 0 } = scroller.current?.getBoundingClientRect() ?? {};
+    const inView = rows.some((row) => row.getBoundingClientRect().top >= top && row.getBoundingClientRect().bottom <= bottom);
+    if (!inView) rows[0]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [then?.ply]);
+
+  /** Takes the board to the moment a message is about. A second tap leads back to now. */
+  const look = ({ target }: MouseEvent, { ply }: Message): void => {
     if (!game || ply === null) return;
     const onLabel = (target as Element).closest('.when') !== null;
     const meantSomethingElse = (target as Element).closest('a, button') !== null || closesKeyboard.current || getSelection()?.isCollapsed === false;
     if (meantSomethingElse && !onLabel) return;
-    onLook(ply >= game.moves.length || then?.message === id ? null : { ply, message: id });
+    onLook(ply >= game.moves.length || then?.ply === ply ? null : { ply, undone: false });
   };
 
   return (
@@ -168,7 +171,7 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
                       game={game}
                       message={message}
                       follows={follows}
-                      chosen={message.id === chosen || message.id === then?.message}
+                      chosen={message.id === chosen || (then !== null && message.ply === then.ply)}
                       onTap={(event) => chosen === null && look(event, message)}
                     >
                       {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
