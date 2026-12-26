@@ -1,0 +1,14 @@
+{
+  "turn": "you",
+  "ask": "Does tap-to-rewind feel right?",
+  "detail": "Tap Anna's \"Nice move!\" in the design and watch the board go back.",
+  "link": { "label": "Open the design", "url": "https://claude.ai/artifact/YFQ9GB1wa7Qnv2QYJwPSjK#play-Game" },
+  "done": 0,
+  "steps": [
+    { "name": "The group", "line": "Join by link, channels, chat" },
+    { "name": "Chess", "line": "Play a friend, others watch" },
+    { "name": "Rewind", "line": "Messages remember the board" },
+    { "name": "Pointing", "line": "Live pointer and saved marks" },
+    { "name": "Notifications", "line": "Your turn, messages to you" }
+  ]
+}
