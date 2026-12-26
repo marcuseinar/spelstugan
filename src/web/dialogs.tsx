@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { isPlayer } from '../shared/chess';
 import { LIMITS } from '../shared/protocol';
 import { Face } from './art';
+import { inApp, onIPhone } from './device';
+import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
@@ -92,33 +94,27 @@ export function AddChannelDialog({ live, state, onClose }: Props) {
   );
 }
 
-export function YouDialog({ live, state, onClose }: Props) {
-  const [leaving, setLeaving] = useState(false);
-  const [erase, setErase] = useState(false);
-  const alone = state.members.filter(({ name }) => name !== null).length === 1;
-  useEffect(() => () => live.apply({ type: 'forget-device-code' }), [live]);
-
-  if (leaving) {
-    return (
-      <Dialog title={`Leave ${state.name}?`} onClose={onClose}>
-        <p>{alone ? "You're the last one here, so the group and everything in it will be deleted." : 'Your name will be deleted. To come back you need a new invite.'}</p>
-        {!alone && (
-          <label className="check">
-            <input type="checkbox" checked={erase} onChange={(event) => setErase(event.target.checked)} />
-            Delete my messages too
-          </label>
-        )}
-        <button type="button" className="danger" onClick={() => live.send({ type: 'leave', erase })}>{alone ? 'Delete the group' : 'Leave'}</button>
-      </Dialog>
-    );
-  }
+/** What is the same in all your groups. */
+export function YouDialog({ live, onClose }: Pick<Props, 'live' | 'onClose'>) {
   return (
     <Dialog title="You and this device" onClose={onClose}>
       <TellSwitch live={live} />
-      <h3>Use on another device</h3>
+      {onIPhone && !inApp && (
+        <button type="button" className="soft" onClick={() => void moveToHomeScreen().then((text) => live.apply({ type: 'notice', text }))}>
+          Add to Home Screen
+        </button>
+      )}
+    </Dialog>
+  );
+}
+
+export function OtherDeviceDialog({ live, state, onClose }: Props) {
+  useEffect(() => () => live.apply({ type: 'forget-device-code' }), [live]);
+  return (
+    <Dialog title="Use on another device" onClose={onClose}>
       {state.deviceCode === null ? (
         <>
-          <p>Get a link that signs you in on another phone or computer.</p>
+          <p>Get a link that signs you in to {state.name} on another phone or computer.</p>
           <button type="button" className="primary" onClick={() => live.send({ type: 'device-code' })}>Get a link</button>
         </>
       ) : (
@@ -127,10 +123,23 @@ export function YouDialog({ live, state, onClose }: Props) {
           <ShareLink link={linkTo('device', live.id, state.deviceCode)} title="Sign in to Spelstugan" />
         </>
       )}
-      <h3>Other groups</h3>
-      <button type="button" onClick={() => go('/')}>All my groups</button>
-      <h3>Leave</h3>
-      <button type="button" onClick={() => setLeaving(true)}>Leave {state.name}</button>
+    </Dialog>
+  );
+}
+
+export function LeaveDialog({ live, state, onClose }: Props) {
+  const [erase, setErase] = useState(false);
+  const alone = state.members.filter(({ name }) => name !== null).length === 1;
+  return (
+    <Dialog title={`Leave ${state.name}?`} onClose={onClose}>
+      <p>{alone ? "You're the last one here, so the group and everything in it will be deleted." : 'Your name will be deleted. To come back you need a new invite.'}</p>
+      {!alone && (
+        <label className="check">
+          <input type="checkbox" checked={erase} onChange={(event) => setErase(event.target.checked)} />
+          Delete my messages too
+        </label>
+      )}
+      <button type="button" className="danger" onClick={() => live.send({ type: 'leave', erase })}>{alone ? 'Delete the group' : 'Leave'}</button>
     </Dialog>
   );
 }

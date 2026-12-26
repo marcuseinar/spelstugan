@@ -39,7 +39,11 @@ function comingFrom(last: Move | undefined, flipped: boolean): ReadonlyMap<strin
 
 /** A small picture of a game, to know it by in a list. */
 export function MiniBoard({ moves, flipped }: { moves: readonly string[]; flipped: boolean }) {
-  const pieces = useMemo(() => positionAfter(moves).board().flat().filter((piece) => piece !== null), [moves]);
+  const { pieces, last } = useMemo(() => {
+    const [position, move] = [positionAfter(moves.slice(0, -1)), moves.at(-1)];
+    const last = move === undefined ? null : position.move(move);
+    return { last, pieces: position.board().flat().filter((piece) => piece !== null) };
+  }, [moves]);
   const place = (square: Square): string => {
     const [right, down] = [square.charCodeAt(0) - 97, 8 - Number(square[1])];
     return `translate(${24 * (flipped ? 7 - right : right)} ${24 * (flipped ? 7 - down : down)})`;
@@ -48,6 +52,7 @@ export function MiniBoard({ moves, flipped }: { moves: readonly string[]; flippe
     <svg className="mini-board" aria-hidden="true" viewBox="0 0 192 192">
       <path className="light" d="M0 0h192v192H0Z" />
       <path className="dark" d={DARK} />
+      {last && [last.from, last.to].map((square) => <path key={square} className="last" transform={place(square)} d="M0 0h24v24H0Z" />)}
       {pieces.map(({ square, type, color }) => <path key={square} className={color === 'w' ? 'white' : 'black'} transform={place(square)} d={DRAWN[type]} />)}
     </svg>
   );

@@ -15,6 +15,9 @@ export type Route =
 
 const PATHS = { join: 'j', device: 'd' } as const;
 
+/** From this width there is room for a list and what you opened in it, side by side: an unfolded phone, a tablet or a computer. Also in style.css. */
+export const WIDE_FROM = 640;
+
 /** Codes sit after the #, which browsers never send, so they stay out of logs and link previews. */
 export function linkTo(at: keyof typeof PATHS, group: string, code: string): string {
   return `${location.origin}/${PATHS[at]}/${group}#${code}`;
@@ -55,6 +58,16 @@ export function go(path: string, { replace = false } = {}): void {
   });
 }
 
+/** To another group, or to what waits for you. These lie next to each other, so nothing slides, and on a phone it leaves no trail to go back through. */
+export function hop(path: string): void {
+  if (path === location.pathname) return;
+  document.documentElement.dataset.going = 'across';
+  go(path, { replace: innerWidth < WIDE_FROM });
+}
+
+/** Where back leads from a channel: to what waits for you if you came from there, otherwise to its group. */
+export const cameFrom = (group: string): string => (history.state?.from === '/' ? '/' : `/g/${group}`);
+
 /** Back to a screen: the one you came from if that was it, so that going back and forth leaves no trail. */
 export function goBack(path: string): void {
   if (history.state?.from !== path) return slide('back', () => go(path, { replace: true }));
@@ -66,7 +79,7 @@ export function goBack(path: string): void {
 
 /** On a phone, the next screen slides in over this one. */
 function slide(way: 'on' | 'back', move: () => void | Promise<void>): void {
-  const still = !document.startViewTransition || innerWidth >= 700 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = !document.startViewTransition || innerWidth >= WIDE_FROM || matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (still) return void move();
   document.documentElement.dataset.going = way;
   document.startViewTransition(async () => {

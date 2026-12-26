@@ -189,4 +189,9 @@ export function titleOf(state: GroupState, { name, game }: Channel): string {
 /** When something last happened in a channel, or 0 when nothing has. */
 export const lastActive = ({ last, game }: Channel): number => Math.max(last?.at ?? 0, game?.at ?? 0);
 
+export const latestFirst = (a: Channel, b: Channel): number => lastActive(b) - lastActive(a) || b.id - a.id;
+
+/** The friends who are here now, besides you. */
+export const othersHere = (state: GroupState): Member[] => state.members.filter(({ id }) => id !== state.you && state.online.includes(id));
+
 export const isYourTurn = (state: GroupState, { game }: Channel): boolean => game !== null && turnOf(game) === state.you;

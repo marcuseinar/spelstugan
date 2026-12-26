@@ -65,7 +65,6 @@ export function TellSwitch({ live }: { live: LiveGroup }) {
   const [busy, setBusy] = useState(false);
   const [news, setNews] = useState<string | null>(null);
   useEffect(prepare, []);
-  if (telling === 'impossible') return null;
   const flip = async (): Promise<void> => {
     setBusy(true);
     setNews(telling === 'on' ? (await turnOff(), null) : await turnOn());
@@ -77,6 +76,7 @@ export function TellSwitch({ live }: { live: LiveGroup }) {
         <strong>Tell me when it's my turn</strong>
         <span className="quiet" role="status">
           {telling === 'home-screen-first' && NEEDS_HOME_SCREEN}
+          {telling === 'impossible' && "This browser can't do that."}
           {telling === 'blocked' && 'Notifications from Spelstugan are turned off in the settings of this device.'}
           {(telling === 'on' || telling === 'off') && (telling === 'off' && news ? news : 'Only on this device. Never while you have the app open.')}
         </span>

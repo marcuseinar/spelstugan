@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { Command, GroupEvent } from '../shared/protocol';
 import { CLOSED } from '../shared/protocol';
 import { forget, keep, recall } from './kept';
@@ -166,10 +165,4 @@ export class LiveGroup {
     }
     this.socket = null;
   }
-}
-
-export function useLiveGroup(id: string): [LiveGroup, GroupState] {
-  const live = useMemo(() => new LiveGroup(id), [id]);
-  useEffect(live.run, [live]);
-  return [live, useSyncExternalStore(live.subscribe, live.current)];
 }

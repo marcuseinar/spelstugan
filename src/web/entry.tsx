@@ -1,13 +1,13 @@
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import type { Invitation, Mine } from '../shared/protocol';
+import type { Invitation } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { post } from './api';
 import type { Someone } from './art';
-import { Cottage, Face, Logo } from './art';
+import { Cottage } from './art';
 import { inApp, onIPhone } from './device';
 import { go, parseLink } from './route';
-import { renew, showWaiting } from './telling';
+import { renew } from './telling';
 import { Dialog, Field, Icon } from './ui';
 import { listOf } from './words';
 
@@ -49,47 +49,19 @@ const Problem = ({ children }: { children: string | null }) => (children ? <p cl
 
 // ---- Start ----------------------------------------------------------------
 
-/** The groups you are in, asked for again whenever you come back to look. */
-function useMine(): readonly Mine[] | null {
-  const [mine, setMine] = useState<readonly Mine[] | null>(null);
-  useEffect(() => {
-    const ask = (): void => {
-      if (document.visibilityState === 'visible') void post<readonly Mine[]>('/mine').then((answer) => setMine((before) => ('ok' in answer ? answer.ok : (before ?? []))));
-    };
-    ask();
-    document.addEventListener('visibilitychange', ask);
-    return () => document.removeEventListener('visibilitychange', ask);
-  }, []);
-  return mine;
-}
-
-export function StartScreen() {
-  const mine = useMine();
-  const [dialog, setDialog] = useState<'start' | 'link' | null>(null);
-  useEffect(() => {
-    if (mine) showWaiting(mine.reduce((sum, { turns }) => sum + turns.length, 0));
-  }, [mine]);
-  if (mine?.length === 0) return <FirstVisit />;
+/** To start a group from inside the app, or to get into one by link. */
+export function NewGroupDialog({ onClose }: { onClose: () => void }) {
+  const [linking, setLinking] = useState(false);
+  if (linking) return <LinkDialog onClose={onClose} />;
   return (
-    <main className="page start">
-      <header className="brand">
-        <Logo />
-        <h1>Spelstugan</h1>
-      </header>
-      <nav aria-label="Your groups" aria-busy={mine === null}>
-        {mine === null ? <div className="card blank" /> : mine.map((group) => <GroupCard key={group.id} group={group} />)}
-      </nav>
-      <footer>
-        <button type="button" className="soft" onClick={() => setDialog('start')}><Icon of="add" />Start a new group</button>
-        <button type="button" className="soft" onClick={() => setDialog('link')}><Icon of="link" />I have a link</button>
-      </footer>
-      {dialog === 'start' && <Dialog title="Start a new group" onClose={() => setDialog(null)}><StartForm /></Dialog>}
-      {dialog === 'link' && <LinkDialog onClose={() => setDialog(null)} />}
-    </main>
+    <Dialog title="Start a new group" onClose={onClose}>
+      <StartForm />
+      <button type="button" className="soft" onClick={() => setLinking(true)}><Icon of="link" />I have a link</button>
+    </Dialog>
   );
 }
 
-function FirstVisit() {
+export function FirstVisit() {
   const [name, setName] = useState('');
   const [linking, setLinking] = useState(false);
   return (
@@ -136,34 +108,6 @@ function LinkDialog({ onClose }: { onClose: () => void }) {
       </form>
     </Dialog>
   );
-}
-
-const MOST_FACES = 3;
-
-function GroupCard({ group }: { group: Mine }) {
-  const { id, name, members, online, you, turns } = group;
-  const others = members.filter((member) => member.id !== you).sort((a, b) => Number(online.includes(b.id)) - Number(online.includes(a.id)));
-  return (
-    <button type="button" className="card" onClick={() => go(`/g/${id}`)}>
-      <span className="grow">
-        <strong>{name}</strong>
-        <span className="quiet">{newsIn(group)}</span>
-      </span>
-      <span className="faces">
-        {others.slice(0, MOST_FACES).map((member) => <Face key={member.id} member={member} look={online.includes(member.id) ? 'lit' : 'dark'} size="small" />)}
-      </span>
-      {turns.length > 0 && <span className="turns" aria-hidden="true">{turns.length}</span>}
-    </button>
-  );
-}
-
-function newsIn({ members, online, you, turns, unread }: Mine): string {
-  const nameOf = (id: number): string => members.find((member) => member.id === id)?.name ?? 'someone';
-  if (turns.length === 1) return `Your turn against ${nameOf(turns[0]!)}`;
-  if (turns.length > 1) return `${turns.length} games wait for you`;
-  if (unread > 0) return unread === 1 ? '1 new message' : `${unread} new messages`;
-  const here = online.filter((id) => id !== you).map(nameOf);
-  return here.length > 0 ? `${listOf(here)} ${here.length === 1 ? 'is' : 'are'} here` : 'Nothing new';
 }
 
 // ---- Coming in by link ------------------------------------------------------

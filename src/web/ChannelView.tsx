@@ -9,7 +9,7 @@ import { MenuButton, MessageMenu } from './MessageMenu';
 import { TellOffer } from './TellMe';
 import { goBack } from './route';
 import type { GroupState } from './state';
-import { memberWith, nameFor, titleOf, writingIn } from './state';
+import { memberWith, nameFor, othersHere, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { dayOf, listOf, timeOf } from './words';
 
@@ -53,8 +53,8 @@ export function ChannelView({ live, state, channel, back }: Props) {
   return (
     <main className="channel">
       <header>
-        {back !== null && <IconButton icon="back" label="Back to the group" onClick={() => goBack(back)} />}
-        <h1>{title}</h1>
+        {back !== null && <IconButton icon="back" label="Back" onClick={() => goBack(back)} />}
+        <h1>{!channel.game && <span className="sign" aria-hidden="true">#</span>}{title}</h1>
         <Here state={state} />
       </header>
       <div className="table">
@@ -69,11 +69,11 @@ const MOST_FACES = 4;
 
 /** Who else is around right now, at a glance. */
 function Here({ state }: { state: GroupState }) {
-  const others = state.online.filter((id) => id !== state.you);
+  const others = othersHere(state);
   if (others.length === 0) return null;
   return (
-    <span className="here" role="img" aria-label={`Here now: ${listOf(others.map((id) => nameFor(state, id)))}`}>
-      {others.slice(0, MOST_FACES).map((id) => <Face key={id} member={memberWith(state, id)} look="lit" size="small" />)}
+    <span className="here" role="img" aria-label={`Here now: ${listOf(others.map(({ id }) => nameFor(state, id)))}`}>
+      {others.slice(0, MOST_FACES).map((member) => <Face key={member.id} member={member} look="lit" size="small" />)}
     </span>
   );
 }

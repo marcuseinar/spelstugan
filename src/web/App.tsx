@@ -1,13 +1,11 @@
-import { GroupScreen } from './GroupScreen';
-import { DeviceScreen, JoinScreen, StartScreen } from './entry';
+import { DeviceScreen, JoinScreen } from './entry';
 import { HomeScreen } from './home';
+import { MainScreen } from './MainScreen';
 import { useRoute } from './route';
 
 export function App() {
   const route = useRoute();
   switch (route.at) {
-    case 'start':
-      return <StartScreen />;
     case 'home':
       return <HomeScreen codes={route.codes} />;
     case 'join':
@@ -15,6 +13,8 @@ export function App() {
     case 'device':
       return <DeviceScreen key={route.group + route.code} {...route} />;
     case 'group':
-      return <GroupScreen key={route.group} id={route.group} channel={route.channel} />;
+      return <MainScreen group={route.group} channel={route.channel} />;
+    case 'start':
+      return <MainScreen group={null} channel={null} />;
   }
 }

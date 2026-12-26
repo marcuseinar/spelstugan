@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Move in a game, tap \"Tell me\", then lock your phone.",
-  "detail": "Your phone can now tell you when it's your turn. On an iPhone, open the app from its Home Screen icon first.",
+  "ask": "Tap between your groups, then unfold your phone.",
+  "detail": "Every group is a cottage, lit while friends are in. \"For you\" gathers every game that waits for your move.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
@@ -9,8 +9,8 @@
   "done": 3,
   "steps": [
     {
-      "name": "The group",
-      "line": "Join by link, channels, chat"
+      "name": "Your groups",
+      "line": "All within reach, channels, chat"
     },
     {
       "name": "Chess",

@@ -1,10 +1,11 @@
 import type { GroupState } from './state';
-import { EMPTY, isYourTurn, lastActive } from './state';
+import { EMPTY, lastActive } from './state';
 
 // Raise this when what's kept changes shape. What an older version kept is then left alone.
 const VERSION = 1;
 const MOST = { channels: 8, messages: 50 };
 const PREFIX = 'group:';
+const ORDER = 'groups';
 const keyFor = (group: string): string => PREFIX + group;
 
 /** The latest of a group, small enough to keep on this device. */
@@ -40,8 +41,10 @@ export const recall = (group: string): GroupState => unpack(trying(() => localSt
 export const keep = (group: string, state: GroupState): void => void trying(() => localStorage.setItem(keyFor(group), pack(state)));
 export const forget = (group: string): void => void trying(() => localStorage.removeItem(keyFor(group)));
 
-/** How many games waited for you in your other groups, when this device last saw them. */
-export function waitingElsewhere(than: string): number {
-  const groups = (trying(() => Object.keys(localStorage)) ?? []).filter((key) => key.startsWith(PREFIX) && key !== keyFor(than));
-  return groups.map((key) => recall(key.slice(PREFIX.length))).reduce((sum, state) => sum + state.channels.filter((channel) => isYourTurn(state, channel)).length, 0);
+/** The groups on this device, in the order you came to them. */
+export function recallOrder(): string[] {
+  const order: string[] = trying(() => JSON.parse(localStorage.getItem(ORDER) ?? '[]')) ?? [];
+  const kept = trying(() => Object.keys(localStorage)) ?? [];
+  return [...new Set([...order, ...kept.filter((key) => key.startsWith(PREFIX)).map((key) => key.slice(PREFIX.length))])];
 }
+export const keepOrder = (groups: readonly string[]): void => void trying(() => localStorage.setItem(ORDER, JSON.stringify(groups)));
