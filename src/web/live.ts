@@ -1,5 +1,5 @@
 import type { Command, GroupEvent } from '../shared/protocol';
-import { CLOSED } from '../shared/protocol';
+import { CLOSED, VERSION } from '../shared/protocol';
 import { forget, keep, recall } from './kept';
 import type { Ended, GroupState, LocalEvent, Pending, Writer } from './state';
 import { reduce } from './state';
@@ -9,6 +9,7 @@ const PATIENCE = 6_000;
 const LONGEST_WAIT = 15_000;
 const KEEP_AFTER = 1_000;
 const TYPING_LASTS = 5_000;
+const FRESH = 10_000;
 const ENDINGS: Readonly<Record<number, Ended>> = {
   [CLOSED.notSignedIn]: 'not-signed-in',
   [CLOSED.noGroup]: 'no-group',
@@ -112,6 +113,7 @@ export class LiveGroup {
       clearTimeout(this.doubt);
       if (data === 'pong') return;
       const event = JSON.parse(data as string) as GroupEvent;
+      if (event.type === 'welcome' && event.version !== VERSION) return this.getNewApp();
       this.apply(event);
       if (event.type === 'welcome') this.catchUp();
     };
@@ -121,6 +123,14 @@ export class LiveGroup {
       this.drop();
       this.apply({ type: 'ended', why });
     };
+  }
+
+  /** A phone can keep the app open for weeks, while the server moves on. Then this gets the app that goes with it. */
+  private getNewApp(): void {
+    if (performance.now() < FRESH) return this.reconnect(); // Just opened and still too old: the new one is on its way.
+    this.drop();
+    this.keepNow();
+    location.reload();
   }
 
   private catchUp(): void {

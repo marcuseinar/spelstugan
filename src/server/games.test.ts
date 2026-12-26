@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Game } from '../shared/chess';
+import type { Game } from '../shared/game';
 import type { Mine } from '../shared/protocol';
 import type { Phone } from './testing';
 import { annasGroup, post } from './testing';
@@ -19,7 +19,7 @@ describe('playing a friend', () => {
     const { phone: bo } = await group.arrive('Bo');
     const { channel, game } = await startGame(group.anna, BO);
     await bo.next('channel');
-    const [white, black] = game.white === ANNA ? [group.anna, bo] : [bo, group.anna];
+    const [white, black] = game.players[0] === ANNA ? [group.anna, bo] : [bo, group.anna];
     return { ...group, bo, channel, game, white, black };
   }
 
@@ -79,6 +79,6 @@ describe('playing a friend', () => {
     await bo.say('Good luck', channel);
     await anna.next('said');
     const annaMoves = white === anna;
-    expect(await mine(cookie)).toMatchObject({ id, you: ANNA, unread: 1, turns: annaMoves ? [BO] : [] });
+    expect(await mine(cookie)).toMatchObject({ id, you: ANNA, unread: 1, turns: annaMoves ? [channel] : [] });
   });
 });

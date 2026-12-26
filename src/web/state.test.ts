@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGame, play } from '../shared/chess';
+import { newGame, play } from '../shared/game';
 import type { GroupEvent, Message } from '../shared/protocol';
 import type { GroupState, LocalEvent } from './state';
 import { pack, unpack } from './kept';
@@ -12,11 +12,11 @@ const page = (ids: number[], before?: number): GroupEvent => ({
 });
 
 const welcome: GroupEvent = {
-  type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
+  type: 'welcome', version: 1, you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
   channels: [
     { id: 1, name: 'general', unread: 0, read: 0, game: null, last: null },
-    { id: 2, name: '', unread: 0, read: 0, game: newGame(2, 1), last: null },
+    { id: 2, name: '', unread: 0, read: 0, game: newGame('chess', [2, 1]), last: null },
   ],
 };
 
@@ -54,7 +54,7 @@ describe('what a phone shows', () => {
   });
 
   it('calls a game by who you play, and knows when it is your turn', () => {
-    const [before, game] = [after(), play(newGame(2, 1), 2, 'e4')!];
+    const [before, game] = [after(), play(newGame('chess', [2, 1]), 2, 'e4')!];
     expect(titleOf(before, before.channels[1]!)).toBe('Bo');
     expect(isYourTurn(before, before.channels[1]!)).toBe(false);
     expect(isYourTurn(before, reduce(before, { type: 'game', channel: 2, game }).channels[1]!)).toBe(true);

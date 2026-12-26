@@ -75,7 +75,7 @@ let table;
 do {
   anna.send({ type: 'new-game', against: 2 });
   table = (await anna.next('channel')).channel;
-} while (table.game.white !== 1);
+} while (table.game.players[0] !== 1);
 
 const say = async (who, text, about) => {
   who.send({ type: 'say', channel: table.id, text, about, nonce: crypto.randomUUID() });

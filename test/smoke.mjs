@@ -38,7 +38,7 @@ if (answer.replyTo?.text !== 'Hello Bo') throw new Error('The reply lost what it
 
 anna.send({ type: 'new-game', against: 2 });
 const { channel } = await step('Anna starts a game against Bo', bo.next('channel'));
-const [white, other] = channel.game.white === 1 ? [anna, bo] : [bo, anna];
+const [white, other] = channel.game.players[0] === 1 ? [anna, bo] : [bo, anna];
 white.send({ type: 'move', channel: channel.id, ply: 0, move: 'e4' });
 const { game } = await step('the first move arrives', other.next('game'));
 if (game.moves.join() !== 'e4') throw new Error(`Unexpected moves: ${game.moves.join(' ')}`);

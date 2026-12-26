@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Game } from '../shared/chess';
-import { isPlayer, opponentOf, turnOf } from '../shared/chess';
+import type { Game } from '../shared/game';
+import { playerOf, turnOf } from '../shared/game';
 import type { Channel, Wishes } from '../shared/protocol';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
@@ -28,8 +28,9 @@ export function TellOffer({ live, state, channel: { game, last } }: Props & { ch
   const telling = useTelling();
   const [refused, setRefused] = useState(declined);
   const hasFriends = state.members.some(({ id, name }) => id !== state.you && name !== null);
+  const awaited = game && awaitedIn(state, game);
   const wish =
-    game && waitsForMove(state, game) && canWishFor('turns', telling) ? 'turns'
+    awaited !== null && canWishFor('turns', telling) ? 'turns'
     : last?.member === state.you && hasFriends && othersHere(state).length === 0 && canWishFor('messages', telling) ? 'messages'
     : null;
   const offered = wish !== null && state.connected && !refused;
@@ -41,7 +42,7 @@ export function TellOffer({ live, state, channel: { game, last } }: Props & { ch
     <aside className="offer">
       <Icon of="bell" />
       <p className="grow">
-        <strong>Want to know when {wish === 'turns' && game ? `${nameFor(state, opponentOf(game, state.you))} has moved` : 'someone answers'}?</strong>
+        <strong>Want to know when {wish === 'turns' && awaited !== null ? `${nameFor(state, awaited)} has moved` : 'someone answers'}?</strong>
         {telling === 'home-screen-first' && <span className="quiet">{NEEDS_HOME_SCREEN}</span>}
       </p>
       {telling === 'home-screen-first' ? (
@@ -61,10 +62,11 @@ export function TellOffer({ live, state, channel: { game, last } }: Props & { ch
   );
 }
 
-function waitsForMove(state: GroupState, game: Game): boolean {
-  const against = opponentOf(game, state.you);
-  const haveMoved = game.moves.length > (game.white === state.you ? 0 : 1);
-  return isPlayer(game, state.you) && turnOf(game) === against && haveMoved && !state.online.includes(against);
+/** Who you wait for, if they aren't here and you have moved yourself. */
+function awaitedIn(state: GroupState, game: Game): number | null {
+  const turn = turnOf(game);
+  if (turn === null || turn === state.you || state.online.includes(turn)) return null;
+  return game.moves.some((_, move) => playerOf(game, move) === state.you) ? turn : null;
 }
 
 const canWishFor = (wish: Wish, telling: Telling): boolean => telling === 'home-screen-first' || (typeof telling === 'object' && !telling[wish]);

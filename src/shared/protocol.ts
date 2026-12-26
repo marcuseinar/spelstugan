@@ -1,6 +1,9 @@
-import type { Game } from './chess';
+import type { Game } from './game';
 
 /** What the browser and a group's server say to each other over the live socket. */
+
+/** Raise this when an app that is still open couldn't follow what the server now says. It then fetches the new one by itself. */
+export const VERSION = 1;
 
 export interface Member {
   readonly id: number;
@@ -70,7 +73,7 @@ export interface Mine extends Glance {
   readonly id: string;
   readonly you: number;
   readonly unread: number;
-  /** Who you play in each game where it is your turn. */
+  /** The games where it is your turn, by their channels. */
   readonly turns: readonly number[];
 }
 
@@ -107,6 +110,7 @@ export type Command =
 export type GroupEvent =
   | ({
       readonly type: 'welcome';
+      readonly version: number;
       readonly you: number;
       readonly name: string;
       readonly invite: string;

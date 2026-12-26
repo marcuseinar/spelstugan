@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { isPlayer, opponentOf, turnOf, wordsFor } from '../shared/chess';
+import { opponentsOf, playerOf, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Member } from '../shared/protocol';
 import { canManage } from '../shared/protocol';
 import { Face } from './art';
@@ -179,7 +179,7 @@ function Windows({ state, onPick, onInvite }: { state: GroupState; onPick: (memb
 }
 
 const BoardOf = ({ state, channel: { game } }: { state: GroupState; channel: Channel }) =>
-  game && <MiniBoard moves={game.moves} flipped={game.black === state.you} />;
+  game && <MiniBoard game={game} you={state.you} />;
 
 const Unread = ({ channel: { unread } }: { channel: Channel }) =>
   unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>;
@@ -219,13 +219,14 @@ export function latestIn(state: GroupState, channel: Channel): ReactNode {
   const writing = writingIn(state, channel.id);
   if (writing !== null) return <em>{writing}</em>;
   // Against Bo, what Bo says needs no name.
-  const known = game && isPlayer(game, state.you) && last?.member === opponentOf(game, state.you);
+  const others = game ? opponentsOf(game, state.you) : [];
+  const known = others.length === 1 && last?.member === others[0];
   const message = last && <>{!known && <b>{nameFor(state, last.member)} </b>}{last.text}</>;
   if (!game) return message ?? 'Nothing here yet';
   if (message && unread > 0) return message;
   const turn = turnOf(game);
   if (turn === null) return resultOf(state, game);
   if (turn !== state.you) return `${nameFor(state, turn)} to move`;
-  const move = game.moves.at(-1);
-  return move === undefined ? 'You make the first move' : `${titleOf(state, channel)} ${wordsFor(move)}`;
+  const move = game.moves.length - 1;
+  return move < 0 ? 'You make the first move' : `${nameFor(state, playerOf(game, move))} ${wordsFor(game, move)}`;
 }

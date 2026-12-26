@@ -1,5 +1,6 @@
-import { isPlayer, opponentOf, turnOf } from '../shared/chess';
+import { opponentsOf, turnOf } from '../shared/game';
 import type { Channel, GroupEvent, Member, Message, Quote, Roles } from '../shared/protocol';
+import { listOf } from '../shared/words';
 
 export interface Thread {
   readonly messages: readonly Message[];
@@ -73,7 +74,7 @@ export const EMPTY: GroupState = {
 export function reduce(state: GroupState, event: GroupEvent | LocalEvent): GroupState {
   switch (event.type) {
     case 'welcome': {
-      const { type: _, ...group } = event;
+      const { type: _type, version: _version, ...group } = event;
       return { ...state, ...group, connected: true, session: state.session + 1 };
     }
     case 'history': {
@@ -187,11 +188,9 @@ export function writingIn(state: GroupState, channel: number): string | null {
   return `${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} writing`;
 }
 
-/** What a channel is called: its name, or for a game who you play against. */
+/** What a channel is called: its name, or for a game who plays it, besides you. */
 export function titleOf(state: GroupState, { name, game }: Channel): string {
-  if (!game) return name;
-  if (isPlayer(game, state.you)) return nameFor(state, opponentOf(game, state.you));
-  return `${nameFor(state, game.white)} and ${nameFor(state, game.black)}`;
+  return game ? listOf(opponentsOf(game, state.you).map((id) => nameFor(state, id))) : name;
 }
 
 /** When something last happened in a channel, or 0 when nothing has. */

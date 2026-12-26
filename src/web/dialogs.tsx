@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isPlayer } from '../shared/chess';
+import { isPlayer } from '../shared/game';
 import { canManage, LIMITS } from '../shared/protocol';
 import { Face } from './art';
 import { inApp, onIPhone } from './device';

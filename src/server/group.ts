@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Game } from '../shared/chess';
-import { giveUp, isPlayer, newGame, opponentOf, play, turnOf, wordsFor } from '../shared/chess';
+import type { Game } from '../shared/game';
+import { giveUp, isPlayer, newGame, opponentsOf, play, playerOf, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
-import { canManage, CLOSED, LIMITS } from '../shared/protocol';
+import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
+import { listOf } from '../shared/words';
 import type { Env } from './index';
 import { parseCommand } from './input';
 import type { Address } from './push';
@@ -46,6 +47,9 @@ const MIGRATIONS = [
   `ALTER TABLE devices ADD COLUMN turns INTEGER NOT NULL DEFAULT 1;
    ALTER TABLE devices ADD COLUMN messages INTEGER NOT NULL DEFAULT 0;`,
   `ALTER TABLE members ADD COLUMN manages INTEGER NOT NULL DEFAULT 0;`,
+  // Games say which one they are and list their players. White and black stay as well, for the version before this one.
+  `UPDATE games SET game = json_set(game, '$.kind', 'chess', '$.players', json_array(json_extract(game, '$.white'), json_extract(game, '$.black')))
+   WHERE json_extract(game, '$.players') IS NULL;`,
 ];
 
 /** Who is on a connection, and whether they were looking when we last heard. */
@@ -105,7 +109,7 @@ export class Group extends DurableObject<Env> {
       ...this.glance(),
       you,
       unread: channels.reduce((sum, { unread }) => sum + unread, 0),
-      turns: channels.flatMap(({ game }) => (game && turnOf(game) === you ? [opponentOf(game, you)] : [])),
+      turns: channels.flatMap(({ id, game }) => (game && turnOf(game) === you ? [id] : [])),
     };
   }
 
@@ -340,7 +344,9 @@ export class Group extends DurableObject<Env> {
     const running = [...this.games().values()].filter((game) => !game.ended).length;
     if (running >= LIMITS.games) return refuse('Finish a few games first.');
 
-    const game: Game = { ...(Math.random() < 0.5 ? newGame(member, against) : newGame(against, member)), at: Date.now() };
+    const players = Math.random() < 0.5 ? [member, against] : [against, member];
+    // An app that was opened before games listed their players looks for white and black.
+    const game = { ...newGame('chess', players), white: players[0], black: players[1], at: Date.now() };
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
     this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, read: 0, game, last: null } });
@@ -414,11 +420,11 @@ export class Group extends DurableObject<Env> {
   private callToMove(channel: number, game: Game): void {
     const member = turnOf(game);
     if (member === null) return;
-    const opponent = this.nameOf(opponentOf(game, member));
-    const last = game.moves.at(-1);
-    const [title, news] = last === undefined
-      ? [`${opponent} wants to play`, 'You make the first move']
-      : [`Your turn against ${opponent}`, `${opponent} ${wordsFor(last)}`];
+    const opponents = this.namesOf(opponentsOf(game, member));
+    const last = game.moves.length - 1;
+    const [title, news] = last < 0
+      ? [`${opponents} wants to play`, 'You make the first move']
+      : [`Your turn against ${opponents}`, `${this.nameOf(playerOf(game, last))} ${wordsFor(game, last)}`];
     this.tell(member, channel, { title, body: `${news} · ${this.about().name}` });
   }
 
@@ -429,7 +435,7 @@ export class Group extends DurableObject<Env> {
     for (const { member } of listening) {
       const plays = game !== undefined && isPlayer(game, member);
       if (game && !plays && !this.finds('SELECT 1 FROM messages WHERE channel = ? AND member = ? LIMIT 1', channel, member)) continue;
-      const where = !game ? `#${name}` : plays ? 'your game' : `${this.nameOf(game.white)} and ${this.nameOf(game.black)}'s game`;
+      const where = !game ? `#${name}` : plays ? 'your game' : `${this.namesOf(game.players)}'s game`;
       const silent = this.hasUnread(member, channel, { since: at - IN_A_ROW, before: id });
       this.tell(member, channel, { title: `${this.nameOf(author)} in ${where} · ${this.about().name}`, body: shorten(text), said: { id, silent } });
     }
@@ -471,6 +477,7 @@ export class Group extends DurableObject<Env> {
   private welcome(member: number): GroupEvent {
     return {
       type: 'welcome',
+      version: VERSION,
       you: member,
       ...this.about(),
       ...this.roles(),
@@ -539,6 +546,10 @@ export class Group extends DurableObject<Env> {
 
   private nameOf(member: number): string {
     return this.sql.exec<{ name: string | null }>('SELECT name FROM members WHERE id = ?', member).toArray()[0]?.name ?? 'Someone';
+  }
+
+  private namesOf(members: readonly number[]): string {
+    return listOf(members.map((member) => this.nameOf(member)));
   }
 
   private addMember(name: string): number {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Game } from './chess';
-import { giveUp, newGame, play, turnOf } from './chess';
+import type { Game } from './game';
+import { giveUp, howItEnded, newGame, play, playerOf, roundOf, turnOf, warningIn, wordsFor } from './game';
 
 const [ANNA, BO] = [1, 2];
 
@@ -9,19 +9,19 @@ function after(moves: string): Game {
     const next = play(game, turnOf(game)!, move);
     if (!next) throw new Error(`${move} was refused`);
     return next;
-  }, newGame(ANNA, BO));
+  }, newGame('chess', [ANNA, BO]));
 }
 
 describe('a game of chess', () => {
   it('takes turns, white first', () => {
-    const game = newGame(ANNA, BO);
+    const game = newGame('chess', [ANNA, BO]);
     expect(turnOf(game)).toBe(ANNA);
     expect(play(game, BO, 'e5')).toBeNull();
     expect(turnOf(after('e4'))).toBe(BO);
   });
 
   it('refuses moves that are not chess', () => {
-    for (const move of ['e5', 'Ke2', 'nonsense', '']) expect(play(newGame(ANNA, BO), ANNA, move)).toBeNull();
+    for (const move of ['e5', 'Ke2', 'nonsense', '']) expect(play(newGame('chess', [ANNA, BO]), ANNA, move)).toBeNull();
   });
 
   it('ends at checkmate, with a winner and no more moves', () => {
@@ -29,6 +29,22 @@ describe('a game of chess', () => {
     expect(game.ended).toEqual({ how: 'checkmate', winner: BO });
     expect(turnOf(game)).toBeNull();
     expect(play(game, ANNA, 'a3')).toBeNull();
+  });
+
+  it('says whose move it was, in which round, and what it did', () => {
+    const game = after('e4 e5 Nf3 Nc6 Bb5 a6 O-O');
+    expect([4, 5, 6].map((move) => [playerOf(game, move), roundOf(game, move), wordsFor(game, move)])).toEqual([
+      [ANNA, 3, 'played Bb5'], [BO, 3, 'played a6'], [ANNA, 4, 'castled'],
+    ]);
+  });
+
+  it('warns of a check, for as long as there is one', () => {
+    expect(['e4 f5', 'e4 f5 Qh5+', 'e4 f5 Qh5+ g6'].map((moves) => warningIn(after(moves)))).toEqual([null, 'Check', null]);
+  });
+
+  it('has words for every ending', () => {
+    const [mate, resigned] = [after('f3 e5 g4 Qh4#'), giveUp(after('e4'), ANNA, 'resigned')!];
+    expect([mate, resigned].map((game) => howItEnded(game, game.ended!))).toEqual(['by checkmate', 'by resignation']);
   });
 
   it('ends in a draw when the same position comes back a third time', () => {
@@ -44,6 +60,6 @@ describe('a game of chess', () => {
     const over = giveUp(after('e4'), ANNA, 'resigned');
     expect(over?.ended).toEqual({ how: 'resigned', winner: BO });
     expect(giveUp(over!, BO, 'resigned')).toBeNull();
-    expect(giveUp(newGame(ANNA, BO), 3, 'resigned')).toBeNull();
+    expect(giveUp(newGame('chess', [ANNA, BO]), 3, 'resigned')).toBeNull();
   });
 });

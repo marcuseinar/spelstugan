@@ -2,6 +2,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { Invitation } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
+import { listOf } from '../shared/words';
 import { post } from './api';
 import type { Someone } from './art';
 import { Cottage } from './art';
@@ -9,7 +10,6 @@ import { inApp, onIPhone } from './device';
 import { go, parseLink } from './route';
 import { renew } from './telling';
 import { Dialog, Field, Icon } from './ui';
-import { listOf } from './words';
 
 const PROMISE = 'No password, no email. We keep your name and what you write, and you can delete both.';
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { listOf } from '../shared/words';
 import { Cottage, Face, SmallCottage } from './art';
 import { MiniBoard } from './Board';
 import { NewGameDialog } from './dialogs';
@@ -8,7 +9,6 @@ import type { Story } from './news';
 import { go } from './route';
 import { isYourTurn, latestFirst, memberWith, othersHere, titleOf } from './state';
 import { StoryDialog, WhatsNew } from './WhatsNew';
-import { listOf } from './words';
 
 /** What waits for you in all your groups: games first, then what is new to read, who is around, and what is new in the app. */
 export function ForYou({ groups }: { groups: readonly MyGroup[] }) {
@@ -32,7 +32,7 @@ export function ForYou({ groups }: { groups: readonly MyGroup[] }) {
               {turns.map(({ group: { live, state }, channel }) => (
                 <li key={`${live.id} ${channel.id}`}>
                   <button type="button" className="card" onClick={() => go(`/g/${live.id}/${channel.id}`)}>
-                    {channel.game && <MiniBoard moves={channel.game.moves} flipped={channel.game.black === state.you} />}
+                    {channel.game && <MiniBoard game={channel.game} you={state.you} />}
                     <span className="grow">
                       <strong>{titleOf(state, channel)}</strong>
                       <span className="latest">{state.name}</span>

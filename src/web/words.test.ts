@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayOf, listOf, shortly } from './words';
+import { listOf } from '../shared/words';
+import { dayOf, shortly } from './words';
 
 const ago = (days: number): number => new Date().setHours(12, 0, 0, 0) - days * 86_400_000;
 

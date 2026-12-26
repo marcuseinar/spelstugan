@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { roundOf as pairs } from '../shared/chess';
 import { foldedUntil, movesBetween, roundsOf } from './log';
+
+const pairs = (move: number): number => Math.floor(move / 2) + 1;
 
 describe('moves in the chat', () => {
   it('puts each move once, before the first message written after it', () => {

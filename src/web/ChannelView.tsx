@@ -1,9 +1,10 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { Game } from '../shared/chess';
-import { isPlayer, roundOf } from '../shared/chess';
+import type { Game } from '../shared/game';
+import { isPlayer, roundOf } from '../shared/game';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
+import { listOf } from '../shared/words';
 import { Face } from './art';
 import type { Moment } from './GamePanel';
 import { GamePanel } from './GamePanel';
@@ -17,7 +18,7 @@ import { goBack } from './route';
 import type { GroupState } from './state';
 import { memberWith, nameFor, othersHere, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
-import { dayOf, listOf, timeOf } from './words';
+import { dayOf, timeOf } from './words';
 
 const SAME_BREATH = 5 * 60_000;
 const TELL_TYPING_EVERY = 3_000;
@@ -157,7 +158,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
   useEffect(() => setFarUp((scroller.current?.scrollTop ?? 0) < -FAR_UP), [view]);
 
   const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
-  const moves = { moves: game?.moves ?? [], roundOf, shown: then?.ply ?? game?.moves.length ?? 0, onMove: toMove };
+  const moves = { moves: game?.moves ?? [], roundOf: (move: number) => (game ? roundOf(game, move) : 0), shown: then?.ply ?? game?.moves.length ?? 0, onMove: toMove };
   const lines = game && view === 'both' && thread ? movesBetween(messages.map(({ ply }) => ply ?? 0), thread.more, game.moves.length) : [];
 
   /** Takes the board to the moment a message is about. A second tap leads back to now. */
