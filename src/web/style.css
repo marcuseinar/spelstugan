@@ -17,6 +17,7 @@
 
 *, *::after { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; overscroll-behavior: none; }
+#root { position: fixed; top: var(--top, 0); left: 0; right: 0; height: var(--height, 100dvh); }
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; font-size: inherit; }
 ul, ol { list-style: none; }
 a { color: inherit; }
@@ -50,8 +51,8 @@ input, textarea { width: 100%; min-height: 48px; padding: 0 14px; border: 1px so
 
 /* Start, join and dead ends */
 .page {
-  height: var(--height, 100dvh); overflow-y: auto; margin: 0 auto; max-width: 480px;
-  padding: calc(48px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom));
+  height: 100%; overflow-y: auto; margin: 0 auto; max-width: 480px;
+  padding: calc(48px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   display: flex; flex-direction: column; gap: 16px;
 }
 .page h1 { font-size: 32px; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; }
@@ -65,8 +66,9 @@ input, textarea { width: 100%; min-height: 48px; padding: 0 14px; border: 1px so
 .groups button { min-height: 60px; background: var(--surface); border-color: var(--line); text-align: left; font-size: 18px; overflow-wrap: anywhere; }
 
 /* A group: one pane on a phone, two when there is room */
-.group { position: relative; height: var(--height, 100dvh); display: flex; }
-.sidebar { flex: 1; min-width: 0; overflow-y: auto; padding: env(safe-area-inset-top) 0 0 env(safe-area-inset-left); display: flex; flex-direction: column; gap: 20px; }
+/* iPhone Duo keeps the clock and Safari's buttons in a column on the right, on top of the page. */
+.group { position: relative; height: 100%; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); display: flex; }
+.sidebar { flex: 1; min-width: 0; overflow-y: auto; padding-top: env(safe-area-inset-top); display: flex; flex-direction: column; gap: 20px; }
 .sidebar > header { padding: 16px 20px 0; display: flex; align-items: center; gap: 12px; }
 .sidebar h1 { flex: 1; min-width: 0; font-size: 26px; line-height: 1.2; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .heading { min-height: 44px; padding: 0 12px 0 20px; display: flex; align-items: center; justify-content: space-between; color: var(--quiet); }
@@ -108,11 +110,11 @@ summary.row .quiet { margin-left: auto; }
 
 
 /* A game: the board above its chat, or beside it when there is room */
-.channel { container-type: inline-size; }
+.channel { container-type: size; }
 .table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-/* The board gives way to the chat, most of all when a keyboard takes half the screen. */
-.game { --all: var(--height, 100dvh); --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all))); flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line); }
+/* The board gives way to the chat. */
+.game { --all: 100cqh; --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all))); flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line); }
 .board { position: relative; width: var(--board); height: var(--board); display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); user-select: none; -webkit-user-select: none; }
 .square { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #e6eadf; }
 .square:disabled { opacity: 1; }
@@ -139,18 +141,30 @@ summary.row .quiet { margin-left: auto; }
 }
 
 .composer { flex: none; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; border-top: 1px solid var(--line); }
+/* While a keyboard takes half the screen: no status line, and on the shortest screens the board goes beside the chat. */
+@container (max-height: 560px) {
+  .table:has(textarea:focus) .status { display: none; }
+  .composer:focus-within { padding-bottom: 10px; }
+}
+@container (max-height: 360px) {
+  .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); }
+  .table:has(textarea:focus) .game { --board: min(45cqw, 100cqh - 122px - env(safe-area-inset-top)); border: 0; }
+  .table:has(textarea:focus) .talk { display: contents; }
+  .table:has(textarea:focus) .composer { grid-column: 1 / -1; }
+}
 .composer .icon-button { background: var(--ink); color: var(--ground); }
 /* The hidden copy of the text gives the field its height, in every browser. */
 .grows { flex: 1; min-width: 0; display: grid; }
 .grows::after { content: attr(data-text) ' '; visibility: hidden; }
 .grows textarea { height: 100%; }
+.grows textarea:focus-visible { outline-offset: -1px; }
 .grows::after, .grows textarea { grid-area: 1 / 1; min-height: 44px; max-height: 30dvh; padding: 9px 14px; border: 1px solid var(--edge); white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
 .grows::after { overflow: hidden; }
 
 .notice { position: absolute; z-index: 1; bottom: calc(80px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--ground); font-size: 15px; }
 .notice:empty { display: none; }
 
-dialog { width: min(440px, 100% - 24px); max-height: calc(100% - 24px); padding: 0; border: 0; border-radius: 20px; background: var(--surface); color: var(--ink); overflow-y: auto; }
+dialog { inset: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); width: min(440px, 100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); max-height: calc(100% - 24px); padding: 0; border: 0; border-radius: 20px; background: var(--surface); color: var(--ink); overflow-y: auto; }
 dialog::backdrop { background: #0008; }
 .dialog, .dialog form { display: grid; gap: 14px; }
 .dialog { padding: 12px 20px 24px; }

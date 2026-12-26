@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "What should be next?",
-  "detail": "Sign-in is on hold until we've thought it through. Rewind can start any time: tap a message to see the board as it was.",
+  "ask": "Does typing look right on your iPhone Duo?",
+  "detail": "The board and chat stay in view above the keyboard, and Send is clear of the clock column. Any other bugs you saw come next.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

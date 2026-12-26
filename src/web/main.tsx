@@ -3,12 +3,16 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './style.css';
 
-// Safari slides the page up behind the keyboard. Following the visible height keeps the header in view.
-function followVisibleHeight(): void {
-  document.documentElement.style.setProperty('--height', `${visualViewport?.height ?? innerHeight}px`);
-  scrollTo(0, 0);
+// Safari slides the page up behind the keyboard, so the app follows the part of the screen that can be seen.
+function followVisibleArea({ height, offsetTop, scale }: VisualViewport): void {
+  if (scale > 1.01) return; // Zoomed in by hand.
+  document.documentElement.style.setProperty('--height', `${height}px`);
+  document.documentElement.style.setProperty('--top', `${offsetTop}px`);
 }
-visualViewport?.addEventListener('resize', followVisibleHeight);
-followVisibleHeight();
+if (visualViewport) {
+  const visible = visualViewport;
+  for (const change of ['resize', 'scroll']) visible.addEventListener(change, () => followVisibleArea(visible));
+  followVisibleArea(visible);
+}
 
 createRoot(document.getElementById('root') as HTMLElement).render(<App />);
