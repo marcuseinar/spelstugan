@@ -7,7 +7,7 @@ import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
-import { TellSwitch } from './TellMe';
+import { TellSwitches } from './TellMe';
 import { Dialog, Field, ShareLink } from './ui';
 
 interface Props {
@@ -98,7 +98,7 @@ export function AddChannelDialog({ live, state, onClose }: Props) {
 export function YouDialog({ live, onClose }: Pick<Props, 'live' | 'onClose'>) {
   return (
     <Dialog title="You and this device" onClose={onClose}>
-      <TellSwitch live={live} />
+      <TellSwitches live={live} />
       {onIPhone && !inApp && (
         <button type="button" className="soft" onClick={() => void moveToHomeScreen().then((text) => live.apply({ type: 'notice', text }))}>
           Add to Home Screen

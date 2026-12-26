@@ -10,7 +10,7 @@ import { useMyGroups } from './groups';
 import { cameFrom, go } from './route';
 import { isYourTurn } from './state';
 import { Street } from './Street';
-import { showWaiting } from './telling';
+import { showWaiting, useTelling } from './telling';
 
 /** The text channel you last looked at in each group, for when you come back to it. */
 const lastOpen = new Map<string, number>();
@@ -24,9 +24,11 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
 
   const turns = groups.reduce((sum, { state }) => sum + state.channels.filter((channel) => isYourTurn(state, channel)).length, 0);
   const waiting = groups.reduce((sum, { state }) => sum + state.channels.reduce((unread, channel) => unread + channel.unread, 0), turns);
+  const telling = useTelling();
+  const onIcon = typeof telling === 'object' && telling.messages ? waiting : turns;
   useEffect(() => {
-    if (asked) showWaiting(turns);
-  }, [asked, turns]);
+    if (asked) showWaiting(onIcon);
+  }, [asked, onIcon]);
   useEffect(() => {
     document.title = `${waiting > 0 ? `(${waiting}) ` : ''}${here?.state.name || 'Spelstugan'}`;
     return () => void (document.title = 'Spelstugan');

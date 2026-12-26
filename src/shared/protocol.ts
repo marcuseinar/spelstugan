@@ -65,6 +65,12 @@ export interface Mine extends Glance {
   readonly turns: readonly number[];
 }
 
+/** What a device tells you about while you aren't looking at the app. */
+export interface Wishes {
+  readonly turns: boolean;
+  readonly messages: boolean;
+}
+
 export type Command =
   | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined; readonly about?: number | undefined }
   /** One each per message. Null takes yours back. */

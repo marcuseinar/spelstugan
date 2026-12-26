@@ -11,8 +11,9 @@ export interface Notice {
   readonly body: string;
   /** Where a tap leads. */
   readonly navigate: string;
-  /** A newer notice with the same tag takes the place of the older one. */
+  /** A newer notice with the same tag takes the place of the older one, but not on an iPhone (webkit.org/b/258922). */
   readonly tag: string;
+  readonly silent: boolean;
   readonly app_badge: string;
 }
 
@@ -29,12 +30,12 @@ export function parseAddress(value: unknown): Address | null {
   return { endpoint: url.href, keys: { p256dh: keys.p256dh, auth: keys.auth } };
 }
 
-/** Returns false when the device can't be reached there any more. */
-export async function send(notice: Notice, { endpoint, keys }: Address, signWith: string): Promise<boolean> {
+/** A device that was off only gets the newest notice on each topic. Returns false when it can't be reached there any more. */
+export async function send(notice: Notice, topic: string, { endpoint, keys }: Address, signWith: string): Promise<boolean> {
   const [publicKey = '', privateKey = ''] = signWith.split('.');
   const request = await buildPushPayload(
     // The 8030 is what lets an iPhone show this by itself. Elsewhere public/sw.js does.
-    { data: { web_push: 8030, notification: { ...notice } }, options: { ttl: WORTH_SENDING_FOR, urgency: 'high', topic: notice.tag } },
+    { data: { web_push: 8030, notification: { ...notice } }, options: { ttl: WORTH_SENDING_FOR, urgency: 'high', topic } },
     { endpoint, keys, expirationTime: null },
     // Apple turns down a sender that isn't a real address.
     { subject: new URL(notice.navigate).origin, publicKey, privateKey },

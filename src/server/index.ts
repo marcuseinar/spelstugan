@@ -92,13 +92,14 @@ async function codesForMine(request: Request, env: Env): Promise<Response> {
   return Response.json(codes.filter(({ code }) => code !== null));
 }
 
-/** Tells every group this browser is signed in to where it can be reached, or that it doesn't want to be. */
+/** Tells every group this browser is signed in to where it can be reached and what about, or that it doesn't want to be. */
 async function reachMe(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request);
   const address = parseAddress(body?.address);
   if (address === null && body?.address !== null) return problem(400, "This browser's notifications don't work with this app.");
+  const wishes = { turns: body?.turns !== false, messages: body?.messages === true }; // Turns were all there was at first.
   const { origin } = new URL(request.url);
-  await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => groupWith(env, id).reachAt(address, login, `${origin}/g/${id}`)));
+  await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => groupWith(env, id).reachAt(address, wishes, login, `${origin}/g/${id}`)));
   return Response.json({});
 }
 

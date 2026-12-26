@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Try Chat, Moves and Both at the top of a game.",
-  "detail": "Moves lists the whole game. Both puts the moves between the messages.",
+  "ask": "Turn on messages under You and this device.",
+  "detail": "Then lock your phone and have someone write to you.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
@@ -18,7 +18,7 @@
     },
     {
       "name": "Notifications",
-      "line": "Told when it's your turn"
+      "line": "Your turn and new messages"
     },
     {
       "name": "Rewind",

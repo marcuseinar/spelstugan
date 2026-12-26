@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Wishes } from '../shared/protocol';
 import type { Notice } from './push';
 import { annasGroup, post } from './testing';
 
@@ -26,30 +27,42 @@ async function aDevice(endpoint = 'https://web.push.apple.com/bo') {
   return { address: { endpoint, expirationTime: null, keys: { p256dh: base64(point), auth: base64(auth) } }, read };
 }
 
-describe('being told that it is your turn', () => {
-  let answer = 201;
-  let sent: { to: string; headers: Record<string, string>; body: Uint8Array }[] = [];
-  beforeEach(() => {
-    [answer, sent] = [201, []];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (to, init) => {
-      sent.push({ to: String(to), headers: init?.headers as Record<string, string>, body: init?.body as Uint8Array });
-      return new Response(null, { status: answer });
-    });
+let answer = 201;
+let sent: { to: string; headers: Record<string, string>; body: Uint8Array }[] = [];
+beforeEach(() => {
+  [answer, sent] = [201, []];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (to, init) => {
+    sent.push({ to: String(to), headers: init?.headers as Record<string, string>, body: init?.body as Uint8Array });
+    return new Response(null, { status: answer });
   });
-  afterEach(() => vi.restoreAllMocks());
+});
+afterEach(() => vi.restoreAllMocks());
 
-  /** Anna is here. Bo asked to be told, and has put his phone away. */
+/** Someone joins, asks to be told, and puts their phone away. */
+async function goesAway(name: string, { anna, arrive }: Awaited<ReturnType<typeof annasGroup>>, wishes: Partial<Wishes>) {
+  const { phone, cookie, welcome } = await arrive(name);
+  const device = await aDevice(`https://web.push.apple.com/${name.toLowerCase()}`);
+  const reach = (address: unknown) => post('/api/groups/mine/push', { address, ...wishes }, cookie);
+  expect((await reach(device.address)).status).toBe(200);
+  const look = async (here: boolean) => {
+    phone.send({ type: 'here', here });
+    while ((await anna.next('online')).members.includes(welcome.you) !== here);
+  };
+  await look(false);
+  /** Waits until this many notices have reached them, and opens the newest. */
+  const hears = async (count: number): Promise<Notice> => {
+    const theirs = () => sent.filter(({ to }) => to === device.address.endpoint);
+    await vi.waitFor(() => expect(theirs()).toHaveLength(count));
+    return device.read(theirs().at(-1)!.body);
+  };
+  return { phone, device, reach, look, hears };
+}
+
+describe('being told that it is your turn', () => {
+  /** Anna is here, Bo is away. His page is from before there was a choice what to be told about. */
   async function boIsAway() {
     const group = await annasGroup();
-    const { phone: bo, cookie } = await group.arrive('Bo');
-    const device = await aDevice();
-    const reach = (address: unknown) => post('/api/groups/mine/push', { address }, cookie);
-    expect((await reach(device.address)).status).toBe(200);
-    const look = async (here: boolean) => {
-      bo.send({ type: 'here', here });
-      while ((await group.anna.next('online')).members.includes(BO) !== here);
-    };
-    await look(false);
+    const { phone: bo, device, reach, look } = await goesAway('Bo', group, {});
     const start = async (first: 'Anna' | 'Bo') => {
       vi.spyOn(Math, 'random').mockReturnValue(first === 'Anna' ? 0 : 0.9);
       group.anna.send({ type: 'new-game', against: BO });
@@ -72,7 +85,7 @@ describe('being told that it is your turn', () => {
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ to: device.address.endpoint, headers: { 'content-encoding': 'aes128gcm', topic: `${id}-${channel}` } });
     expect(await device.read(sent[0]!.body)).toEqual({
-      title: 'Your turn against Anna', body: 'Anna played e4 · Friday games', navigate: `https://spelstugan.test/g/${id}/${channel}`, tag: `${id}-${channel}`, app_badge: '1',
+      title: 'Your turn against Anna', body: 'Anna played e4 · Friday games', navigate: `https://spelstugan.test/g/${id}/${channel}`, tag: `${id}-${channel}`, silent: false, app_badge: '1',
     });
   });
 
@@ -111,5 +124,80 @@ describe('being told that it is your turn', () => {
     }
     expect((await reach('nonsense')).status).toBe(400);
     expect((await post('/api/groups/push-key', {})).status).toBe(200);
+  });
+});
+
+describe('being told about messages', () => {
+  const MESSAGES: Wishes = { turns: false, messages: true };
+
+  it('shows who wrote what and where, and leads to the chat', async () => {
+    const group = await annasGroup();
+    const bo = await goesAway('Bo', group, MESSAGES);
+    const { id } = await group.anna.say('Hello Bo');
+    expect(await bo.hears(1)).toEqual({
+      title: 'Anna in #general · Friday games', body: 'Hello Bo', navigate: `https://spelstugan.test/g/${group.id}/1#chat`,
+      tag: `${group.id}-1-chat-${id}`, silent: false, app_badge: '1',
+    });
+    expect(sent[0]!.headers).toMatchObject({ topic: `${group.id}-1-chat` });
+  });
+
+  it('makes a sound only for the first of several in a row', async () => {
+    const { anna, ...group } = await annasGroup();
+    const bo = await goesAway('Bo', { anna, ...group }, MESSAGES);
+    await anna.say('Bo?');
+    expect(await bo.hears(1)).toMatchObject({ silent: false });
+    await anna.say('Are you there?');
+    expect(await bo.hears(2)).toMatchObject({ body: 'Are you there?', silent: true, app_badge: '2' });
+
+    bo.phone.send({ type: 'read', channel: 1 });
+    await bo.phone.next('read');
+    await anna.say('Good, you read that');
+    expect(await bo.hears(3)).toMatchObject({ silent: false, app_badge: '1' });
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000);
+    await anna.say('Six minutes later');
+    expect(await bo.hears(4)).toMatchObject({ silent: false, app_badge: '2' });
+  });
+
+  it('in a game reaches those who play or have written there, not those who only watch', async () => {
+    const group = await annasGroup();
+    const { anna } = group;
+    const bo = await goesAway('Bo', group, MESSAGES);
+    const carin = await goesAway('Carin', group, MESSAGES);
+    anna.send({ type: 'new-game', against: BO });
+    const { id: game } = (await anna.next('channel')).channel;
+
+    await anna.say('Good luck!', game);
+    expect(await bo.hears(1)).toMatchObject({ title: 'Anna in your game · Friday games', navigate: `https://spelstugan.test/g/${group.id}/${game}#chat` });
+    await carin.phone.say('May the best one win', game);
+    expect(await bo.hears(2)).toMatchObject({ title: 'Carin in your game · Friday games' });
+    await anna.say('Thanks, Carin', game);
+    expect(await carin.hears(1)).toMatchObject({ title: expect.stringMatching(/^Anna in (Anna and Bo|Bo and Anna)'s game · Friday games$/), body: 'Thanks, Carin' });
+    await bo.hears(3);
+  });
+
+  it('leaves alone whoever is looking, and whoever only wants to know about the other thing', async () => {
+    const group = await annasGroup();
+    const { anna } = group;
+    const bo = await goesAway('Bo', group, MESSAGES);
+    const carin = await goesAway('Carin', group, { turns: true, messages: false });
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    anna.send({ type: 'new-game', against: BO }); // Bo has the first move.
+    anna.send({ type: 'new-game', against: 3 }); // So has Carin.
+    expect(await carin.hears(1)).toMatchObject({ title: 'Anna wants to play', app_badge: '1' });
+    await bo.look(true);
+    await anna.say('Bo sees this');
+    await bo.look(false);
+    await anna.say('And hears of this');
+    expect(await bo.hears(1)).toMatchObject({ body: 'And hears of this', app_badge: '3' }); // Two messages and a game.
+    expect(await carin.hears(1)).toMatchObject({ title: 'Anna wants to play' });
+  });
+
+  it('cuts a long message short, but never an emoji in half', async () => {
+    const group = await annasGroup();
+    const bo = await goesAway('Bo', group, MESSAGES);
+    await group.anna.say('🎲'.repeat(1000));
+    expect((await bo.hears(1)).body).toBe(`${'🎲'.repeat(199)}…`);
+    expect(sent[0]!.body.length).toBeLessThanOrEqual(4096); // More is turned down.
   });
 });

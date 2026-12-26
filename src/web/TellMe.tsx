@@ -1,28 +1,38 @@
 import { useEffect, useState } from 'react';
 import type { Game } from '../shared/chess';
 import { isPlayer, opponentOf, turnOf } from '../shared/chess';
+import type { Channel, Wishes } from '../shared/protocol';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import type { GroupState } from './state';
-import { nameFor } from './state';
-import { decline, declined, prepare, turnOff, turnOn, useTelling } from './telling';
+import { nameFor, othersHere } from './state';
+import type { Telling } from './telling';
+import { decline, declined, prepare, useTelling, wishFor } from './telling';
 import { Icon, IconButton } from './ui';
 
+type Wish = keyof Wishes;
+
 const NEEDS_HOME_SCREEN = 'On an iPhone, that needs the app on your Home Screen.';
+const WISHES: Readonly<Record<Wish, { label: string; detail?: string; granted: string }>> = {
+  turns: { label: "Tell me when it's my turn", granted: "We'll tell you when it's your turn." },
+  messages: { label: 'Tell me about new messages', detail: 'Not in games you only watch.', granted: "We'll tell you about new messages." },
+};
 
 interface Props {
   readonly live: LiveGroup;
   readonly state: GroupState;
 }
 
-/** Shows up once it makes sense: you have moved, and the other player isn't here to answer. */
-export function TellOffer({ live, state, game }: Props & { game: Game }) {
+/** Shows up once it makes sense: you have moved or written, and nobody is here to answer. */
+export function TellOffer({ live, state, channel: { game, last } }: Props & { channel: Channel }) {
   const telling = useTelling();
   const [refused, setRefused] = useState(declined);
-  const against = opponentOf(game, state.you);
-  const haveMoved = game.moves.length > (game.white === state.you ? 0 : 1);
-  const waiting = isPlayer(game, state.you) && turnOf(game) === against && haveMoved && !state.online.includes(against);
-  const offered = waiting && state.connected && !refused && (telling === 'off' || telling === 'home-screen-first');
+  const hasFriends = state.members.some(({ id, name }) => id !== state.you && name !== null);
+  const wish =
+    game && waitsForMove(state, game) && canWishFor('turns', telling) ? 'turns'
+    : last?.member === state.you && hasFriends && othersHere(state).length === 0 && canWishFor('messages', telling) ? 'messages'
+    : null;
+  const offered = wish !== null && state.connected && !refused;
   useEffect(() => {
     if (offered) prepare();
   }, [offered]);
@@ -31,10 +41,14 @@ export function TellOffer({ live, state, game }: Props & { game: Game }) {
     <aside className="offer">
       <Icon of="bell" />
       <p className="grow">
-        <strong>Want to know when {nameFor(state, against)} has moved?</strong>
+        <strong>Want to know when {wish === 'turns' && game ? `${nameFor(state, opponentOf(game, state.you))} has moved` : 'someone answers'}?</strong>
         {telling === 'home-screen-first' && <span className="quiet">{NEEDS_HOME_SCREEN}</span>}
       </p>
-      <TurnOn live={live} label={telling === 'off' ? 'Tell me' : 'Show how'} />
+      {telling === 'home-screen-first' ? (
+        <GoOn live={live} label="Show how" start={moveToHomeScreen} />
+      ) : (
+        <GoOn live={live} label="Tell me" start={async () => (await wishFor(wish, true)) ?? WISHES[wish].granted} />
+      )}
       <IconButton
         icon="close"
         label="No thanks"
@@ -47,44 +61,66 @@ export function TellOffer({ live, state, game }: Props & { game: Game }) {
   );
 }
 
-function TurnOn({ live, label }: { live: LiveGroup; label: string }) {
-  const telling = useTelling();
+function waitsForMove(state: GroupState, game: Game): boolean {
+  const against = opponentOf(game, state.you);
+  const haveMoved = game.moves.length > (game.white === state.you ? 0 : 1);
+  return isPlayer(game, state.you) && turnOf(game) === against && haveMoved && !state.online.includes(against);
+}
+
+const canWishFor = (wish: Wish, telling: Telling): boolean => telling === 'home-screen-first' || (typeof telling === 'object' && !telling[wish]);
+
+/** Says how it went, if there is something to say. */
+function GoOn({ live, label, start }: { live: LiveGroup; label: string; start: () => Promise<string | null> }) {
   const [busy, setBusy] = useState(false);
-  const start = async (): Promise<void> => {
+  const go = async (): Promise<void> => {
     setBusy(true);
-    const news = await (telling === 'home-screen-first' ? moveToHomeScreen() : turnOn());
+    const news = await start();
     setBusy(false);
     if (news !== null) live.apply({ type: 'notice', text: news });
   };
-  return <button type="button" className="small go-on" disabled={busy} onClick={() => void start()}>{label}</button>;
+  return <button type="button" className="small go-on" disabled={busy} onClick={() => void go()}>{label}</button>;
 }
 
 /** For this device, in all its groups. */
-export function TellSwitch({ live }: { live: LiveGroup }) {
+export function TellSwitches({ live }: { live: LiveGroup }) {
   const telling = useTelling();
   const [busy, setBusy] = useState(false);
-  const [news, setNews] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(prepare, []);
-  const flip = async (): Promise<void> => {
+  const flip = async (wish: Wish, on: boolean): Promise<void> => {
     setBusy(true);
-    setNews(telling === 'on' ? (await turnOff(), null) : await turnOn());
+    setProblem(await wishFor(wish, on));
     setBusy(false);
   };
+  if (typeof telling === 'string') {
+    return (
+      <div className="tell">
+        <div>
+          <p className="grow">
+            <strong>Notifications</strong>
+            <span className="quiet">
+              {telling === 'home-screen-first' && NEEDS_HOME_SCREEN}
+              {telling === 'impossible' && "This browser can't do that."}
+              {telling === 'blocked' && 'Notifications from Spelstugan are turned off in the settings of this device.'}
+            </span>
+          </p>
+          {telling === 'home-screen-first' && <GoOn live={live} label="Show how" start={moveToHomeScreen} />}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="tell">
-      <p className="grow" id="tell">
-        <strong>Tell me when it's my turn</strong>
-        <span className="quiet" role="status">
-          {telling === 'home-screen-first' && NEEDS_HOME_SCREEN}
-          {telling === 'impossible' && "This browser can't do that."}
-          {telling === 'blocked' && 'Notifications from Spelstugan are turned off in the settings of this device.'}
-          {(telling === 'on' || telling === 'off') && (telling === 'off' && news ? news : 'Only on this device. Never while you have the app open.')}
-        </span>
-      </p>
-      {telling === 'home-screen-first' && <TurnOn live={live} label="Show how" />}
-      {(telling === 'on' || telling === 'off') && (
-        <button type="button" role="switch" className="switch" aria-labelledby="tell" aria-checked={telling === 'on'} disabled={busy} onClick={() => void flip()} />
-      )}
+      {(Object.keys(WISHES) as Wish[]).map((wish) => (
+        <div key={wish}>
+          <p className="grow">
+            <strong id={`tell-${wish}`}>{WISHES[wish].label}</strong>
+            {WISHES[wish].detail && <span className="quiet">{WISHES[wish].detail}</span>}
+          </p>
+          <button type="button" role="switch" className="switch" aria-labelledby={`tell-${wish}`} aria-checked={telling[wish]} disabled={busy} onClick={() => void flip(wish, !telling[wish])} />
+        </div>
+      ))}
+      <p className="quiet" role="status">{problem ?? 'Only on this device. Never while you have the app open.'}</p>
     </div>
   );
 }

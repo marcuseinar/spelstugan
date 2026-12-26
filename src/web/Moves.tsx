@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { trying } from './kept';
 import type { RoundOf, Stretch } from './log';
 import { foldedUntil, roundsOf, startsRound } from './log';
+import { go, useHash } from './route';
 import { Icon } from './ui';
 
 /** What a game shows beside its board. */
@@ -19,6 +20,13 @@ export function useView(): [View, (view: View) => void] {
     setView(next);
     trying(() => localStorage.setItem(KEPT_AS, next));
   };
+  // A notification about a message leads to the chat, whatever you like to see otherwise.
+  const hash = useHash();
+  useEffect(() => {
+    if (hash !== '#chat') return;
+    if (view === 'moves') setView('chat');
+    go(location.pathname, { replace: true });
+  }, [hash]);
   return [view, choose];
 }
 

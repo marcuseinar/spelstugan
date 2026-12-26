@@ -93,6 +93,9 @@ export function useRoute(): Route {
   return parseRoute(new URL(href));
 }
 
+/** What comes after the # right now. */
+export const useHash = (): string => useSyncExternalStore(onNavigate, () => location.hash);
+
 function onNavigate(changed: () => void): () => void {
   addEventListener('popstate', changed);
   return () => removeEventListener('popstate', changed);

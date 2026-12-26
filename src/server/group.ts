@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/chess';
-import { giveUp, newGame, opponentOf, play, turnOf, wordsFor } from '../shared/chess';
-import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction } from '../shared/protocol';
+import { giveUp, isPlayer, newGame, opponentOf, play, turnOf, wordsFor } from '../shared/chess';
+import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Wishes } from '../shared/protocol';
 import { CLOSED, LIMITS } from '../shared/protocol';
 import type { Env } from './index';
 import { parseCommand } from './input';
@@ -15,6 +15,8 @@ const DEVICE_CODE_LIFETIME = 10 * 60_000;
 const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open a new icon at once
 const SIGN_OF_LIFE = 60_000; // an app that someone looks at sends one every 25 seconds (see live.ts)
 const BURST = { messages: 15, within: 10_000 };
+const IN_A_ROW = 5 * 60_000; // of messages this close together, only the first makes a sound
+const MOST_TOLD = 200; // characters of a message: a notification shows little more, and can hold 4 kB
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped. */
 const MIGRATIONS = [
@@ -40,6 +42,9 @@ const MIGRATIONS = [
   // Devices that asked to be told when it is their turn. One browser has one login here.
   `CREATE TABLE devices (endpoint TEXT PRIMARY KEY, login TEXT NOT NULL, member INTEGER NOT NULL, keys TEXT NOT NULL, home TEXT NOT NULL);`,
   `ALTER TABLE messages ADD COLUMN about INTEGER;`,
+  // A device can be told about messages as well, and choose either.
+  `ALTER TABLE devices ADD COLUMN turns INTEGER NOT NULL DEFAULT 1;
+   ALTER TABLE devices ADD COLUMN messages INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 /** Who is on a connection, and whether they were looking when we last heard. */
@@ -47,6 +52,13 @@ interface Seat {
   readonly member: number;
   readonly here: boolean;
   readonly since: number;
+}
+
+/** For a notification: whose turn it is, or what someone said. */
+interface News {
+  readonly title: string;
+  readonly body: string;
+  readonly said?: { readonly id: number; readonly silent: boolean };
 }
 
 export type Entry = { readonly token: string } | { readonly refused: string };
@@ -124,16 +136,16 @@ export class Group extends DurableObject<Env> {
     return found ? { token: await this.logIn(found.member) } : refused;
   }
 
-  /** Remembers where to reach this device, or with null forgets it. `home` is the address of this group. */
-  async reachAt(address: Address | null, token: string, home: string): Promise<void> {
+  /** Remembers where to reach this device and what about, or with null forgets it. `home` is the address of this group. */
+  async reachAt(address: Address | null, { turns, messages }: Wishes, token: string, home: string): Promise<void> {
     const member = await this.memberWith(token);
     if (member === null) return;
     const login = await hash(token);
     this.sql.exec('DELETE FROM devices WHERE login = ?', login);
     if (address === null) return;
     this.sql.exec(
-      'INSERT OR REPLACE INTO devices (endpoint, login, member, keys, home) VALUES (?, ?, ?, ?, ?)',
-      address.endpoint, login, member, JSON.stringify(address.keys), home,
+      'INSERT OR REPLACE INTO devices (endpoint, login, member, keys, home, turns, messages) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      address.endpoint, login, member, JSON.stringify(address.keys), home, Number(turns), Number(messages),
     );
   }
 
@@ -211,14 +223,9 @@ export class Group extends DurableObject<Env> {
     if (this.isFlooding(member)) return refuse('Slow down a little.');
 
     // You can comment on a move without having the chat open, so writing doesn't mean you have read the rest.
-    const hasUnread = this.sql
-      .exec(
-        `SELECT 1 FROM messages WHERE channel = ? AND member != ?
-         AND id > coalesce((SELECT message FROM reads WHERE member = ? AND channel = ?), 0) LIMIT 1`,
-        channel, member, member, channel,
-      )
-      .toArray().length > 0;
-    const played = this.games().get(channel)?.moves.length ?? null;
+    const hasUnread = this.hasUnread(member, channel);
+    const game = this.games().get(channel);
+    const played = game?.moves.length ?? null;
     const move = played === null || about === undefined || about > played ? null : about;
     const { id } = this.sql
       .exec<{ id: number }>(
@@ -228,7 +235,9 @@ export class Group extends DurableObject<Env> {
       )
       .one();
     if (!hasUnread) this.setRead(member, channel, id);
-    this.broadcast({ type: 'said', message: this.messages('m.id = ?', id)[0]!, nonce });
+    const message = this.messages('m.id = ?', id)[0]!;
+    this.broadcast({ type: 'said', message, nonce });
+    this.passOn(message, game);
   }
 
   private react(id: number, emoji: string | null, member: number): void {
@@ -286,7 +295,7 @@ export class Group extends DurableObject<Env> {
   }
 
   private addChannel(name: string, socket: WebSocket): void {
-    const taken = this.sql.exec('SELECT 1 FROM channels WHERE name = ? COLLATE NOCASE', name).toArray().length > 0;
+    const taken = this.finds('SELECT 1 FROM channels WHERE name = ? COLLATE NOCASE', name);
     if (taken) return this.send(socket, { type: 'refused', reason: `There is already a channel called ${name}.` });
     const { total } = this.sql.exec<{ total: number }>("SELECT count(*) AS total FROM channels WHERE name <> ''").one();
     if (total >= LIMITS.channels) return this.send(socket, { type: 'refused', reason: 'This group has all the channels it can hold.' });
@@ -317,30 +326,6 @@ export class Group extends DurableObject<Env> {
     if (!next) return this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
     this.save(channel, next);
     this.callToMove(channel, next);
-  }
-
-  /** Tells the player whose turn it is, unless they are looking at the app already. */
-  private callToMove(channel: number, game: Game): void {
-    const { PUSH_KEYS } = this.env;
-    const member = turnOf(game);
-    if (!PUSH_KEYS || member === null || this.online().includes(member)) return;
-    const { name: group } = this.about();
-    const opponent = this.present().find(({ id }) => id === opponentOf(game, member))?.name ?? 'Someone';
-    const last = game.moves.at(-1);
-    const [title, news] = last === undefined
-      ? [`${opponent} wants to play`, 'You make the first move']
-      : [`Your turn against ${opponent}`, `${opponent} ${wordsFor(last)}`];
-    const waiting = [...this.games().values()].filter((other) => turnOf(other) === member).length;
-
-    const devices = this.sql.exec<{ endpoint: string; keys: string; home: string }>('SELECT endpoint, keys, home FROM devices WHERE member = ?', member);
-    for (const { endpoint, keys, home } of devices.toArray()) {
-      const tag = `${home.split('/').at(-1)}-${channel}`;
-      const notice = { title, body: `${news} · ${group}`, navigate: `${home}/${channel}`, tag, app_badge: String(waiting) };
-      const sending = send(notice, { endpoint, keys: JSON.parse(keys) as Address['keys'] }, PUSH_KEYS).then((reached) => {
-        if (!reached) this.sql.exec('DELETE FROM devices WHERE endpoint = ?', endpoint);
-      });
-      this.ctx.waitUntil(sending.catch(() => {})); // The game itself shows whose turn it is, so one lost notice is no disaster.
-    }
   }
 
   private endGame(channel: number, member: number, how: 'resigned' | 'left'): void {
@@ -385,6 +370,63 @@ export class Group extends DurableObject<Env> {
     }
   }
 
+  // ---- Telling those who are away -----------------------------------------
+
+  private callToMove(channel: number, game: Game): void {
+    const member = turnOf(game);
+    if (member === null) return;
+    const opponent = this.nameOf(opponentOf(game, member));
+    const last = game.moves.at(-1);
+    const [title, news] = last === undefined
+      ? [`${opponent} wants to play`, 'You make the first move']
+      : [`Your turn against ${opponent}`, `${opponent} ${wordsFor(last)}`];
+    this.tell(member, channel, { title, body: `${news} · ${this.about().name}` });
+  }
+
+  /** Tells the others what someone wrote. In a game that means its players, and whoever has written there too. */
+  private passOn({ id, channel, member: author, text, at }: Message, game: Game | undefined): void {
+    const { name } = this.sql.exec<{ name: string }>('SELECT name FROM channels WHERE id = ?', channel).one();
+    const listening = this.sql.exec<{ member: number }>('SELECT DISTINCT member FROM devices WHERE messages AND member != ?', author).toArray();
+    for (const { member } of listening) {
+      const plays = game !== undefined && isPlayer(game, member);
+      if (game && !plays && !this.finds('SELECT 1 FROM messages WHERE channel = ? AND member = ? LIMIT 1', channel, member)) continue;
+      const where = !game ? `#${name}` : plays ? 'your game' : `${this.nameOf(game.white)} and ${this.nameOf(game.black)}'s game`;
+      const silent = this.hasUnread(member, channel, { since: at - IN_A_ROW, before: id });
+      this.tell(member, channel, { title: `${this.nameOf(author)} in ${where} · ${this.about().name}`, body: shorten(text), said: { id, silent } });
+    }
+  }
+
+  /** Reaches the devices where someone wants to hear of such things, unless they are looking at the app already. */
+  private tell(member: number, channel: number, { title, body, said }: News): void {
+    const { PUSH_KEYS } = this.env;
+    if (!PUSH_KEYS || this.online().includes(member)) return;
+    const devices = this.sql
+      .exec<{ endpoint: string; keys: string; home: string; messages: number }>(
+        `SELECT endpoint, keys, home, messages FROM devices WHERE member = ? AND ${said ? 'messages' : 'turns'}`,
+        member,
+      )
+      .toArray();
+    if (devices.length === 0) return;
+    const turns = [...this.games().values()].filter((game) => turnOf(game) === member).length;
+    const unread = this.readingOf(member).reduce((sum, channel) => sum + channel.unread, 0);
+
+    for (const { endpoint, keys, home, messages } of devices) {
+      const topic = `${home.split('/').at(-1)}-${channel}${said ? '-chat' : ''}`;
+      const notice = {
+        title,
+        body,
+        navigate: `${home}/${channel}${said ? '#chat' : ''}`,
+        tag: said ? `${topic}-${said.id}` : topic, // Every message stays readable: a phone piles them up by itself.
+        silent: said?.silent ?? false,
+        app_badge: String(turns + (messages ? unread : 0)), // What MainScreen shows as well.
+      };
+      const sending = send(notice, topic, { endpoint, keys: JSON.parse(keys) as Address['keys'] }, PUSH_KEYS).then((reached) => {
+        if (!reached) this.sql.exec('DELETE FROM devices WHERE endpoint = ?', endpoint);
+      });
+      this.ctx.waitUntil(sending.catch(() => {})); // The app itself shows what is new, so one lost notice is no disaster.
+    }
+  }
+
   // ---- Reading and writing ----------------------------------------------
 
   private welcome(member: number): GroupEvent {
@@ -404,6 +446,11 @@ export class Group extends DurableObject<Env> {
       .exec<LastRow & { channel: number }>(`SELECT channel, ${LAST} FROM messages WHERE id IN (SELECT max(id) FROM messages GROUP BY channel)`)
       .toArray();
     const lasts = new Map(newest.map(({ channel, ...last }) => [channel, last]));
+    return this.readingOf(member).map((channel) => ({ ...channel, game: games.get(channel.id) ?? null, last: lasts.get(channel.id) ?? null }));
+  }
+
+  /** The channels, with how far someone has read in each and how much is left. */
+  private readingOf(member: number): Pick<Channel, 'id' | 'name' | 'read' | 'unread'>[] {
     return this.sql
       .exec<{ id: number; name: string; read: number; unread: number }>(
         `WITH mine AS (SELECT id, name, coalesce((SELECT message FROM reads WHERE member = ? AND channel = channels.id), 0) AS read FROM channels)
@@ -411,8 +458,16 @@ export class Group extends DurableObject<Env> {
          FROM mine ORDER BY id`,
         member, member,
       )
-      .toArray()
-      .map((channel) => ({ ...channel, game: games.get(channel.id) ?? null, last: lasts.get(channel.id) ?? null }));
+      .toArray();
+  }
+
+  /** Whether others have written something here that someone hasn't read. */
+  private hasUnread(member: number, channel: number, { since = 0, before = Number.MAX_SAFE_INTEGER } = {}): boolean {
+    return this.finds(
+      `SELECT 1 FROM messages WHERE channel = ? AND member != ? AND at >= ? AND id < ?
+       AND id > coalesce((SELECT message FROM reads WHERE member = ? AND channel = ?), 0) LIMIT 1`,
+      channel, member, since, before, member, channel,
+    );
   }
 
   private lastIn(channel: number): Last | null {
@@ -430,6 +485,10 @@ export class Group extends DurableObject<Env> {
   /** The people here now, without those who have left. */
   private present(): Member[] {
     return this.sql.exec<{ id: number; name: string }>('SELECT id, name FROM members WHERE name IS NOT NULL').toArray();
+  }
+
+  private nameOf(member: number): string {
+    return this.sql.exec<{ name: string | null }>('SELECT name FROM members WHERE id = ?', member).toArray()[0]?.name ?? 'Someone';
   }
 
   private addMember(name: string): number {
@@ -463,7 +522,11 @@ export class Group extends DurableObject<Env> {
   }
 
   private hasChannel(channel: number): boolean {
-    return this.sql.exec('SELECT 1 FROM channels WHERE id = ?', channel).toArray().length > 0;
+    return this.finds('SELECT 1 FROM channels WHERE id = ?', channel);
+  }
+
+  private finds(query: string, ...values: SqlStorageValue[]): boolean {
+    return this.sql.exec(query, ...values).toArray().length > 0;
   }
 
   private opensWith(invite: string): boolean {
@@ -525,6 +588,12 @@ export class Group extends DurableObject<Env> {
     });
   }
 }
+
+/** By whole characters, so that no emoji is cut in half. */
+const shorten = (text: string): string => {
+  const characters = [...text];
+  return characters.length > MOST_TOLD ? `${characters.slice(0, MOST_TOLD - 1).join('')}…` : text;
+};
 
 type Row = {
   id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null;

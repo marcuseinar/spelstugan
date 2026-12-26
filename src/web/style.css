@@ -280,7 +280,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .comments { min-height: 34px; padding: 0 8px; gap: 4px; background: none; color: var(--pine); font-size: 13px; }
 .comments .icon { width: 16px; height: 16px; }
 
-/* Being told that it's your turn */
+/* Being told what is new */
 .offer { flex: none; margin: 8px 12px 4px; padding: 8px 2px 8px 14px; border-radius: 18px; background: var(--field); box-shadow: var(--raised); display: flex; align-items: center; gap: 12px; animation: appear 0.3s var(--glide); }
 .offer .icon { color: var(--pine); }
 .offer .icon-button .icon { width: 18px; color: var(--quiet); }
@@ -288,7 +288,8 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .offer strong { display: block; font-size: 16px; line-height: 1.3; }
 .offer .quiet, .tell .quiet { display: block; font-size: 14.5px; line-height: 1.35; }
 .go-on { flex: none; background: var(--pine); color: var(--on-pine); }
-.tell { padding: 14px; border-radius: 18px; background: var(--soft); display: flex; align-items: center; gap: 14px; }
+.tell { padding: 14px; border-radius: 18px; background: var(--soft); display: grid; gap: 14px; }
+.tell > div { display: flex; align-items: center; gap: 14px; }
 .switch { flex: none; position: relative; width: 54px; min-height: 32px; padding: 0; border-radius: 999px; background: var(--edge); transition: background 0.2s; }
 .switch::before { content: ''; position: absolute; inset: -8px; } /* Easier to hit than it looks. */
 .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: translate 0.2s var(--glide); }
@@ -388,7 +389,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .grows::after { overflow: hidden; }
 .about + .grows::after, .about + .grows textarea { padding-left: 9px; }
 
-.notice { position: absolute; z-index: 2; top: calc(8px + env(safe-area-inset-top)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 16px; background: var(--ink); color: var(--ground); font-size: 15px; animation: appear 0.25s var(--glide); }
+.notice { position: absolute; z-index: 2; top: calc(8px + env(safe-area-inset-top)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 16px; background: var(--ink); color: var(--ground); font-size: 15px; pointer-events: none; animation: appear 0.25s var(--glide); }
 .notice:empty { display: none; }
 
 /* Dialogs: a sheet within reach of a thumb on a phone, resting on the keyboard when there is one */

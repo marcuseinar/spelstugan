@@ -172,7 +172,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
 
   return (
     <div className="talk">
-      {game && <TellOffer live={live} state={state} game={game} />}
+      <TellOffer live={live} state={state} channel={channel} />
       <div key={view === 'moves' ? 'moves' : 'chat'} className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
         {game && view === 'moves' ? (
           <MoveList
