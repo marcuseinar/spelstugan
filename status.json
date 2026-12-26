@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Can you point einar.it to Cloudflare?",
-  "detail": "Add einar.it in Cloudflare, then enter its two nameservers at GoDaddy. Sign-in with Face ID goes online after that.",
+  "ask": "Is one personal code enough for now?",
+  "detail": "Type it on any device to get your groups and games back. Nothing is built until you say so.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
