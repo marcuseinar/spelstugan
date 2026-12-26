@@ -2,5 +2,6 @@
 - Nothing here is permanent. Change anything that gets in the way.
 - No decision log, roadmap or glossary. If something is truly surprising, leave a comment in the code.
 - Test the game rules. Don't chase scores elsewhere.
+- What people will notice goes into What's new in the same delivery: a headline, a few lines and a picture (`src/web/news.ts`). Small fixes don't.
 - Commits are authored by marcuseinar, with no AI credits.
 - Every delivery ends with a playable link, on the last line of the message.

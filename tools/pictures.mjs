@@ -1,0 +1,118 @@
+// Takes the pictures for What's new (src/web/news.ts) from the app itself, for light and for dark, into public/news.
+//   BASE=http://localhost:8787 npm run pictures [-- <id> …]     while `npm run dev` runs
+// Playwright isn't in package.json, because nothing else needs it. Claude's cloud sessions have it.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { BASE, connect, post } from './friends.mjs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const browser = await chromium.launch();
+const url = (type, bytes) => `data:image/${type};base64,${bytes.toString('base64')}`;
+const icon = url('png', readFileSync('public/icon-180.png'));
+
+/** Every picture lies on the green of the street: 400 wide, 250 high. */
+const card = (image, place) => `<img src="${image}" style="position: absolute; box-shadow: 0 10px 30px #0006; ${place}">`;
+const lockScreen = (dark, time, title, text) => `
+  <p style="padding-top: 24px; text-align: center; color: #eaf3ee; font-weight: 500">Friday<br><b style="font-size: 66px; line-height: 1.05; font-weight: 600">${time}</b></p>
+  <div style="position: absolute; inset: auto 20px 30px; padding: 13px 14px; display: flex; align-items: center; gap: 11px; border-radius: 20px; box-shadow: 0 10px 30px #0006; ${dark ? 'background: #26332dee; color: #eef3ef' : 'background: #f3f6f2f2; color: #1d2623'}">
+    <img src="${icon}" style="width: 40px; border-radius: 10px"><p style="flex: 1; white-space: nowrap"><b style="font-weight: 650">${title}</b><br>${text}</p><small style="align-self: start; opacity: 0.6">now</small>
+  </div>`;
+
+const PICTURES = {
+  messages: (_, dark) => lockScreen(dark, '19:42', 'Carin in #general · Friday games', 'Anyone up for a game tonight?'),
+  turns: (_, dark) => lockScreen(dark, '07:58', 'Your turn against Bo', 'Bo played Ke6 · Friday games'),
+  moves: async (page) => {
+    await page.getByRole('button', { name: 'Both' }).tap();
+    const line = page.locator('.move-line', { hasText: 'Nxf7' }).first();
+    await line.evaluate((it) => { while ((it = it.previousElementSibling)) it.style.visibility = 'hidden'; });
+    const { y } = await line.boundingBox();
+    const chat = await cut(page, { x: 0, y: y - 14, width: 400, height: 250 });
+    return card(await cut(page, page.locator('.views')), 'left: 50%; translate: -50%; top: 14px; height: 44px; border-radius: 15px') + card(chat, 'left: 24px; width: 352px; top: 70px; border-radius: 18px');
+  },
+  comments: async (page) => {
+    const message = page.locator('.message', { hasText: 'this one' });
+    const { y, height } = await message.boundingBox();
+    const said = await cut(page, { x: 0, y: y - 12, width: 400, height: height + 24 });
+    await message.locator('.when').tap();
+    await page.locator('textarea').fill('Not for a second');
+    return card(said, 'left: 24px; width: 352px; top: 42px; border-radius: 18px') + card(await cut(page, page.locator('.composer')), 'left: 24px; width: 352px; bottom: 42px; border-radius: 18px');
+  },
+  rewind: async (page) => {
+    await page.locator('.message', { hasText: 'Surprise!' }).locator('p').tap();
+    return card(await cut(page, page.locator('.game')), 'left: 50px; width: 300px; bottom: 20px; border-radius: 18px');
+  },
+};
+
+/** A piece of the app: an element, or a part of the page. */
+async function cut(page, what) {
+  await page.waitForTimeout(400);
+  return url('png', await ('x' in what ? page.screenshot({ clip: what }) : what.screenshot()));
+}
+
+// Anna plays Bo, and the pictures show what Bo sees. After the last move it's her turn.
+const MOVES = 'e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3 Ke6'.split(' ');
+const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
+const anna = connect(id, annas);
+const { invite } = await anna.next('welcome');
+const { cookie } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
+const bo = connect(id, cookie);
+await bo.next('welcome');
+let table;
+do {
+  anna.send({ type: 'new-game', against: 2 });
+  table = (await anna.next('channel')).channel;
+} while (table.game.white !== 1);
+
+const say = async (who, text, about) => {
+  who.send({ type: 'say', channel: table.id, text, about, nonce: crypto.randomUUID() });
+  await anna.next('said');
+};
+const playTo = async (last) => {
+  for (let ply = table.game.moves.length; ply < last; ply++) {
+    (ply % 2 ? bo : anna).send({ type: 'move', channel: table.id, ply, move: MOVES[ply] });
+    table.game = (await anna.next('game')).game;
+  }
+};
+await playTo(10);
+await say(bo, 'There, all safe now');
+await playTo(11);
+await say(anna, 'Surprise!');
+await say(bo, 'Oh no. I did not see that coming');
+await playTo(14);
+await say(bo, 'My king is going for a walk');
+await say(anna, 'Did you see this one coming?', 11);
+bo.send({ type: 'read', channel: table.id });
+await bo.next('read');
+
+async function take(name, dark) {
+  const colorScheme = dark ? 'dark' : 'light';
+  const app = await browser.newContext({ viewport: { width: 400, height: 1100 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, colorScheme, locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
+  const [key, value] = cookie.split('=');
+  await app.addCookies([{ name: key, value, url: BASE.replace('http:', 'https:'), httpOnly: true, secure: true, sameSite: 'Strict' }]);
+  const page = await app.newPage();
+  await page.goto(`${BASE}/g/${id}/${table.id}`);
+  await page.locator('.message').first().waitFor();
+  const inside = await PICTURES[name](page, dark);
+
+  const frame = await browser.newPage({ viewport: { width: 400, height: 250 }, deviceScaleFactor: 3 });
+  await frame.setContent(`<style>* { margin: 0; box-sizing: border-box } body { height: 250px; overflow: hidden; position: relative; font: 15px/1.35 system-ui, sans-serif; background: linear-gradient(160deg, #235443, #0f2b22) }</style>${inside}`);
+  const smaller = await frame.evaluate(async (whole) => {
+    const image = Object.assign(new Image(), { src: whole });
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    return canvas.toDataURL('image/webp', 0.86);
+  }, url('png', await frame.screenshot()));
+  const file = `public/news/${name}${dark ? '-dark' : ''}.webp`;
+  const bytes = Buffer.from(smaller.split(',')[1], 'base64');
+  writeFileSync(file, bytes);
+  console.log(`${file}  ${Math.round(bytes.length / 1024)} kB`);
+  await app.close();
+}
+
+mkdirSync('public/news', { recursive: true });
+const asked = process.argv.slice(2);
+const names = asked.length > 0 ? asked : Object.keys(PICTURES);
+await Promise.all(names.flatMap((name) => [take(name, false), take(name, true)]));
+await browser.close();
+process.exit(0);

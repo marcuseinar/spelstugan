@@ -4,6 +4,7 @@ import { EmptyPlot, Face, SmallCottage } from './art';
 import { YouDialog } from './dialogs';
 import { NewGroupDialog } from './entry';
 import type { MyGroup } from './groups';
+import { countNew } from './news';
 import { hop } from './route';
 import { isYourTurn, memberWith, othersHere } from './state';
 import { Icon } from './ui';
@@ -25,13 +26,13 @@ export function Street({ groups, at }: Props) {
 
   return (
     <nav className="street" aria-label="Your groups">
-      <Place name="For you" current={at === null} turns={turns} onOpen={() => hop('/')}>
+      <Place name="For you" current={at === null} turns={turns} news={at !== null && countNew() > 0 && 'something new in the app'} onOpen={() => hop('/')}>
         <span className="tray"><Icon of="tray" /></span>
       </Place>
       <hr />
       {groups.map((group) => {
         const { live, state, paint } = group;
-        const news = state.channels.some(({ unread }) => unread > 0);
+        const news = state.channels.some(({ unread }) => unread > 0) && 'new messages';
         return (
           <Place key={live.id} name={state.name} current={live.id === at} turns={turnsIn(group)} here={othersHere(state).length} news={news} onOpen={() => hop(`/g/${live.id}`)}>
             <SmallCottage paint={paint} lit={othersHere(state).length} />
@@ -59,14 +60,14 @@ interface PlaceProps {
   /** How many games wait for you there. */
   readonly turns: number;
   readonly here?: number;
-  /** Whether there is something new to read. */
-  readonly news?: boolean;
+  /** What there is to read, if there is something new. */
+  readonly news?: string | false;
   readonly onOpen: () => void;
   readonly children: ReactNode;
 }
 
 function Place({ name, current, turns, here = 0, news = false, onOpen, children }: PlaceProps) {
-  const about = [here > 0 && `${here} here now`, turns > 0 && `your turn in ${turns === 1 ? 'a game' : `${turns} games`}`, news && 'new messages'];
+  const about = [here > 0 && `${here} here now`, turns > 0 && `your turn in ${turns === 1 ? 'a game' : `${turns} games`}`, news];
   return (
     <button
       type="button"

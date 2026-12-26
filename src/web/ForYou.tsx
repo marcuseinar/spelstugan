@@ -4,13 +4,16 @@ import { MiniBoard } from './Board';
 import { NewGameDialog } from './dialogs';
 import { Conversation, latestIn } from './GroupHome';
 import type { MyGroup } from './groups';
+import type { Story } from './news';
 import { go } from './route';
 import { isYourTurn, latestFirst, memberWith, othersHere, titleOf } from './state';
+import { StoryDialog, WhatsNew } from './WhatsNew';
 import { listOf } from './words';
 
-/** What waits for you in all your groups: games first, then what is new to read, and who is around. */
+/** What waits for you in all your groups: games first, then what is new to read, who is around, and what is new in the app. */
 export function ForYou({ groups }: { groups: readonly MyGroup[] }) {
   const [challenge, setChallenge] = useState<{ group: string; member: number } | null>(null);
+  const [story, setStory] = useState<Story | null>(null);
   const all = groups.flatMap((group) => group.state.channels.map((channel) => ({ group, channel }))).sort((a, b) => latestFirst(a.channel, b.channel));
   const turns = all.filter(({ group, channel }) => isYourTurn(group.state, channel));
   const news = all.filter((one) => one.channel.unread > 0 && !turns.includes(one));
@@ -75,8 +78,10 @@ export function ForYou({ groups }: { groups: readonly MyGroup[] }) {
             </ul>
           </section>
         )}
+        <WhatsNew onOpen={setStory} />
       </main>
       {challenge && challenged && <NewGameDialog live={challenged.live} state={challenged.state} against={challenge.member} onClose={() => setChallenge(null)} />}
+      {story && <StoryDialog story={story} onClose={() => setStory(null)} />}
     </>
   );
 }

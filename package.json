@@ -8,7 +8,8 @@
     "typecheck": "tsc -p src/server && tsc -p src/web",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
-    "smoke": "node test/smoke.mjs"
+    "smoke": "node test/smoke.mjs",
+    "pictures": "node tools/pictures.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

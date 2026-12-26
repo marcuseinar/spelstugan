@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Turn on messages under You and this device.",
-  "detail": "Then lock your phone and have someone write to you.",
+  "ask": "Open For you and read What's new.",
+  "detail": "Is any headline or picture unclear? Tell me which.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

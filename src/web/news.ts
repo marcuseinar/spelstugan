@@ -1,0 +1,88 @@
+import { recallOrder, trying } from './kept';
+import type { IconName } from './ui';
+
+/** Something people will notice in the app. Small fixes don't get one. */
+export interface Story {
+  /** Also names its pictures, which `npm run pictures` makes. It can't change, because a device keeps the last one it saw. */
+  readonly id: string;
+  readonly day: string;
+  readonly icon: IconName;
+  /** What you can do now, not what we made. */
+  readonly headline: string;
+  readonly text: readonly string[];
+  /** What the picture shows, for someone who can't see it. */
+  readonly picture: string;
+}
+
+/** The latest first. */
+export const STORIES: readonly Story[] = [
+  {
+    id: 'messages',
+    day: '2026-12-26',
+    icon: 'bell',
+    headline: 'Know when someone writes',
+    text: [
+      'Your phone or computer can tell you about new messages, even when Spelstugan is closed.',
+      'To turn it on, tap your own letter at the bottom left.',
+    ],
+    picture: 'A locked phone with a message from Carin: “Anyone up for a game tonight?”',
+  },
+  {
+    id: 'moves',
+    day: '2026-12-26',
+    icon: 'list',
+    headline: 'Read a game move by move',
+    text: [
+      'Choose Chat, Moves or Both at the top of a game. Moves lists the whole game, and Both puts the moves between the messages.',
+      'Tap a move, and the board goes back to it.',
+    ],
+    picture: 'The three choices, and a chat with the moves between its messages.',
+  },
+  {
+    id: 'comments',
+    day: '2026-12-26',
+    icon: 'comment',
+    headline: 'Comment on a move',
+    text: [
+      'The tag in the text field names the latest move. Tap it, and what you write is about that move.',
+      'To comment on an earlier one, first step back with the arrows under the board.',
+    ],
+    picture: 'A message with the tag “On Nxf7”, and an answer being written with the same tag.',
+  },
+  {
+    id: 'rewind',
+    day: '2026-12-26',
+    icon: 'rewind',
+    headline: 'Rewind a game',
+    text: [
+      'Tap a message in a game, and the board goes back to how it stood when that was written. The arrows under the board take you one move at a time.',
+      "Nobody else's board changes.",
+    ],
+    picture: 'A board in faded colours, after an earlier move, with a button that leads back to now.',
+  },
+  {
+    id: 'turns',
+    day: '2026-12-26',
+    icon: 'bell',
+    headline: "Know when it's your turn",
+    text: [
+      "Your phone or computer can tell you when it's your turn, even when Spelstugan is closed. A tap opens the game.",
+      'To turn it on, tap your own letter at the bottom left.',
+    ],
+    picture: 'A locked phone that says “Your turn against Bo”.',
+  },
+];
+
+const KEPT_AS = 'last-story';
+let seen = trying(() => localStorage.getItem(KEPT_AS));
+if (seen === null && recallOrder().length === 0) markSeen(); // Nothing is news to someone who just arrived.
+
+export function markSeen(): void {
+  const latest = STORIES[0]!.id;
+  seen = latest;
+  trying(() => localStorage.setItem(KEPT_AS, latest));
+}
+
+/** How many stories came after the last one this device has seen. */
+export const countNew = (): number => newerThan(seen);
+export const newerThan = (id: string | null): number => (id === null ? STORIES.length : Math.max(0, STORIES.findIndex((story) => story.id === id)));

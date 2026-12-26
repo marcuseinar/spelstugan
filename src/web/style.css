@@ -193,11 +193,16 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .for-you .windows { margin: 0 -10px; }
 .for-you .small-cottage { width: 40px; }
 .gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.calm { margin: auto; padding: 24px 0; text-align: center; }
-.calm .cottage { width: 220px; }
-.calm .window { font-size: 15px; border-radius: 9px; }
+.calm { margin: auto; padding: 12px 0; text-align: center; }
+.calm .cottage { width: 180px; }
+.calm .window { font-size: 13px; border-radius: 8px; }
 .calm .wall { gap: 8px; }
 .calm h2 { padding-bottom: 4px; font: 700 21px/1.25 var(--display); color: var(--ink); }
+.for-you summary { padding-inline: 8px; }
+.headline strong { white-space: normal; }
+.headline .aside { align-self: center; padding: 0; }
+.badge { flex: none; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: var(--soft); color: var(--pine); }
+.picture { display: block; width: 100%; height: auto; border-radius: 18px; background: var(--wall); color: #fff; }
 
 @media (hover: hover) {
   .place:hover { color: #fff; }
@@ -422,7 +427,7 @@ dialog[data-closing]::backdrop { opacity: 0; }
   .home + .channel { border-left: 1px solid var(--line); }
   .stage:has(.channel) { background: var(--surface); }
   .for-you { padding-inline: 22px; }
-  .for-you .conversation { max-width: 640px; }
+  .for-you :is(.conversation, details) { max-width: 640px; }
   .gallery { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 14px; }
   .gallery li { max-width: 300px; }
   .gallery .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
