@@ -1,12 +1,12 @@
 {
-  "turn": "claude",
-  "ask": "Building the group",
-  "detail": "Join by link, channels and live chat. A link to try comes next.",
+  "turn": "you",
+  "ask": "Does the chat feel right?",
+  "detail": "Start a group, send a friend the link and talk for a bit. Chess comes next.",
   "link": {
-    "label": "Open the design",
-    "url": "https://claude.ai/artifact/YFQ9GB1wa7Qnv2QYJwPSjK#play-Game"
+    "label": "Open Spelstugan",
+    "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 0,
+  "done": 1,
   "steps": [
     {
       "name": "The group",
