@@ -95,13 +95,13 @@ export function GroupHome({ live, state, open }: Props) {
         </ul>
         {running.length > 0 && (
           <>
-            <header className="section"><h2>Games</h2></header>
+            <header className="section"><h2>Tables</h2></header>
             <ul>{running.map(gameRow)}</ul>
           </>
         )}
         {finished.length > 0 && (
           <details open={finished.some(({ id }) => id === open)}>
-            <summary>Finished games <span>{finished.length}</span></summary>
+            <summary>Finished tables <span>{finished.length}</span></summary>
             <ul>{finished.map(gameRow)}</ul>
           </details>
         )}
@@ -114,7 +114,7 @@ export function GroupHome({ live, state, open }: Props) {
       {alone ? (
         <button type="button" className="primary next" onClick={() => setDialog('invite')}><Icon of="invite" />Invite friends</button>
       ) : (
-        <button type="button" className="primary next" onClick={() => setDialog({ gameAgainst: undefined })}><Icon of="add" />New game</button>
+        <button type="button" className="primary next" onClick={() => setDialog({ gameAgainst: undefined })}><Icon of="add" />New table</button>
       )}
       {dialog === 'invite' && <InviteDialog {...props} />}
       {dialog === 'channel' && <AddChannelDialog {...props} />}
