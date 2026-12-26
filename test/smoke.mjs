@@ -9,9 +9,9 @@ const step = async (what, promise) => {
   return result;
 };
 
-const post = async (path, body) => {
-  const response = await fetch(`${BASE}/api/groups${path}`, { method: 'POST', headers: { origin: BASE }, body: JSON.stringify(body) });
-  if (!response.ok) throw new Error(`${path || '/'} answered ${response.status}: ${await response.text()}`);
+const post = async (path, body, cookie = '') => {
+  const response = await fetch(`${BASE}/api${path}`, { method: 'POST', headers: { origin: BASE, cookie }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(`${path} answered ${response.status}: ${await response.text()}`);
   return { ...(await response.json()), cookie: response.headers.get('set-cookie')?.split(';')[0] };
 };
 
@@ -40,11 +40,12 @@ const saved = await step('the page to save on the Home Screen loads', fetch(`${B
 const manifest = await (await fetch(BASE + /rel="manifest" href="([^"]+)"/.exec(saved)[1])).json();
 if ('start_url' in manifest) throw new Error('An iPhone would not save the sign-in.');
 
-const { id, cookie } = await step('Anna starts a group', post('', { group: 'Smoke test', name: 'Anna' }));
+const { id, cookie } = await step('Anna starts a group', post('/groups', { group: 'Smoke test', name: 'Anna' }));
 const anna = connect(id, cookie);
 const { invite } = await step('Anna is connected', anna.next('welcome'));
 
-const bo = connect(id, (await step('Bo joins by link', post(`/${id}/join`, { code: invite, name: 'Bo' }))).cookie);
+const { cookie: bosCookie } = await step('Bo joins by link', post(`/groups/${id}/join`, { code: invite, name: 'Bo' }));
+const bo = connect(id, bosCookie);
 await step('Bo is connected', bo.next('welcome'));
 
 anna.send({ type: 'say', channel: 1, text: 'Hello Bo', nonce: 'smoke' });
@@ -58,10 +59,16 @@ white.send({ type: 'move', channel: channel.id, ply: 0, move: 'e4' });
 const { game } = await step('the first move arrives', other.next('game'));
 if (game.moves.join() !== 'e4') throw new Error(`Unexpected moves: ${game.moves.join(' ')}`);
 
+const { challenge } = await step('Anna could save a passkey', post('/passkey/new', { name: 'Anna' }, cookie));
+if (!challenge) throw new Error('There is nothing for a passkey to answer.');
+
 for (const [name, phone] of Object.entries({ Bo: bo, Anna: anna })) {
   phone.send({ type: 'leave', erase: true });
   if ((await step(`${name} leaves`, phone.closed)) !== 4410) throw new Error('The connection closed for another reason.');
 }
 const gone = connect(id, cookie);
 if ((await step('the empty group is gone', gone.closed)) !== 4404) throw new Error('The group is still there.');
+for (const [name, theirs] of Object.entries({ Anna: cookie, Bo: bosCookie })) {
+  if ((await step(`nothing is left of ${name}`, post('/me', {}, theirs))).signedIn) throw new Error('The account is still there.');
+}
 process.exit(0);

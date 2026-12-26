@@ -1,25 +1,24 @@
 import { useEffect, useState } from 'react';
 import { post } from './api';
 import { inApp } from './device';
-import type { Mine } from './entry';
 import { Page } from './entry';
-import type { Code } from './route';
+import { askMe } from './me';
 import { go, homeLink } from './route';
 
 /**
  * An iPhone gives an app on the Home Screen its own empty storage, so being signed in doesn't follow
- * along from Safari. What does is the address of the page that was saved, so that carries a code for each group.
+ * along from Safari. What does is the address of the page that was saved, so that carries a code.
  * Loads the page anew, because its manifest is what makes the iPhone use that address (see vite.config.ts).
  */
 export async function moveToHomeScreen(): Promise<string | null> {
-  const answer = await post<Code[]>('/mine/codes');
+  const answer = await post<{ code: string }>('/code/new', { home: true });
   if ('problem' in answer) return answer.problem;
-  location.assign(homeLink(answer.ok));
+  location.assign(homeLink(answer.ok.code));
   return null;
 }
 
-export function HomeScreen({ codes }: { codes: readonly Code[] }) {
-  return codes.length > 0 && !inApp ? <HowToAdd /> : <Launch codes={codes} />;
+export function HomeScreen({ code }: { code: string }) {
+  return code !== '' && !inApp ? <HowToAdd /> : <Launch code={code} />;
 }
 
 function HowToAdd() {
@@ -37,18 +36,18 @@ function HowToAdd() {
   );
 }
 
-/** Every start of the app comes through here. The codes work only the first time; after that you are signed in. */
-function Launch({ codes }: { codes: readonly Code[] }) {
+/** Every start of the app comes through here. The code works only the first time; after that you are signed in. */
+function Launch({ code }: { code: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const open = async (): Promise<void> => {
     setProblem(null);
-    let mine = await post<Mine[]>('/mine');
-    if ('ok' in mine && mine.ok.length === 0 && codes.length > 0) {
-      await Promise.all(codes.map(({ group, code }) => post(`/${group}/device`, { code })));
-      mine = await post<Mine[]>('/mine');
+    let me = await askMe();
+    if ('ok' in me && !me.ok.signedIn && code !== '') {
+      await post('/code/use', { code });
+      me = await askMe();
     }
-    if ('problem' in mine) return setProblem(mine.problem);
-    const [only, ...more] = mine.ok;
+    if ('problem' in me) return setProblem(me.problem);
+    const [only, ...more] = me.ok.groups;
     go(only && more.length === 0 ? `/g/${only.id}` : '/', { replace: true });
   };
   useEffect(() => void open(), []);

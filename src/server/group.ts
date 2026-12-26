@@ -6,13 +6,11 @@ import { CLOSED, LIMITS } from '../shared/protocol';
 import type { Env } from './index';
 import { parseCommand } from './input';
 import { hash, randomCode } from './secrets';
+import { exists, migrate } from './storage';
 
 const PAGE = 50;
-const DEVICE_CODE_LIFETIME = 10 * 60_000;
-const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open a new icon at once
 const BURST = { messages: 15, within: 10_000 };
 
-/** Applied in order, once each. Add to the end; never edit one that has shipped. */
 const MIGRATIONS = [
   `CREATE TABLE about (name TEXT NOT NULL, invite TEXT NOT NULL);
    CREATE TABLE members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, joined INTEGER NOT NULL);
@@ -31,16 +29,18 @@ const MIGRATIONS = [
   `UPDATE games SET game = json_set(game, '$.ended', json_object('how', 'left', 'winner',
      iif(json_extract(game, '$.white') = 0, json_extract(game, '$.black'), json_extract(game, '$.white'))))
    WHERE json_extract(game, '$.ended') IS NULL AND 0 IN (json_extract(game, '$.white'), json_extract(game, '$.black'));`,
+  // How people sign in moved to accounts. `logins` stays until everyone has been back.
+  `ALTER TABLE members ADD COLUMN account TEXT;
+   CREATE UNIQUE INDEX members_by_account ON members (account);
+   DROP TABLE device_codes;`,
 ];
 
-export type Entry = { readonly token: string } | { readonly refused: string };
 export type Preview = { readonly name: string; readonly members: readonly string[]; readonly alreadyIn: boolean };
 
 /**
  * One group of friends: its people, channels and messages, and everyone's live connection.
  *
- * A member is a person. How they prove it lives in `logins`, separately, so that
- * passkeys or Apple sign-in can be added as another way to get a login.
+ * A member is a person as this group knows them. Signing in is up to their account.
  */
 export class Group extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
@@ -48,68 +48,67 @@ export class Group extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    if (this.exists()) this.migrate();
+    if (exists(ctx.storage)) migrate(ctx.storage, MIGRATIONS);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   // ---- Getting in -------------------------------------------------------
 
-  async create(groupName: string, memberName: string): Promise<Entry> {
-    if (this.exists()) return { refused: 'That group already exists.' };
-    this.migrate();
+  create(groupName: string, memberName: string, account: string): void {
+    migrate(this.ctx.storage, MIGRATIONS);
     this.sql.exec('INSERT INTO about (name, invite) VALUES (?, ?)', groupName, randomCode(16));
     this.sql.exec("INSERT INTO channels (name) VALUES ('general')");
-    return { token: await this.logIn(this.addMember(memberName)) };
+    this.addMember(memberName, account);
   }
 
-  async preview(invite: string, token: string): Promise<Preview | null> {
-    const alreadyIn = (await this.memberWith(token)) !== null;
+  preview(invite: string, account: string): Preview | null {
+    const alreadyIn = this.memberWith(account) !== null;
     if (!alreadyIn && !this.opensWith(invite)) return null;
     return { name: this.about().name, members: this.present().map((member) => member.name as string), alreadyIn };
   }
 
   /** What the group is called, but only to someone who is in it. */
-  async nameFor(token: string): Promise<string | null> {
-    return (await this.memberWith(token)) === null ? null : this.about().name;
+  nameFor(account: string): string | null {
+    return this.memberWith(account) === null ? null : this.about().name;
   }
 
-  /** A code to bring this login along to the app on someone's Home Screen. */
-  async codeFor(token: string): Promise<string | null> {
-    const member = await this.memberWith(token);
-    return member === null ? null : this.newDeviceCode(member, HOME_SCREEN_CODE_LIFETIME);
-  }
-
-  async join(invite: string, name: string): Promise<Entry> {
-    if (!this.opensWith(invite)) return { refused: 'This invite no longer works. Ask for a new link.' };
+  /** Why they can't come in, or null when they are in. */
+  join(invite: string, name: string, account: string): string | null {
+    if (!this.opensWith(invite)) return 'This invite no longer works. Ask for a new link.';
+    if (this.memberWith(account) !== null) return null;
     const present = this.present();
-    if (present.length >= LIMITS.members) return { refused: 'This group is full.' };
+    if (present.length >= LIMITS.members) return 'This group is full.';
     if (present.some((member) => member.name?.toLowerCase() === name.toLowerCase())) {
-      return { refused: `${name} is already here. If that's you, get a sign-in link from the device you used before. Otherwise pick another name.` };
+      return `${name} is already here. If that's you, sign in with your passkey. Otherwise pick another name.`;
     }
-    const member = this.addMember(name);
+    const member = this.addMember(name, account);
     this.broadcast({ type: 'member', member: { id: member, name } });
-    return { token: await this.logIn(member) };
+    return null;
   }
 
-  /** Swaps a code made on one device for a login on another. Each code works once. */
-  async addDevice(code: string): Promise<Entry> {
-    const refused = { refused: 'This link has been used or is too old. Make a new one on your other device.' };
-    if (!this.exists()) return refused;
-    const [found] = this.sql
-      .exec<{ member: number }>('DELETE FROM device_codes WHERE hash = ? AND expires > ? RETURNING member', await hash(code), Date.now())
-      .toArray();
-    return found ? { token: await this.logIn(found.member) } : refused;
+  /** Hands a person over to another account, unless that one is here already. */
+  handOver(from: string, to: string): void {
+    this.sql.exec('UPDATE OR IGNORE members SET account = ? WHERE account = ?', to, from);
+  }
+
+  /** The account of whoever has this sign-in from before there were accounts: this one, unless they already have another. */
+  async adopt(login: string, account: string): Promise<string | null> {
+    if (!exists(this.ctx.storage)) return null;
+    const [found] = this.sql.exec<{ member: number }>('SELECT member FROM logins WHERE hash = ?', await hash(login)).toArray();
+    if (!found) return null;
+    this.sql.exec('UPDATE OR IGNORE members SET account = ? WHERE id = ? AND account IS NULL', account, found.member);
+    return this.sql.exec<{ account: string | null }>('SELECT account FROM members WHERE id = ?', found.member).one().account;
   }
 
   // ---- Live connection --------------------------------------------------
 
   override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
-    const member = await this.memberWith(request.headers.get('x-login') ?? '');
+    const member = this.memberWith(request.headers.get('x-account') ?? '');
     if (member === null) {
       // A browser can't see why an upgrade was refused, so accept it and say so in the close code.
       server.accept();
-      server.close(this.exists() ? CLOSED.notSignedIn : CLOSED.noGroup);
+      server.close(exists(this.ctx.storage) ? CLOSED.notSignedIn : CLOSED.noGroup);
       return new Response(null, { status: 101, webSocket: client });
     }
     this.ctx.acceptWebSocket(server);
@@ -126,7 +125,7 @@ export class Group extends DurableObject<Env> {
   }
 
   override webSocketClose(socket: WebSocket): void {
-    if (this.exists()) this.broadcast({ type: 'online', members: this.online(socket) });
+    if (exists(this.ctx.storage)) this.broadcast({ type: 'online', members: this.online(socket) });
   }
 
   private async handle(command: Command, member: number, socket: WebSocket): Promise<void> {
@@ -150,8 +149,6 @@ export class Group extends DurableObject<Env> {
       case 'replace-invite':
         this.sql.exec('UPDATE about SET invite = ?', randomCode(16));
         return this.broadcast({ type: 'invite', invite: this.about().invite });
-      case 'device-code':
-        return this.send(socket, { type: 'device-code', code: await this.newDeviceCode(member, DEVICE_CODE_LIFETIME) });
       case 'leave':
         return this.leave(member, command.erase);
     }
@@ -258,8 +255,8 @@ export class Group extends DurableObject<Env> {
 
   private async leave(member: number, erase: boolean): Promise<void> {
     for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
-    this.sql.exec('UPDATE members SET name = NULL WHERE id = ?', member);
-    for (const table of ['logins', 'device_codes', 'reads']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
+    this.sql.exec('UPDATE members SET name = NULL, account = NULL WHERE id = ?', member);
+    for (const table of ['logins', 'reads']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
     if (erase) this.eraseMessagesOf(member);
 
     for (const socket of this.ctx.getWebSockets()) {
@@ -314,30 +311,17 @@ export class Group extends DurableObject<Env> {
     return this.sql.exec<{ id: number; name: string }>('SELECT id, name FROM members WHERE name IS NOT NULL').toArray();
   }
 
-  private addMember(name: string): number {
-    const { id } = this.sql.exec<{ id: number }>('INSERT INTO members (name, joined) VALUES (?, ?) RETURNING id', name, Date.now()).one();
+  private addMember(name: string, account: string): number {
+    const { id } = this.sql.exec<{ id: number }>('INSERT INTO members (name, joined, account) VALUES (?, ?, ?) RETURNING id', name, Date.now(), account).one();
     // Someone new starts caught up instead of with a wall of unread messages.
     this.sql.exec('INSERT INTO reads (member, channel, message) SELECT ?, channel, max(id) FROM messages GROUP BY channel', id);
     return id;
   }
 
-  private async logIn(member: number): Promise<string> {
-    const token = randomCode(32);
-    this.sql.exec('INSERT INTO logins (hash, member, created) VALUES (?, ?, ?)', await hash(token), member, Date.now());
-    return token;
-  }
-
-  private async memberWith(token: string): Promise<number | null> {
-    if (!this.exists()) return null;
-    const [login] = this.sql.exec<{ member: number }>('SELECT member FROM logins WHERE hash = ?', await hash(token)).toArray();
-    return login?.member ?? null;
-  }
-
-  private async newDeviceCode(member: number, lifetime: number): Promise<string> {
-    const code = randomCode(16);
-    this.sql.exec('DELETE FROM device_codes WHERE member = ? OR expires <= ?', member, Date.now());
-    this.sql.exec('INSERT INTO device_codes (hash, member, expires) VALUES (?, ?, ?)', await hash(code), member, Date.now() + lifetime);
-    return code;
+  private memberWith(account: string): number | null {
+    if (!exists(this.ctx.storage)) return null;
+    const [member] = this.sql.exec<{ id: number }>('SELECT id FROM members WHERE account = ?', account).toArray();
+    return member?.id ?? null;
   }
 
   private setRead(member: number, channel: number, message: number): void {
@@ -349,7 +333,7 @@ export class Group extends DurableObject<Env> {
   }
 
   private opensWith(invite: string): boolean {
-    return this.exists() && this.about().invite === invite;
+    return exists(this.ctx.storage) && this.about().invite === invite;
   }
 
   private isFlooding(member: number): boolean {
@@ -372,21 +356,6 @@ export class Group extends DurableObject<Env> {
 
   private broadcast(event: GroupEvent): void {
     for (const socket of this.ctx.getWebSockets()) this.send(socket, event);
-  }
-
-  // ---- Storage --------------------------------------------------------------
-
-  private exists(): boolean {
-    return this.ctx.storage.kv.get('schema') !== undefined;
-  }
-
-  private migrate(): void {
-    const done = this.ctx.storage.kv.get<number>('schema') ?? 0;
-    if (done === MIGRATIONS.length) return;
-    this.ctx.storage.transactionSync(() => {
-      for (const migration of MIGRATIONS.slice(done)) this.sql.exec(migration);
-      this.ctx.storage.kv.put('schema', MIGRATIONS.length);
-    });
   }
 }
 

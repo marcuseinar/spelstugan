@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOSED } from '../shared/protocol';
-import { annasGroup, cookieOf, Phone, post } from './testing';
+import { annasGroup, Phone, post } from './testing';
 
 describe('getting in', () => {
   it('starts a group with one channel and its founder in it', async () => {
@@ -18,7 +18,7 @@ describe('getting in', () => {
   it('shows who is in the group before joining, but only with a working link', async () => {
     const { id, welcome } = await annasGroup();
     const preview = await post(`/api/groups/${id}/invite`, { code: welcome.invite });
-    expect(await preview.json()).toEqual({ name: 'Friday games', members: ['Anna'], alreadyIn: false });
+    expect(await preview.json()).toEqual({ name: 'Friday games', members: ['Anna'], alreadyIn: false, signedIn: false });
     expect((await post(`/api/groups/${id}/invite`, { code: 'wrong' })).status).toBe(404);
   });
 
@@ -40,7 +40,7 @@ describe('getting in', () => {
   it('keeps the login out of reach of scripts and other sites', async () => {
     const created = await post('/api/groups', { group: 'Friday games', name: 'Anna' });
     const cookie = created.headers.get('set-cookie');
-    for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', '__Host-login-']) expect(cookie).toContain(part);
+    for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict', '__Host-me=']) expect(cookie).toContain(part);
     expect((await post('/api/groups', { group: 'Mine', name: 'Eve' }, '', 'https://evil.test')).status).toBe(403);
   });
 
@@ -49,40 +49,8 @@ describe('getting in', () => {
     expect(await (await Phone.open(id, '')).closed).toBe(CLOSED.notSignedIn);
   });
 
-  it('remembers which groups you are in, and drops the ones you left', async () => {
-    const stay = await annasGroup();
-    const gone = await annasGroup();
-    const cookies = `${stay.cookie}; ${gone.cookie}`;
-    gone.anna.send({ type: 'leave', erase: false });
-    await gone.anna.closed;
-    const mine = await post('/api/groups/mine', {}, cookies);
-    expect(await mine.json()).toEqual([{ id: stay.id, name: 'Friday games' }]);
-    expect(mine.headers.get('set-cookie')).toContain(`__Host-login-${gone.id}=; Path=/; Max-Age=0`);
-  });
-
   it('says so when a group does not exist', async () => {
     expect(await (await Phone.open('zzzzzzzzzzzz', '')).closed).toBe(CLOSED.noGroup);
-  });
-
-  it('brings every group along to the app on the Home Screen', async () => {
-    const [first, second] = [await annasGroup(), await annasGroup()];
-    const codes = await (await post('/api/groups/mine/codes', {}, `${first.cookie}; ${second.cookie}`)).json<{ group: string; code: string }[]>();
-    expect(codes.map(({ group }) => group)).toEqual([first.id, second.id]);
-    const { group, code } = codes[1]!;
-    const app = await post(`/api/groups/${group}/device`, { code });
-    expect(await (await post('/api/groups/mine', {}, cookieOf(app))).json()).toMatchObject([{ id: second.id }]);
-    expect((await post(`/api/groups/${group}/device`, { code })).status).toBe(409);
-    expect(await (await post('/api/groups/mine/codes', {})).json()).toEqual([]);
-  });
-
-  it('moves to another phone with a code that works once', async () => {
-    const { id, anna } = await annasGroup();
-    anna.send({ type: 'device-code' });
-    const { code } = await anna.next('device-code');
-    const added = await post(`/api/groups/${id}/device`, { code });
-    const second = await Phone.open(id, cookieOf(added));
-    expect((await second.next('welcome')).you).toBe(1);
-    expect((await post(`/api/groups/${id}/device`, { code })).status).toBe(409);
   });
 });
 

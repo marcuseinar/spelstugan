@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Does the Home Screen app keep you signed in?",
-  "detail": "In Safari, open your group and tap Add to Home Screen at the bottom. Remove the old icon first.",
+  "ask": "Can you point einar.it to Cloudflare?",
+  "detail": "Add einar.it in Cloudflare, then enter its two nameservers at GoDaddy. Sign-in with Face ID goes online after that.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

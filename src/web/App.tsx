@@ -9,11 +9,11 @@ export function App() {
     case 'start':
       return <StartScreen />;
     case 'home':
-      return <HomeScreen codes={route.codes} />;
+      return <HomeScreen code={route.code} />;
     case 'join':
       return <JoinScreen key={route.group + route.code} {...route} />;
     case 'device':
-      return <DeviceScreen key={route.group + route.code} {...route} />;
+      return <DeviceScreen key={route.code} code={route.code} />;
     case 'group':
       return <GroupScreen key={route.group} id={route.group} channel={route.channel} />;
   }
