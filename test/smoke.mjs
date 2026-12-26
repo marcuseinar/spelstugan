@@ -47,16 +47,12 @@ anna.send({ type: 'say', channel: 1, text: 'Hello Bo', nonce: 'smoke' });
 const { message } = await step('Bo hears Anna', bo.next('said'));
 if (message.text !== 'Hello Bo') throw new Error(`Bo heard "${message.text}".`);
 
-// Claude's moves are free. It isn't spoken to here, because its answers are not.
-anna.send({ type: 'new-game', against: 0 });
-const { channel } = await step('Anna starts a game against Claude', anna.next('channel'));
-const annaIsWhite = channel.game.black === 0;
-if (annaIsWhite) {
-  anna.send({ type: 'move', channel: channel.id, ply: 0, move: 'e4' });
-  await step('Anna moves', anna.next('game'));
-}
-const { game } = await step('Claude moves', anna.next('game'));
-if (game.moves.length !== (annaIsWhite ? 2 : 1)) throw new Error(`Unexpected moves: ${game.moves.join(' ')}`);
+anna.send({ type: 'new-game', against: 2 });
+const { channel } = await step('Anna starts a game against Bo', bo.next('channel'));
+const [white, other] = channel.game.white === 1 ? [anna, bo] : [bo, anna];
+white.send({ type: 'move', channel: channel.id, ply: 0, move: 'e4' });
+const { game } = await step('the first move arrives', other.next('game'));
+if (game.moves.join() !== 'e4') throw new Error(`Unexpected moves: ${game.moves.join(' ')}`);
 
 for (const [name, phone] of Object.entries({ Bo: bo, Anna: anna })) {
   phone.send({ type: 'leave', erase: true });

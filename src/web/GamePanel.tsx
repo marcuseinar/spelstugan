@@ -5,7 +5,7 @@ import { Board } from './Board';
 import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
 import type { GroupState } from './state';
-import { nameFor } from './state';
+import { memberWith, nameFor } from './state';
 import { Dialog } from './ui';
 
 const HOW: Readonly<Record<Ending, string>> = {
@@ -29,6 +29,7 @@ export function GamePanel({ live, state, channel, game }: Props) {
   const position = useMemo(() => positionAfter(game.moves), [game.moves]);
   const [resigning, setResigning] = useState(false);
   const startGame = useStartGame(live, state);
+  const opponent = opponentOf(game, state.you);
   const playing = isPlayer(game, state.you);
   const turn = turnOf(game);
   const yours = turn === state.you;
@@ -43,11 +44,11 @@ export function GamePanel({ live, state, channel, game }: Props) {
           {turn !== null && position.inCheck() && ' Check'}
         </p>
         {playing && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>Resign</button>}
-        {playing && game.ended && <button type="button" className="small" onClick={() => startGame(opponentOf(game, state.you))}>Play again</button>}
+        {playing && game.ended && memberWith(state, opponent)?.name && <button type="button" className="small" onClick={() => startGame(opponent)}>Play again</button>}
       </div>
       {resigning && !game.ended && (
         <Dialog title="Resign this game?" onClose={() => setResigning(false)}>
-          <p>{nameFor(state, opponentOf(game, state.you))} wins. The game and its chat stay here.</p>
+          <p>{nameFor(state, opponent)} wins. The game and its chat stay here.</p>
           <button type="button" className="danger" onClick={() => live.send({ type: 'resign', channel })}>Resign</button>
         </Dialog>
       )}

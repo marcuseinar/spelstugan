@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Is Claude fun to play?",
-  "detail": "Start a game against Claude, then one against a friend. Claude chats once you add a key.",
+  "ask": "How does chess with a friend feel?",
+  "detail": "Tap New game, pick a friend and play. The chat sits next to the board.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
@@ -14,7 +14,7 @@
     },
     {
       "name": "Chess",
-      "line": "Play a friend or Claude"
+      "line": "Play a friend in its own channel"
     },
     {
       "name": "Rewind",

@@ -9,7 +9,7 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: './wrangler.jsonc' },
-            miniflare: { bindings: { JURISDICTION: '', ANTHROPIC_API_KEY: 'not-a-real-key' } },
+            miniflare: { bindings: { JURISDICTION: '' } },
           }),
         ],
         test: { name: 'server', include: ['src/server/**/*.test.ts'] },

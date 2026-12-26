@@ -98,7 +98,6 @@ export function ChannelView({ live, state, channel, back }: Props) {
                   </li>
                 ))}
               </ol>
-              {state.claudeWriting.includes(channel.id) && <p className="quiet writing" role="status">Claude is writing</p>}
             </div>
           </div>
           <Composer name={channel.game ? 'Say something' : `Message ${title}`} onSay={(text) => live.say(channel.id, text)} />

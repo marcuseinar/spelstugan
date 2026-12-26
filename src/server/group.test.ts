@@ -27,12 +27,6 @@ describe('getting in', () => {
     expect((await join(' anna ')).status).toBe(409);
   });
 
-  it('keeps the name Claude for Claude', async () => {
-    const { join } = await annasGroup();
-    expect((await join('claude')).status).toBe(409);
-    expect((await post('/api/groups', { group: 'Mine', name: 'Claude' })).status).toBe(409);
-  });
-
   it('stops the old link from working once it is replaced', async () => {
     const { id, cookie, anna, welcome, join } = await annasGroup();
     anna.send({ type: 'replace-invite' });

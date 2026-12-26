@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CLAUDE, isPlayer } from '../shared/chess';
+import { isPlayer } from '../shared/chess';
 import { LIMITS } from '../shared/protocol';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
-import { memberWith } from './state';
 import { Avatar, Dialog, Field, ShareLink } from './ui';
 
 interface Props {
@@ -46,22 +45,17 @@ export function NewGameDialog({ live, state, onClose }: Props) {
   return (
     <Dialog title="Play chess against" onClose={onClose}>
       <ul className="opponents">
-        {[...others, memberWith(state, CLAUDE)!].map((member) => (
+        {others.map((member) => (
           <li key={member.id}>
             <button type="button" className="row" onClick={() => start(member.id)}>
               <Avatar member={member} />
               <span className="grow">{member.name}</span>
-              {member.id === CLAUDE && <span className="quiet">Always here</span>}
               {state.online.includes(member.id) && <span className="here">Here now</span>}
             </button>
           </li>
         ))}
       </ul>
-      <p className="quiet">
-        {state.claudeTalks
-          ? 'A small chess program picks Claude’s moves, and Claude does the talking. What you write in its games is sent to Anthropic, without your names.'
-          : 'A small chess program picks Claude’s moves. Claude can’t chat here yet.'}
-      </p>
+      {others.length === 0 && <p>Nobody else is here yet. Invite a friend, then start a game.</p>}
     </Dialog>
   );
 }

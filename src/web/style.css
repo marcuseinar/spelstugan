@@ -103,7 +103,6 @@ summary.row .quiet { margin-left: auto; }
 .body p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .waiting p { opacity: 0.6; }
 
-.writing { justify-self: start; padding-left: 48px; }
 
 /* A game: the board above its chat, or beside it when there is room */
 .channel { container-type: inline-size; }

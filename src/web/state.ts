@@ -1,4 +1,4 @@
-import { CLAUDE, turnOf } from '../shared/chess';
+import { turnOf } from '../shared/chess';
 import type { Channel, GroupEvent, Member, Message } from '../shared/protocol';
 
 export interface Thread {
@@ -30,9 +30,6 @@ export interface GroupState {
   readonly online: readonly number[];
   readonly threads: Readonly<Record<number, Thread>>;
   readonly pending: readonly Pending[];
-  readonly claudeTalks: boolean;
-  /** Channels where Claude is writing an answer. */
-  readonly claudeWriting: readonly number[];
   readonly deviceCode: string | null;
   readonly notice: string | null;
 }
@@ -57,8 +54,6 @@ export const EMPTY: GroupState = {
   online: [],
   threads: {},
   pending: [],
-  claudeTalks: false,
-  claudeWriting: [],
   deviceCode: null,
   notice: null,
 };
@@ -67,7 +62,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
   switch (event.type) {
     case 'welcome': {
       const { type: _, ...group } = event;
-      return { ...state, ...group, connected: true, session: state.session + 1, claudeWriting: [] };
+      return { ...state, ...group, connected: true, session: state.session + 1 };
     }
     case 'history': {
       const { channel, messages, more, before } = event;
@@ -88,10 +83,6 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, channels: [...state.channels, event.channel] };
     case 'game':
       return withChannel(state, event.channel, { game: event.game });
-    case 'claude-writing': {
-      const others = state.claudeWriting.filter((id) => id !== event.channel);
-      return { ...state, claudeWriting: event.writing ? [...others, event.channel] : others };
-    }
     case 'member':
       return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member] };
     case 'online':
@@ -141,10 +132,8 @@ function withChannel(state: GroupState, id: number, change: Partial<Channel>): G
   return { ...state, channels: state.channels.map((channel) => (channel.id === id ? { ...channel, ...change } : channel)) };
 }
 
-const CLAUDE_HERE: Member = { id: CLAUDE, name: 'Claude' };
-
 export function memberWith(state: GroupState, id: number): Member | undefined {
-  return id === CLAUDE ? CLAUDE_HERE : state.members.find((member) => member.id === id);
+  return state.members.find((member) => member.id === id);
 }
 
 export function nameFor(state: GroupState, id: number): string {

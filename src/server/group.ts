@@ -1,20 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/chess';
-import { CLAUDE, giveUp, isPlayer, newGame, play, turnOf } from '../shared/chess';
+import { giveUp, newGame, play } from '../shared/chess';
 import type { Channel, Command, GroupEvent, Member, Message } from '../shared/protocol';
 import { CLOSED, LIMITS } from '../shared/protocol';
-import type { Line } from './claude';
-import { reasonForSilence, talk } from './claude';
-import { chooseMove } from './engine';
 import type { Env } from './index';
 import { parseCommand } from './input';
 import { hash, randomCode } from './secrets';
 
 const PAGE = 50;
 const DEVICE_CODE_LIFETIME = 10 * 60_000;
-const CLAUDE_MOVES_AFTER = 700;
-const CLAUDE_LISTENS_FOR = 1500;
-const CLAUDE_REMEMBERS = 8;
 const BURST = { messages: 15, within: 10_000 };
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped. */
@@ -32,6 +26,10 @@ const MIGRATIONS = [
   // A message in a game remembers how many moves had been played when it was written.
   `CREATE TABLE games (channel INTEGER PRIMARY KEY, game TEXT NOT NULL);
    ALTER TABLE messages ADD COLUMN ply INTEGER;`,
+  // Member 0 was Claude, who could be played against for a short while. Its open games end as if it left.
+  `UPDATE games SET game = json_set(game, '$.ended', json_object('how', 'left', 'winner',
+     iif(json_extract(game, '$.white') = 0, json_extract(game, '$.black'), json_extract(game, '$.white'))))
+   WHERE json_extract(game, '$.ended') IS NULL AND 0 IN (json_extract(game, '$.white'), json_extract(game, '$.black'));`,
 ];
 
 export type Entry = { readonly token: string } | { readonly refused: string };
@@ -46,7 +44,6 @@ export type Preview = { readonly name: string; readonly members: readonly string
 export class Group extends DurableObject<Env> {
   private readonly sql = this.ctx.storage.sql;
   private readonly recentlySaid = new Map<number, number[]>();
-  private readonly claudeListensIn = new Set<number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -112,8 +109,6 @@ export class Group extends DurableObject<Env> {
     server.serializeAttachment(member);
     this.send(server, this.welcome(member));
     this.broadcast({ type: 'online', members: this.online() });
-    // If we were restarted while it was Claude's turn, someone coming back gets the game going again.
-    for (const channel of this.games().keys()) this.claudeMoves(channel);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -130,8 +125,7 @@ export class Group extends DurableObject<Env> {
   private async handle(command: Command, member: number, socket: WebSocket): Promise<void> {
     switch (command.type) {
       case 'say':
-        if (this.say(command, member, socket)) await this.claudeAnswers(command.channel, socket);
-        return;
+        return this.say(command, member, socket);
       case 'delete':
         return this.delete(command.message, member);
       case 'history':
@@ -145,7 +139,7 @@ export class Group extends DurableObject<Env> {
       case 'move':
         return this.move(command, member, socket);
       case 'resign':
-        return this.endGame(command.channel, member, 'resigned', socket);
+        return this.endGame(command.channel, member, 'resigned');
       case 'replace-invite':
         this.sql.exec('UPDATE about SET invite = ?', randomCode(16));
         return this.broadcast({ type: 'invite', invite: this.about().invite });
@@ -156,41 +150,26 @@ export class Group extends DurableObject<Env> {
     }
   }
 
-  /** Whether this was a new message that Claude should answer. */
-  private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): boolean {
+  private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): void {
     const { channel, text, nonce } = command;
-    const refuse = (reason: string): false => {
-      this.send(socket, { type: 'refused', reason, nonce });
-      return false;
-    };
+    const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason, nonce });
     if (!this.hasChannel(channel)) return refuse('That channel is gone.');
 
     // A phone that lost its connection resends what it isn't sure arrived.
     const [before] = this.sql
       .exec<Row>('SELECT id, channel, member, text, at FROM messages WHERE member = ? AND nonce = ?', member, nonce)
       .toArray();
-    if (before) {
-      this.send(socket, { type: 'said', message: before, nonce });
-      return false;
-    }
+    if (before) return this.send(socket, { type: 'said', message: before, nonce });
     if (this.isFlooding(member)) return refuse('Slow down a little.');
 
-    const message = this.post(channel, member, text, nonce);
-    this.setRead(member, channel, message.id);
-    // Players talk to Claude by just talking. Those watching say its name, so they can also talk among themselves.
-    const game = this.games().get(channel);
-    return game !== undefined && isPlayer(game, CLAUDE) && (isPlayer(game, member) || /\bclaude\b/i.test(text));
-  }
-
-  private post(channel: number, member: number, text: string, nonce: string): Message {
     const message = this.sql
       .exec<Row>(
         'INSERT INTO messages (channel, member, text, at, nonce, ply) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, channel, member, text, at',
         channel, member, text, Date.now(), nonce, this.games().get(channel)?.moves.length ?? null,
       )
       .one();
+    this.setRead(member, channel, message.id);
     this.broadcast({ type: 'said', message, nonce });
-    return message;
   }
 
   private delete(id: number, member: number): void {
@@ -236,7 +215,7 @@ export class Group extends DurableObject<Env> {
   private startGame(against: number, member: number, socket: WebSocket): void {
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason });
     if (against === member) return refuse('Pick someone else to play against.');
-    if (against !== CLAUDE && !this.present().some(({ id }) => id === against)) return refuse('They are no longer here.');
+    if (!this.present().some(({ id }) => id === against)) return refuse('They are no longer here.');
     const running = [...this.games().values()].filter((game) => !game.ended).length;
     if (running >= LIMITS.games) return refuse('Finish a few games first.');
 
@@ -244,27 +223,20 @@ export class Group extends DurableObject<Env> {
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
     this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, game } });
-    this.claudeMoves(id);
   }
 
-  private async move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): Promise<void> {
+  private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
     const game = this.games().get(channel);
     if (!game || game.moves.length !== ply) return; // Already played, or overtaken; the game they were sent since then says so.
     const next = play(game, member, move);
     if (!next) return this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
     this.save(channel, next);
-    if (next.ended) return this.claudeAnswers(channel, socket);
-    if (turnOf(next) !== CLAUDE) return;
-    await scheduler.wait(CLAUDE_MOVES_AFTER);
-    if (this.claudeMoves(channel)?.ended) await this.claudeAnswers(channel, socket);
   }
 
-  private async endGame(channel: number, member: number, how: 'resigned' | 'left', socket?: WebSocket): Promise<void> {
+  private endGame(channel: number, member: number, how: 'resigned' | 'left'): void {
     const game = this.games().get(channel);
     const over = game && giveUp(game, member, how);
-    if (!over) return;
-    this.save(channel, over);
-    if (socket) await this.claudeAnswers(channel, socket);
+    if (over) this.save(channel, over);
   }
 
   private games(): Map<number, Game> {
@@ -277,57 +249,8 @@ export class Group extends DurableObject<Env> {
     this.broadcast({ type: 'game', channel, game });
   }
 
-  // ---- Claude ---------------------------------------------------------------
-
-  /** Plays Claude's move if it is Claude's turn. The chess engine picks it, so this costs nothing. */
-  private claudeMoves(channel: number): Game | undefined {
-    const game = this.games().get(channel);
-    if (!game || turnOf(game) !== CLAUDE) return undefined;
-    const next = play(game, CLAUDE, chooseMove(game.moves));
-    if (!next) return undefined;
-    this.save(channel, next);
-    return next;
-  }
-
-  /** The only place that uses the Claude API, and pays for it: one short call for what was just said. */
-  private async claudeAnswers(channel: number, socket: WebSocket): Promise<void> {
-    const key = this.env.ANTHROPIC_API_KEY;
-    const listening = this.games().get(channel);
-    if (!key || !listening || !isPlayer(listening, CLAUDE) || this.claudeListensIn.has(channel)) return;
-
-    // Several messages in a row get one answer.
-    this.claudeListensIn.add(channel);
-    await scheduler.wait(CLAUDE_LISTENS_FOR);
-    this.claudeListensIn.delete(channel);
-    const game = this.games().get(channel);
-    if (!game) return;
-
-    this.broadcast({ type: 'claude-writing', channel, writing: true });
-    try {
-      const budget = this.env.BUDGET.get(this.env.BUDGET.idFromName('everyone'));
-      if (!(await budget.spend())) {
-        return this.send(socket, { type: 'refused', reason: 'Claude has talked enough for today, but still plays.' });
-      }
-      const text = await talk(key, game, this.lastLines(channel, game));
-      if (text !== null && this.hasChannel(channel)) this.post(channel, CLAUDE, text, crypto.randomUUID());
-    } catch (error) {
-      this.send(socket, { type: 'refused', reason: reasonForSilence(error) });
-    } finally {
-      this.broadcast({ type: 'claude-writing', channel, writing: false });
-    }
-  }
-
-  /** The end of the conversation, with roles instead of names: nobody's name leaves the group. */
-  private lastLines(channel: number, game: Game): Line[] {
-    return this.sql
-      .exec<{ member: number; text: string }>('SELECT member, text FROM messages WHERE channel = ? ORDER BY id DESC LIMIT ?', channel, CLAUDE_REMEMBERS)
-      .toArray()
-      .reverse()
-      .map(({ member, text }) => ({ who: member === CLAUDE ? 'You' : isPlayer(game, member) ? 'Opponent' : `Friend ${member}`, text }));
-  }
-
   private async leave(member: number, erase: boolean): Promise<void> {
-    for (const channel of this.games().keys()) await this.endGame(channel, member, 'left');
+    for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
     this.sql.exec('UPDATE members SET name = NULL WHERE id = ?', member);
     for (const table of ['logins', 'device_codes', 'reads']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
     if (erase) this.eraseMessagesOf(member);
@@ -358,7 +281,6 @@ export class Group extends DurableObject<Env> {
       members: this.sql.exec<{ id: number; name: string | null }>('SELECT id, name FROM members ORDER BY id').toArray(),
       channels: this.channelsFor(member),
       online: this.online(),
-      claudeTalks: Boolean(this.env.ANTHROPIC_API_KEY),
     };
   }
 

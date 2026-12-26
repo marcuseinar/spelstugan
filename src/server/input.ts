@@ -47,7 +47,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       return name === null ? null : { type, name };
     }
     case 'new-game':
-      return isCount(against) ? { type, against } : null;
+      return isId(against) ? { type, against } : null;
     case 'move':
       return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= 10 ? { type, channel, ply, move } : null;
     case 'resign':

@@ -1,8 +1,5 @@
 import { Chess } from 'chess.js';
 
-/** Member number of Claude, who can play in any group without being one of its people. */
-export const CLAUDE = 0;
-
 export type Ending = 'checkmate' | 'stalemate' | 'repetition' | 'fifty moves' | 'too few pieces' | 'resigned' | 'left';
 
 export interface Game {

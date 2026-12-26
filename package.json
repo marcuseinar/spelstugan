@@ -11,7 +11,6 @@
     "smoke": "node test/smoke.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/figtree": "^6.0.0",
     "chess.js": "^1.4.0",
     "react": "^19.3.1",

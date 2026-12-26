@@ -8,13 +8,11 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  "durable_objects": { "bindings": [
-    { "name": "GROUPS", "class_name": "Group" },
-    { "name": "BUDGET", "class_name": "Budget" }
-  ] },
+  "durable_objects": { "bindings": [{ "name": "GROUPS", "class_name": "Group" }] },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Group"] },
-    { "tag": "v2", "new_sqlite_classes": ["Budget"] }
+    { "tag": "v2", "new_sqlite_classes": ["Budget"] },
+    { "tag": "v3", "deleted_classes": ["Budget"] }
   ],
   // Data stays in the EU. That only exists on Cloudflare itself, so local runs turn it off.
   "vars": { "JURISDICTION": "eu" },
