@@ -28,6 +28,8 @@ export interface Message {
   readonly member: number;
   readonly text: string;
   readonly at: number;
+  /** In a game: how many moves had been played at the moment it is about. */
+  readonly ply: number | null;
   /** What it answers, cut short. Null also when that has been deleted. */
   readonly replyTo: Quote | null;
   readonly reactions: readonly Reaction[];
@@ -62,7 +64,8 @@ export interface Mine extends Glance {
 }
 
 export type Command =
-  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined }
+  /** In a game, `ply` is the moment you were looking at. */
+  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined; readonly ply?: number | undefined }
   /** One each per message. Null takes yours back. */
   | { readonly type: 'react'; readonly message: number; readonly emoji: string | null }
   /** Sent now and then while someone writes. Never stored. */

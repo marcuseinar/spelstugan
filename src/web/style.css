@@ -225,6 +225,10 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .who { color: var(--quiet); font-size: 14px; }
 .who strong { color: var(--ink); font-size: 15px; }
 .body p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.of-the-past { cursor: pointer; }
+.when { min-height: 0; margin-left: 4px; padding: 1px 9px 1px 6px; gap: 4px; border-radius: 999px; font-size: 13px; line-height: 20px; vertical-align: middle; }
+.when .icon { width: 13px; height: 13px; stroke-width: 2.4; }
+.chosen .when { background: var(--surface); }
 .waiting-to-send p { opacity: 0.6; }
 .message.chosen { background: var(--soft); box-shadow: 0 0 0 6px var(--soft); }
 .new { padding: 16px 0 0; display: flex; align-items: center; gap: 10px; color: var(--pine); font: 700 13px/1.4 var(--display); }
@@ -290,7 +294,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 /* The board gives way to the chat. */
 .game { --all: 100cqh; --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all))); flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line); }
 .board { position: relative; width: var(--board); height: var(--board); display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); user-select: none; -webkit-user-select: none; }
-.square { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #e6eadf; }
+.square { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #e6eadf; transition: background 0.25s; }
 .square:disabled { opacity: 1; }
 .square.dark { background: #86a38f; }
 .square.last { background: #efe3a6; }
@@ -300,6 +304,10 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .square.target::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: #1f403499; }
 .square.target:has(.piece)::after { inset: 4%; background: none; border: 4px solid #1f403499; }
 .square:focus-visible { z-index: 1; outline: 3px solid #1f2328; outline-offset: -3px; }
+.past .square { background: #eceae3; }
+.past .square.dark { background: #bdb9ad; }
+.past .square.last { background: #efe3a6; }
+.past .square.dark.last { background: #d8cc86; }
 .piece { position: absolute; inset: 6%; width: 88%; height: 88%; pointer-events: none; }
 .piece path { fill: #23302a; stroke: #23302a; stroke-width: 1; stroke-linejoin: round; }
 .piece.white path { fill: #fff; }

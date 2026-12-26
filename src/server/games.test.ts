@@ -45,6 +45,22 @@ describe('playing a friend', () => {
     expect((await black.next('game')).game.moves).toEqual(['e4', 'e5']);
   });
 
+  it('remembers which moment a message is about', async () => {
+    const { anna, channel, white, black } = await annaAgainstBo();
+    white.send({ type: 'move', channel, ply: 0, move: 'e4' });
+    black.send({ type: 'move', channel, ply: 1, move: 'e5' });
+    const aboutPly = async (ply?: number, where = channel) => {
+      anna.send({ type: 'say', channel: where, text: 'Look', nonce: crypto.randomUUID(), ply });
+      return (await anna.next('said')).message.ply;
+    };
+    while ((await anna.next('game')).game.moves.length < 2);
+    expect(await aboutPly()).toBe(2);
+    expect(await aboutPly(0)).toBe(0);
+    expect(await aboutPly(1)).toBe(1);
+    expect(await aboutPly(9)).toBe(2); // Nobody can talk about moves still to come.
+    expect(await aboutPly(1, 1)).toBeNull();
+  });
+
   it('ends when a player resigns or leaves the group, and the chat stays open', async () => {
     const { anna, bo, channel, arrive } = await annaAgainstBo();
     bo.send({ type: 'resign', channel });

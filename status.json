@@ -1,12 +1,12 @@
 {
   "turn": "you",
-  "ask": "Tap between your groups, then unfold your phone.",
-  "detail": "Every group is a cottage, lit while friends are in. \"For you\" gathers every game that waits for your move.",
+  "ask": "Open a game with some chat, and tap an older message.",
+  "detail": "The board goes back to the move a message is about. What you write then belongs to that move too.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 3,
+  "done": 4,
   "steps": [
     {
       "name": "Your groups",

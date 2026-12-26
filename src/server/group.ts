@@ -28,7 +28,7 @@ const MIGRATIONS = [
    CREATE INDEX messages_by_channel ON messages (channel, id);
    CREATE TABLE reads (member INTEGER NOT NULL, channel INTEGER NOT NULL, message INTEGER NOT NULL,
      PRIMARY KEY (member, channel));`,
-  // A message in a game remembers how many moves had been played when it was written.
+  // A message in a game remembers how many moves had been played at the moment it is about.
   `CREATE TABLE games (channel INTEGER PRIMARY KEY, game TEXT NOT NULL);
    ALTER TABLE messages ADD COLUMN ply INTEGER;`,
   // Member 0 was Claude, who could be played against for a short while. Its open games end as if it left.
@@ -200,7 +200,7 @@ export class Group extends DurableObject<Env> {
   }
 
   private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): void {
-    const { channel, text, nonce, replyTo } = command;
+    const { channel, text, nonce, replyTo, ply } = command;
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason, nonce });
     if (!this.hasChannel(channel)) return refuse('That channel is gone.');
 
@@ -209,11 +209,13 @@ export class Group extends DurableObject<Env> {
     if (before) return this.send(socket, { type: 'said', message: before, nonce });
     if (this.isFlooding(member)) return refuse('Slow down a little.');
 
+    const played = this.games().get(channel)?.moves.length;
+    const about = played === undefined ? null : Math.min(ply ?? played, played);
     const { id } = this.sql
       .exec<{ id: number }>(
         `INSERT INTO messages (channel, member, text, at, nonce, ply, reply)
          VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
-        channel, member, text, Date.now(), nonce, this.games().get(channel)?.moves.length ?? null, replyTo ?? null, channel,
+        channel, member, text, Date.now(), nonce, about, replyTo ?? null, channel,
       )
       .one();
     this.setRead(member, channel, id);
@@ -235,7 +237,7 @@ export class Group extends DurableObject<Env> {
   private messages(where: string, ...values: SqlStorageValue[]): Message[] {
     return this.sql
       .exec<Row>(
-        `SELECT m.id, m.channel, m.member, m.text, m.at, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
+        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
            (SELECT json_group_array(json_object('member', member, 'emoji', emoji)) FROM reactions WHERE message = m.id) AS reactions
          FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE ${where}`,
         ...values,
@@ -516,7 +518,7 @@ export class Group extends DurableObject<Env> {
 }
 
 type Row = {
-  id: number; channel: number; member: number; text: string; at: number;
+  id: number; channel: number; member: number; text: string; at: number; ply: number | null;
   quoted: number | null; quotedMember: number | null; quotedText: string | null; reactions: string;
 };
 type LastRow = Last & Record<string, SqlStorageValue>;

@@ -66,15 +66,18 @@ interface Props {
   readonly position: Chess;
   /** Seen from black's side. */
   readonly flipped: boolean;
+  /** Shows an earlier moment of the game. */
+  readonly past: boolean;
   /** Left out when it isn't your move to make. */
   readonly onMove: ((san: string) => void) | undefined;
 }
 
-export function Board({ position, flipped, onMove }: Props) {
-  const [picked, setPicked] = useState<Square | null>(null);
+export function Board({ position, flipped, past, onMove }: Props) {
+  const [chosen, setPicked] = useState<Square | null>(null);
   const [promoting, setPromoting] = useState<Square | null>(null);
+  const picked = onMove ? chosen : null; // What you picked waits while you look back.
   const turn = position.turn();
-  const moves = onMove && picked ? position.moves({ square: picked, verbose: true }) : [];
+  const moves = picked ? position.moves({ square: picked, verbose: true }) : [];
   const played = useMemo(() => position.history({ verbose: true }), [position]);
   const last = played.at(-1);
   const moved = useMemo(() => comingFrom(last, flipped), [last, flipped]);
@@ -97,7 +100,7 @@ export function Board({ position, flipped, onMove }: Props) {
   };
 
   return (
-    <div className="board" role="group" aria-label="Chess board">
+    <div className={past ? 'board past' : 'board'} role="group" aria-label={past ? 'Chess board, earlier in the game' : 'Chess board'}>
       {(flipped ? SQUARES.toReversed() : SQUARES).map((square) => {
         const piece = position.get(square);
         const dark = (square.charCodeAt(0) + Number(square[1])) % 2 === 0;
@@ -119,7 +122,7 @@ export function Board({ position, flipped, onMove }: Props) {
           </button>
         );
       })}
-      {promoting && (
+      {onMove && promoting && (
         <div className="promotion" role="group" aria-label="Turn the pawn into">
           {moves.filter(({ to }) => to === promoting).map(({ san, promotion }) => (
             <button
@@ -128,7 +131,7 @@ export function Board({ position, flipped, onMove }: Props) {
               aria-label={NAMES[promotion!]}
               onClick={() => {
                 clear();
-                onMove?.(san);
+                onMove(san);
               }}
             >
               <Piece type={promotion!} white={turn === 'w'} />

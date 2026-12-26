@@ -1,5 +1,6 @@
-import type { ReactNode, RefObject } from 'react';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Game } from '../shared/chess';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { Face } from './art';
@@ -48,8 +49,15 @@ interface Props {
   readonly back: string | null;
 }
 
+/** An earlier moment in a game, and the message that took you there. */
+interface Moment {
+  readonly ply: number;
+  readonly message: number;
+}
+
 export function ChannelView({ live, state, channel, back }: Props) {
   const title = titleOf(state, channel);
+  const [then, setThen] = useState<Moment | null>(null);
   return (
     <main className="channel">
       <header>
@@ -58,8 +66,8 @@ export function ChannelView({ live, state, channel, back }: Props) {
         <Here state={state} />
       </header>
       <div className="table">
-        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} />}
-        <Talk live={live} state={state} channel={channel} title={title} />
+        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then?.ply ?? null} onNow={() => setThen(null)} />}
+        <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={setThen} />
       </div>
     </main>
   );
@@ -80,10 +88,21 @@ function Here({ state }: { state: GroupState }) {
 
 const FAR_UP = 240;
 
-function Talk({ live, state, channel, title }: { live: LiveGroup; state: GroupState; channel: Channel; title: string }) {
+interface TalkProps {
+  readonly live: LiveGroup;
+  readonly state: GroupState;
+  readonly channel: Channel;
+  readonly title: string;
+  readonly then: Moment | null;
+  readonly onLook: (moment: Moment | null) => void;
+}
+
+function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
   const { connected } = state;
+  const { game } = channel;
   const scroller = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const closesKeyboard = useRef(false);
   const [answering, setAnswering] = useState<Message | null>(null);
   const [farUp, setFarUp] = useState(false);
   const [line, clearLine] = useReading(live, connected, channel);
@@ -104,15 +123,25 @@ function Talk({ live, state, channel, title }: { live: LiveGroup; state: GroupSt
     if (row && row.getBoundingClientRect().top < top) row.scrollIntoView({ block: 'start' });
   }, []);
   const say = (text: string): void => {
-    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo: answering && { id: answering.id, member: answering.member, text: answering.text } });
+    const replyTo = answering && { id: answering.id, member: answering.member, text: answering.text };
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, ply: then?.ply ?? game?.moves.length });
     setAnswering(null);
     clearLine();
     toLatest('instant');
   };
 
+  /** Takes the board to the moment a message is about. A second tap on it leads back to now. */
+  const look = ({ target }: MouseEvent, { id, ply }: Message): void => {
+    if (!game || ply === null) return;
+    const onLabel = (target as Element).closest('.when') !== null;
+    const meantSomethingElse = (target as Element).closest('a, button') !== null || closesKeyboard.current || getSelection()?.isCollapsed === false;
+    if (meantSomethingElse && !onLabel) return;
+    onLook(ply >= game.moves.length || then?.message === id ? null : { ply, message: id });
+  };
+
   return (
     <div className="talk">
-      {channel.game && <TellOffer live={live} state={state} game={channel.game} />}
+      {game && <TellOffer live={live} state={state} game={game} />}
       <div className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
         <div className="thread">
           {thread?.more && (
@@ -121,14 +150,27 @@ function Talk({ live, state, channel, title }: { live: LiveGroup; state: GroupSt
           {thread && messages.length + pending.length === 0 && <p className="quiet empty">Nothing here yet. Say hello.</p>}
           <MessageMenu live={live} you={state.you} messages={messages} onReply={setAnswering} composer={composer}>
             {(chosen) => (
-              <ol role="log" aria-label={`Messages in ${title}`}>
+              <ol
+                role="log"
+                aria-label={`Messages in ${title}`}
+                onPointerDown={() => (closesKeyboard.current = NO_KEYBOARD.matches && document.activeElement === composer.current)}
+              >
                 {messages.map((message, index) => {
                   const previous = messages[index - 1];
                   const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
                   const isFirstNew = message.id === firstNew;
-                  const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && message.at - previous.at < SAME_BREATH;
+                  const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && previous.ply === message.ply && message.at - previous.at < SAME_BREATH;
                   return (
-                    <MessageRow key={message.id} live={live} state={state} message={message} follows={follows} chosen={message.id === chosen}>
+                    <MessageRow
+                      key={message.id}
+                      live={live}
+                      state={state}
+                      game={game}
+                      message={message}
+                      follows={follows}
+                      chosen={message.id === chosen || message.id === then?.message}
+                      onTap={(event) => chosen === null && look(event, message)}
+                    >
                       {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
                       {isFirstNew && <li className="new" ref={showLine}><span>New</span></li>}
                     </MessageRow>
@@ -169,7 +211,7 @@ function Talk({ live, state, channel, title }: { live: LiveGroup; state: GroupSt
         </div>
       )}
       <Composer
-        name={channel.game ? 'Say something' : `Message ${title}`}
+        name={then ? 'Write about this moment' : game ? 'Say something' : `Message ${title}`}
         input={composer}
         onSay={say}
         onTyping={() => live.typing(channel.id)}
@@ -198,25 +240,29 @@ function showMessage(id: number): void {
 interface RowProps {
   readonly live: LiveGroup;
   readonly state: GroupState;
+  readonly game: Game | null;
   readonly message: Message;
   readonly follows: boolean;
   readonly chosen: boolean;
+  readonly onTap: (event: MouseEvent) => void;
   /** What stands above the message in the list. */
   readonly children: ReactNode;
 }
 
-function MessageRow({ live, state, message, follows, chosen, children }: RowProps) {
-  const { id, member, text, at, replyTo, reactions } = message;
+function MessageRow({ live, state, game, message, follows, chosen, onTap, children }: RowProps) {
+  const { id, member, text, at, ply, replyTo, reactions } = message;
+  const isPast = game !== null && ply !== null && ply < game.moves.length;
   const author = memberWith(state, member);
   const quotedIsHere = replyTo !== null && (state.threads[message.channel]?.messages.some((other) => other.id === replyTo.id) ?? false);
   return (
     <>
       {children}
-      <li className={`message${follows ? ' follows' : ''}${chosen ? ' chosen' : ''}`} data-message={id}>
+      <li className={`message${follows ? ' follows' : ''}${chosen ? ' chosen' : ''}${isPast ? ' of-the-past' : ''}`} data-message={id} onClick={onTap}>
         {!follows && <Face member={author} />}
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
+            {isPast && !follows && <When move={game.moves[ply - 1]} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
@@ -229,6 +275,16 @@ function MessageRow({ live, state, message, follows, chosen, children }: RowProp
         <MenuButton />
       </li>
     </>
+  );
+}
+
+/** Which move a message came after. The row it is in takes the tap. */
+function When({ move }: { move: string | undefined }) {
+  return (
+    <button type="button" className="when" aria-label={`See the board ${move === undefined ? 'before the first move' : `after ${move}`}`}>
+      <Icon of="rewind" />
+      {move ?? 'Start'}
+    </button>
   );
 }
 

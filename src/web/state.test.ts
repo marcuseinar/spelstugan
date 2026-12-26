@@ -5,7 +5,7 @@ import type { GroupState, LocalEvent } from './state';
 import { pack, unpack } from './kept';
 import { EMPTY, isYourTurn, reduce, titleOf, writingIn } from './state';
 
-const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id, replyTo: null, reactions: [] });
+const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id, ply: null, replyTo: null, reactions: [] });
 const said = (id: number, member = 2, nonce = `n${id}`): GroupEvent => ({ type: 'said', message: message(id, member), nonce });
 const page = (ids: number[], before?: number): GroupEvent => ({
   type: 'history', channel: 1, more: true, messages: ids.map((id) => message(id)), ...(before === undefined ? {} : { before }),

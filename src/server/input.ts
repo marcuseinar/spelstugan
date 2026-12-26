@@ -34,7 +34,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       const text = cleanText(input.text);
       const usable = isId(channel) && text !== null && typeof nonce === 'string' && nonce.length > 0 && nonce.length <= 40;
       if (!usable) return null;
-      return isId(input.replyTo) ? { type, channel, text, nonce, replyTo: input.replyTo } : { type, channel, text, nonce };
+      return { type, channel, text, nonce, replyTo: isId(input.replyTo) ? input.replyTo : undefined, ply: isCount(input.ply) ? input.ply : undefined };
     }
     case 'react': {
       const { emoji } = input;
