@@ -36,6 +36,10 @@ const connect = (id, cookie) => {
 const page = await step('the page loads', fetch(BASE).then((response) => response.text()));
 if (!page.includes('<title>Spelstugan</title>')) throw new Error('That is not our page.');
 
+const saved = await step('the page to save on the Home Screen loads', fetch(`${BASE}/home`).then((response) => response.text()));
+const manifest = await (await fetch(BASE + /rel="manifest" href="([^"]+)"/.exec(saved)[1])).json();
+if ('start_url' in manifest) throw new Error('An iPhone would not save the sign-in.');
+
 const { id, cookie } = await step('Anna starts a group', post('', { group: 'Smoke test', name: 'Anna' }));
 const anna = connect(id, cookie);
 const { invite } = await step('Anna is connected', anna.next('welcome'));

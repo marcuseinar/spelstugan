@@ -64,6 +64,17 @@ describe('getting in', () => {
     expect(await (await Phone.open('zzzzzzzzzzzz', '')).closed).toBe(CLOSED.noGroup);
   });
 
+  it('brings every group along to the app on the Home Screen', async () => {
+    const [first, second] = [await annasGroup(), await annasGroup()];
+    const codes = await (await post('/api/groups/mine/codes', {}, `${first.cookie}; ${second.cookie}`)).json<{ group: string; code: string }[]>();
+    expect(codes.map(({ group }) => group)).toEqual([first.id, second.id]);
+    const { group, code } = codes[1]!;
+    const app = await post(`/api/groups/${group}/device`, { code });
+    expect(await (await post('/api/groups/mine', {}, cookieOf(app))).json()).toMatchObject([{ id: second.id }]);
+    expect((await post(`/api/groups/${group}/device`, { code })).status).toBe(409);
+    expect(await (await post('/api/groups/mine/codes', {})).json()).toEqual([]);
+  });
+
   it('moves to another phone with a code that works once', async () => {
     const { id, anna } = await annasGroup();
     anna.send({ type: 'device-code' });

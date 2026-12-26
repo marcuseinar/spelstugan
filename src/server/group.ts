@@ -9,6 +9,7 @@ import { hash, randomCode } from './secrets';
 
 const PAGE = 50;
 const DEVICE_CODE_LIFETIME = 10 * 60_000;
+const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open a new icon at once
 const BURST = { messages: 15, within: 10_000 };
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped. */
@@ -70,6 +71,12 @@ export class Group extends DurableObject<Env> {
   /** What the group is called, but only to someone who is in it. */
   async nameFor(token: string): Promise<string | null> {
     return (await this.memberWith(token)) === null ? null : this.about().name;
+  }
+
+  /** A code to bring this login along to the app on someone's Home Screen. */
+  async codeFor(token: string): Promise<string | null> {
+    const member = await this.memberWith(token);
+    return member === null ? null : this.newDeviceCode(member, HOME_SCREEN_CODE_LIFETIME);
   }
 
   async join(invite: string, name: string): Promise<Entry> {
@@ -144,7 +151,7 @@ export class Group extends DurableObject<Env> {
         this.sql.exec('UPDATE about SET invite = ?', randomCode(16));
         return this.broadcast({ type: 'invite', invite: this.about().invite });
       case 'device-code':
-        return this.send(socket, { type: 'device-code', code: await this.newDeviceCode(member) });
+        return this.send(socket, { type: 'device-code', code: await this.newDeviceCode(member, DEVICE_CODE_LIFETIME) });
       case 'leave':
         return this.leave(member, command.erase);
     }
@@ -326,10 +333,10 @@ export class Group extends DurableObject<Env> {
     return login?.member ?? null;
   }
 
-  private async newDeviceCode(member: number): Promise<string> {
+  private async newDeviceCode(member: number, lifetime: number): Promise<string> {
     const code = randomCode(16);
     this.sql.exec('DELETE FROM device_codes WHERE member = ? OR expires <= ?', member, Date.now());
-    this.sql.exec('INSERT INTO device_codes (hash, member, expires) VALUES (?, ?, ?)', await hash(code), member, Date.now() + DEVICE_CODE_LIFETIME);
+    this.sql.exec('INSERT INTO device_codes (hash, member, expires) VALUES (?, ?, ?)', await hash(code), member, Date.now() + lifetime);
     return code;
   }
 

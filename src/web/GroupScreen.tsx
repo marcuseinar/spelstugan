@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChannelView } from './ChannelView';
 import { AddChannelDialog, InviteDialog, NewGameDialog, YouDialog } from './dialogs';
+import { inApp, onIPhone } from './device';
 import { DeadEnd } from './entry';
+import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { useLiveGroup } from './live';
 import { go } from './route';
@@ -126,6 +128,11 @@ function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; op
         {people.length === 1 && <p className="quiet hint">It's just you so far. Invite someone to talk to.</p>}
       </section>
       <footer>
+        {onIPhone && !inApp && (
+          <button type="button" className="row" onClick={() => void moveToHomeScreen().then((text) => live.apply({ type: 'notice', text }))}>
+            Add to Home Screen
+          </button>
+        )}
         <button type="button" className="row" onClick={() => setDialog('you')}>
           <Avatar member={you} />
           <span className="grow">You and this device</span>

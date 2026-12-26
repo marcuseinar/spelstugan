@@ -112,7 +112,7 @@ export function YouDialog({ live, state, onClose }: Props) {
       <h3>Use on another device</h3>
       {state.deviceCode === null ? (
         <>
-          <p>Get a link that signs you in on another phone or computer, or in the app on your Home Screen.</p>
+          <p>Get a link that signs you in on another phone or computer.</p>
           <button type="button" className="primary" onClick={() => live.send({ type: 'device-code' })}>Get a link</button>
         </>
       ) : (

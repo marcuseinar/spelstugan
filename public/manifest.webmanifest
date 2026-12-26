@@ -1,7 +1,9 @@
 {
   "name": "Spelstugan",
   "short_name": "Spelstugan",
-  "start_url": "/",
+  "id": "/",
+  "scope": "/",
+  "start_url": "/home",
   "display": "standalone",
   "background_color": "#F6F5F3",
   "theme_color": "#F6F5F3",

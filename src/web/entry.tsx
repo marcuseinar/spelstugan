@@ -2,6 +2,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { LIMITS } from '../shared/protocol';
 import { post } from './api';
+import { inApp, onIPhone } from './device';
 import { go, parseLink } from './route';
 import { Field } from './ui';
 
@@ -26,7 +27,7 @@ const fieldsOf = (event: FormEvent<HTMLFormElement>): Record<string, unknown> =>
   return Object.fromEntries(new FormData(event.currentTarget));
 };
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="page">
       <h1>{title}</h1>
@@ -37,17 +38,28 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
 
 const Problem = ({ children }: { children: string | null }) => (children ? <p className="problem" role="alert">{children}</p> : null);
 
+export interface Mine {
+  readonly id: string;
+  readonly name: string;
+}
+
 export function StartScreen() {
-  const [mine, setMine] = useState<readonly { id: string; name: string }[]>([]);
+  const [mine, setMine] = useState<readonly Mine[] | null>(null);
   const { problem, busy, enter } = useEntry('');
   const [badLink, setBadLink] = useState(false);
   useEffect(() => {
-    void post<typeof mine>('/mine').then((answer) => 'ok' in answer && setMine(answer.ok));
+    void post<readonly Mine[]>('/mine').then((answer) => 'ok' in answer && setMine(answer.ok));
   }, []);
 
   return (
     <Page title="Spelstugan">
-      {mine.length > 0 && (
+      {onIPhone && inApp && mine?.length === 0 && (
+        <section>
+          <h2>Already in a group?</h2>
+          <p>An iPhone keeps this app apart from Safari, so it doesn't know you yet. Open your group in Safari, tap “Add to Home Screen” there, and use the new icon instead of this one.</p>
+        </section>
+      )}
+      {mine !== null && mine.length > 0 && (
         <nav aria-label="Your groups" className="groups">
           {mine.map(({ id, name }) => (
             <button key={id} type="button" onClick={() => go(`/g/${id}`)}>{name}</button>

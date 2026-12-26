@@ -26,6 +26,8 @@ export default {
 
     if (url.pathname === '/api/groups/mine' && request.method === 'POST') return myGroups(request, env);
 
+    if (url.pathname === '/api/groups/mine/codes' && request.method === 'POST') return codesForMine(request, env);
+
     const [, id, action] = GROUP_ROUTE.exec(url.pathname) ?? [];
     if (id === undefined) return problem(404, 'There is nothing here.');
     const group = groupWith(env, id);
@@ -71,6 +73,14 @@ async function myGroups(request: Request, env: Env): Promise<Response> {
     }),
   );
   return Response.json(groups.filter((group) => group.name !== null), { headers });
+}
+
+/** One code for each group this browser is signed in to, so that all of them can move to another place at once. */
+async function codesForMine(request: Request, env: Env): Promise<Response> {
+  const codes = await Promise.all(
+    [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => ({ group: id, code: await groupWith(env, id).codeFor(login) })),
+  );
+  return Response.json(codes.filter(({ code }) => code !== null));
 }
 
 function groupWith(env: Env, id: string): DurableObjectStub<Group> {

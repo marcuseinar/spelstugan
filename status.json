@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "How does chess with a friend feel?",
-  "detail": "Tap New game, pick a friend and play. The chat sits next to the board.",
+  "ask": "Does the Home Screen app keep you signed in?",
+  "detail": "In Safari, open your group and tap Add to Home Screen at the bottom. Remove the old icon first.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

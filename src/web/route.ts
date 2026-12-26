@@ -1,7 +1,14 @@
 import { useSyncExternalStore } from 'react';
 
+/** Signs in to a group, once. */
+export interface Code {
+  readonly group: string;
+  readonly code: string;
+}
+
 export type Route =
   | { readonly at: 'start' }
+  | { readonly at: 'home'; readonly codes: readonly Code[] }
   | { readonly at: 'join' | 'device'; readonly group: string; readonly code: string }
   | { readonly at: 'group'; readonly group: string; readonly channel: number | null };
 
@@ -12,7 +19,17 @@ export function linkTo(at: keyof typeof PATHS, group: string, code: string): str
   return `${location.origin}/${PATHS[at]}/${group}#${code}`;
 }
 
+/**
+ * Where the app on the Home Screen starts. These codes are not after the #, because it isn't certain
+ * that an iPhone keeps that part when it saves a page. Only the app itself uses them, so a preview can't.
+ */
+export const homeLink = (codes: readonly Code[]): string => `/home?in=${codes.map(({ group, code }) => `${group}.${code}`).join()}`;
+
 export function parseRoute(url: URL): Route {
+  if (url.pathname === '/home') {
+    const codes = (url.searchParams.get('in') ?? '').matchAll(/([a-z0-9]{12})\.([a-z0-9]{16})/g);
+    return { at: 'home', codes: Array.from(codes, ([, group, code]) => ({ group: group as string, code: code as string })) };
+  }
   const [, kind, group, channel] = /^\/([gjd])\/([a-z0-9]{12})(?:\/(\d+))?\/?$/.exec(url.pathname) ?? [];
   if (group === undefined) return { at: 'start' };
   if (kind === 'g') return { at: 'group', group, channel: channel === undefined ? null : Number(channel) };
