@@ -4,10 +4,12 @@ import type { Channel, Message } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { GamePanel } from './GamePanel';
 import type { LiveGroup } from './live';
-import { go } from './route';
+import { Face } from './art';
+import { goBack } from './route';
 import type { GroupState } from './state';
 import { memberWith, nameFor, titleOf } from './state';
-import { Avatar, IconButton } from './ui';
+import { IconButton } from './ui';
+import { dayOf, listOf, timeOf } from './words';
 
 
 const SAME_BREATH = 5 * 60_000;
@@ -48,8 +50,9 @@ export function ChannelView({ live, state, channel, back }: Props) {
   return (
     <main className="channel">
       <header>
-        {back !== null && <IconButton icon="back" label="Back to channels" onClick={() => go(back)} />}
-        <h1>{!channel.game && <span aria-hidden="true" className="hash"># </span>}{title}</h1>
+        {back !== null && <IconButton icon="back" label="Back to the group" onClick={() => goBack(back)} />}
+        <h1>{title}</h1>
+        <Here state={state} />
       </header>
       <div className="table">
         {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} />}
@@ -82,7 +85,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
                   );
                 })}
                 {pending.map(({ text, nonce, refused }) => (
-                  <li key={nonce} className="message waiting">
+                  <li key={nonce} className="message waiting-to-send">
                     <div className="body">
                       <p>{text}</p>
                       {refused === undefined ? (
@@ -107,6 +110,19 @@ export function ChannelView({ live, state, channel, back }: Props) {
   );
 }
 
+const MOST_FACES = 4;
+
+/** Who else is around right now, at a glance. */
+function Here({ state }: { state: GroupState }) {
+  const others = state.online.filter((id) => id !== state.you);
+  if (others.length === 0) return null;
+  return (
+    <span className="here" role="img" aria-label={`Here now: ${listOf(others.map((id) => nameFor(state, id)))}`}>
+      {others.slice(0, MOST_FACES).map((id) => <Face key={id} member={memberWith(state, id)} look="lit" size="small" />)}
+    </span>
+  );
+}
+
 interface RowProps {
   readonly message: Message;
   readonly state: GroupState;
@@ -123,10 +139,10 @@ function MessageRow({ message, state, follows, day, onTap, children }: RowProps)
     <>
       {day !== null && <li className="day"><h2>{day}</h2></li>}
       <li className={follows ? 'message follows' : 'message'}>
-        {!follows && <Avatar member={author} />}
+        {!follows && <Face member={author} />}
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
-            <strong>{message.member === state.you ? author?.name : nameFor(state, message.member)}</strong> <time dateTime={time.toISOString()}>{time.toLocaleTimeString([], { timeStyle: 'short' })}</time>
+            <strong>{message.member === state.you ? author?.name : nameFor(state, message.member)}</strong> <time dateTime={time.toISOString()}>{timeOf(message.at)}</time>
           </div>
           <p onClick={onTap}>{withLinks(message.text)}</p>
           {onTap && <button type="button" className="visually-hidden" onClick={onTap}>Options for your message</button>}
@@ -175,16 +191,6 @@ function Composer({ name, onSay }: { name: string; onSay: (text: string) => void
       <IconButton icon="send" label="Send" type="submit" disabled={text.trim() === ''} onPointerDown={(event) => event.preventDefault()} />
     </form>
   );
-}
-
-function dayOf(at: number): string {
-  const day = new Date(at);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (day.toDateString() === today.toDateString()) return 'Today';
-  if (day.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 function withLinks(text: string): ReactNode[] {

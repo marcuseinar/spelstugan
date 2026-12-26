@@ -14,8 +14,8 @@ const welcome: GroupEvent = {
   type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1],
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
   channels: [
-    { id: 1, name: 'general', unread: 0, game: null },
-    { id: 2, name: '', unread: 0, game: newGame(2, 1) },
+    { id: 1, name: 'general', unread: 0, game: null, last: null },
+    { id: 2, name: '', unread: 0, game: newGame(2, 1), last: null },
   ],
 };
 
@@ -51,15 +51,15 @@ describe('what a phone shows', () => {
     expect(state.notice).toBeNull();
   });
 
-  it('calls a game by its players, and knows when it is your turn', () => {
+  it('calls a game by who you play, and knows when it is your turn', () => {
     const [before, game] = [after(), play(newGame(2, 1), 2, 'e4')!];
-    expect(titleOf(before, before.channels[1]!)).toBe('You and Bo');
+    expect(titleOf(before, before.channels[1]!)).toBe('Bo');
     expect(isYourTurn(before, before.channels[1]!)).toBe(false);
     expect(isYourTurn(before, reduce(before, { type: 'game', channel: 2, game }).channels[1]!)).toBe(true);
   });
 
   it('removes deleted messages, and the name of someone who left', () => {
-    const state = after(page([1, 2]), { type: 'deleted', channel: 1, messages: [1] }, { type: 'member', member: { id: 2, name: null } });
+    const state = after(page([1, 2]), { type: 'deleted', channel: 1, messages: [1], last: null }, { type: 'member', member: { id: 2, name: null } });
     expect(shown(state)).toEqual([2]);
     expect(state.members.find(({ id }) => id === 2)?.name).toBeNull();
   });

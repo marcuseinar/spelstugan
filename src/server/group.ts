@@ -1,13 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/chess';
-import { giveUp, newGame, play } from '../shared/chess';
-import type { Channel, Command, GroupEvent, Member, Message } from '../shared/protocol';
+import { giveUp, newGame, opponentOf, play, turnOf } from '../shared/chess';
+import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine } from '../shared/protocol';
 import { CLOSED, LIMITS } from '../shared/protocol';
 import type { Env } from './index';
 import { parseCommand } from './input';
 import { hash, randomCode } from './secrets';
 
 const PAGE = 50;
+const LAST = 'id, member, substr(text, 1, 120) AS text, at';
 const DEVICE_CODE_LIFETIME = 10 * 60_000;
 const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open a new icon at once
 const BURST = { messages: 15, within: 10_000 };
@@ -34,7 +35,6 @@ const MIGRATIONS = [
 ];
 
 export type Entry = { readonly token: string } | { readonly refused: string };
-export type Preview = { readonly name: string; readonly members: readonly string[]; readonly alreadyIn: boolean };
 
 /**
  * One group of friends: its people, channels and messages, and everyone's live connection.
@@ -62,15 +62,23 @@ export class Group extends DurableObject<Env> {
     return { token: await this.logIn(this.addMember(memberName)) };
   }
 
-  async preview(invite: string, token: string): Promise<Preview | null> {
+  async preview(invite: string, token: string): Promise<Invitation | null> {
     const alreadyIn = (await this.memberWith(token)) !== null;
     if (!alreadyIn && !this.opensWith(invite)) return null;
-    return { name: this.about().name, members: this.present().map((member) => member.name as string), alreadyIn };
+    return { ...this.glance(), alreadyIn };
   }
 
-  /** What the group is called, but only to someone who is in it. */
-  async nameFor(token: string): Promise<string | null> {
-    return (await this.memberWith(token)) === null ? null : this.about().name;
+  /** The group and what is waiting in it, but only to someone who is in it. */
+  async mine(token: string): Promise<Omit<Mine, 'id'> | null> {
+    const you = await this.memberWith(token);
+    if (you === null) return null;
+    const channels = this.channelsFor(you);
+    return {
+      ...this.glance(),
+      you,
+      unread: channels.reduce((sum, { unread }) => sum + unread, 0),
+      turns: channels.flatMap(({ game }) => (game && turnOf(game) === you ? [opponentOf(game, you)] : [])),
+    };
   }
 
   /** A code to bring this login along to the app on someone's Home Screen. */
@@ -183,7 +191,7 @@ export class Group extends DurableObject<Env> {
     const [gone] = this.sql
       .exec<{ channel: number }>('DELETE FROM messages WHERE id = ? AND member = ? RETURNING channel', id, member)
       .toArray();
-    if (gone) this.broadcast({ type: 'deleted', channel: gone.channel, messages: [id] });
+    if (gone) this.broadcast({ type: 'deleted', channel: gone.channel, messages: [id], last: this.lastIn(gone.channel) });
   }
 
   private history(channel: number, before?: number): GroupEvent {
@@ -214,7 +222,7 @@ export class Group extends DurableObject<Env> {
     const { total } = this.sql.exec<{ total: number }>("SELECT count(*) AS total FROM channels WHERE name <> ''").one();
     if (total >= LIMITS.channels) return this.send(socket, { type: 'refused', reason: 'This group has all the channels it can hold.' });
     const { id } = this.sql.exec<{ id: number }>('INSERT INTO channels (name) VALUES (?) RETURNING id', name).one();
-    this.broadcast({ type: 'channel', channel: { id, name, unread: 0, game: null } });
+    this.broadcast({ type: 'channel', channel: { id, name, unread: 0, game: null, last: null } });
   }
 
   // ---- Games --------------------------------------------------------------
@@ -226,10 +234,10 @@ export class Group extends DurableObject<Env> {
     const running = [...this.games().values()].filter((game) => !game.ended).length;
     if (running >= LIMITS.games) return refuse('Finish a few games first.');
 
-    const game = Math.random() < 0.5 ? newGame(member, against) : newGame(against, member);
+    const game: Game = { ...(Math.random() < 0.5 ? newGame(member, against) : newGame(against, member)), at: Date.now() };
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
-    this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, game } });
+    this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, game, last: null } });
   }
 
   private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
@@ -251,7 +259,8 @@ export class Group extends DurableObject<Env> {
     return new Map(rows.map(({ channel, game }) => [channel, JSON.parse(game) as Game]));
   }
 
-  private save(channel: number, game: Game): void {
+  private save(channel: number, changed: Game): void {
+    const game = { ...changed, at: Date.now() };
     this.sql.exec('UPDATE games SET game = ? WHERE channel = ?', JSON.stringify(game), channel);
     this.broadcast({ type: 'game', channel, game });
   }
@@ -274,7 +283,7 @@ export class Group extends DurableObject<Env> {
       .exec<{ id: number; channel: number }>('DELETE FROM messages WHERE member = ? RETURNING id, channel', member)
       .toArray();
     for (const [channel, messages] of Map.groupBy(gone, (message) => message.channel)) {
-      this.broadcast({ type: 'deleted', channel, messages: messages.map((message) => message.id) });
+      this.broadcast({ type: 'deleted', channel, messages: messages.map((message) => message.id), last: this.lastIn(channel) });
     }
   }
 
@@ -293,6 +302,10 @@ export class Group extends DurableObject<Env> {
 
   private channelsFor(member: number): Channel[] {
     const games = this.games();
+    const newest = this.sql
+      .exec<LastRow & { channel: number }>(`SELECT channel, ${LAST} FROM messages WHERE id IN (SELECT max(id) FROM messages GROUP BY channel)`)
+      .toArray();
+    const lasts = new Map(newest.map(({ channel, ...last }) => [channel, last]));
     return this.sql
       .exec<{ id: number; name: string; unread: number }>(
         `SELECT id, name, (SELECT count(*) FROM (
@@ -302,7 +315,15 @@ export class Group extends DurableObject<Env> {
         member,
       )
       .toArray()
-      .map((channel) => ({ ...channel, game: games.get(channel.id) ?? null }));
+      .map((channel) => ({ ...channel, game: games.get(channel.id) ?? null, last: lasts.get(channel.id) ?? null }));
+  }
+
+  private lastIn(channel: number): Last | null {
+    return this.sql.exec<LastRow>(`SELECT ${LAST} FROM messages WHERE channel = ? ORDER BY id DESC LIMIT 1`, channel).toArray()[0] ?? null;
+  }
+
+  private glance(): Glance {
+    return { name: this.about().name, members: this.present(), online: this.online() };
   }
 
   private about(): { name: string; invite: string } {
@@ -391,3 +412,4 @@ export class Group extends DurableObject<Env> {
 }
 
 type Row = Message & Record<string, SqlStorageValue>;
+type LastRow = Last & Record<string, SqlStorageValue>;

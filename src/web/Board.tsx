@@ -1,5 +1,6 @@
-import type { Chess, PieceSymbol, Square } from 'chess.js';
-import { useState } from 'react';
+import type { Chess, Move, PieceSymbol, Square } from 'chess.js';
+import { useMemo, useState } from 'react';
+import { positionAfter } from '../shared/chess';
 
 const DRAWN: Readonly<Record<PieceSymbol, string>> = {
   p: 'M12 5a3 3 0 0 1 1.8 5.4c1.4 2 1.9 4 2.1 6.1H8.1c.2-2.1.7-4.1 2.1-6.1A3 3 0 0 1 12 5ZM7 17.5h10V20H7Z',
@@ -14,13 +15,47 @@ const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const SQUARES = [8, 7, 6, 5, 4, 3, 2, 1].flatMap((rank) => FILES.map((file) => `${file}${rank}` as Square));
 
-function Piece({ type, white }: { type: PieceSymbol; white: boolean }) {
+type From = { readonly right: number; readonly down: number };
+
+function Piece({ type, white, from }: { type: PieceSymbol; white: boolean; from?: From | undefined }) {
+  const slide = from && ({ '--right': from.right, '--down': from.down } as React.CSSProperties);
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className={white ? 'piece white' : 'piece'}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={`piece${white ? ' white' : ''}${from ? ' slides' : ''}`} style={slide}>
       <path d={DRAWN[type]} />
     </svg>
   );
 }
+
+/** How far each piece in the last move came, in squares. Castling moves two. */
+function comingFrom(last: Move | undefined, flipped: boolean): ReadonlyMap<string, From> {
+  if (!last) return new Map();
+  const rank = last.from[1];
+  const moved: string[][] = [[last.from, last.to]];
+  if (last.isKingsideCastle()) moved.push([`h${rank}`, `f${rank}`]);
+  if (last.isQueensideCastle()) moved.push([`a${rank}`, `d${rank}`]);
+  const way = flipped ? -1 : 1;
+  return new Map(moved.map(([from, to]) => [to!, { right: way * (from!.charCodeAt(0) - to!.charCodeAt(0)), down: way * (Number(to![1]) - Number(from![1])) }]));
+}
+
+/** A small picture of a game, to know it by in a list. */
+export function MiniBoard({ moves, flipped }: { moves: readonly string[]; flipped: boolean }) {
+  const pieces = useMemo(() => positionAfter(moves).board().flat().filter((piece) => piece !== null), [moves]);
+  const place = (square: Square): string => {
+    const [right, down] = [square.charCodeAt(0) - 97, 8 - Number(square[1])];
+    return `translate(${24 * (flipped ? 7 - right : right)} ${24 * (flipped ? 7 - down : down)})`;
+  };
+  return (
+    <svg className="mini-board" aria-hidden="true" viewBox="0 0 192 192">
+      <path className="light" d="M0 0h192v192H0Z" />
+      <path className="dark" d={DARK} />
+      {pieces.map(({ square, type, color }) => <path key={square} className={color === 'w' ? 'white' : 'black'} transform={place(square)} d={DRAWN[type]} />)}
+    </svg>
+  );
+}
+const DARK = SQUARES.map((_, index) => [index % 8, Math.floor(index / 8)] as const)
+  .filter(([right, down]) => (right + down) % 2 === 1)
+  .map(([right, down]) => `M${right * 24} ${down * 24}h24v24h-24Z`)
+  .join('');
 
 interface Props {
   readonly position: Chess;
@@ -35,7 +70,9 @@ export function Board({ position, flipped, onMove }: Props) {
   const [promoting, setPromoting] = useState<Square | null>(null);
   const turn = position.turn();
   const moves = onMove && picked ? position.moves({ square: picked, verbose: true }) : [];
-  const last = position.history({ verbose: true }).at(-1);
+  const played = useMemo(() => position.history({ verbose: true }), [position]);
+  const last = played.at(-1);
+  const moved = useMemo(() => comingFrom(last, flipped), [last, flipped]);
 
   const clear = (): void => {
     setPicked(null);
@@ -73,7 +110,7 @@ export function Board({ position, flipped, onMove }: Props) {
             disabled={!onMove}
             onClick={() => tap(square)}
           >
-            {piece && <Piece type={piece.type} white={piece.color === 'w'} />}
+            {piece && <Piece key={moved.has(square) ? played.length : 0} type={piece.type} white={piece.color === 'w'} from={moved.get(square)} />}
           </button>
         );
       })}

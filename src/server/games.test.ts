@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Game } from '../shared/chess';
+import type { Mine } from '../shared/protocol';
 import type { Phone } from './testing';
-import { annasGroup } from './testing';
+import { annasGroup, post } from './testing';
 
 const ANNA = 1;
 const BO = 2;
@@ -55,5 +56,14 @@ describe('playing a friend', () => {
     expect(await anna.next('game')).toMatchObject({ channel: second.channel, game: { ended: { how: 'left', winner: ANNA } } });
     const cia = await arrive('Cia');
     expect(cia.welcome.channels.filter(({ game }) => game)).toHaveLength(2);
+  });
+
+  it('tells you on the start page what is waiting, and nobody else', async () => {
+    const { id, cookie, anna, bo, channel, white } = await annaAgainstBo();
+    const mine = async (who: string) => (await (await post('/api/groups/mine', {}, who)).json<Mine[]>())[0]!;
+    await bo.say('Good luck', channel);
+    await anna.next('said');
+    const annaMoves = white === anna;
+    expect(await mine(cookie)).toMatchObject({ id, you: ANNA, unread: 1, turns: annaMoves ? [BO] : [] });
   });
 });

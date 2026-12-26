@@ -1,31 +1,26 @@
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Member } from '../shared/protocol';
-
-const COLORS = ['#0F6E6E', '#8A2F7A', '#2456C7', '#9A4A12', '#4B6B1E', '#A32A4B', '#5A44B0', '#3B5A78'];
-
-export function Avatar({ member }: { member: Member | undefined }) {
-  const color = member?.name ? COLORS[member.id % COLORS.length] : '#6B7076';
-  return (
-    <span className="avatar" aria-hidden="true" style={{ background: color }}>
-      {member?.name ? Array.from(member.name)[0]?.toUpperCase() : '–'}
-    </span>
-  );
-}
-
 const ICONS = {
   back: 'M15 5l-7 7 7 7',
   send: 'M12 19V5M6 11l6-6 6 6',
   add: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
+  more: 'M4.5 12h1M11.5 12h1M18.5 12h1',
+  link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
 } as const;
+
+export function Icon({ of }: { of: keyof typeof ICONS }) {
+  return (
+    <svg className="icon" aria-hidden="true" viewBox="0 0 24 24">
+      <path d={ICONS[of]} />
+    </svg>
+  );
+}
 
 export function IconButton({ icon, label, ...rest }: { icon: keyof typeof ICONS; label: string } & React.ComponentProps<'button'>) {
   return (
     <button type="button" className="icon-button" aria-label={label} {...rest}>
-      <svg aria-hidden="true" viewBox="0 0 24 24">
-        <path d={ICONS[icon]} />
-      </svg>
+      <Icon of={icon} />
     </button>
   );
 }
@@ -40,17 +35,32 @@ export function Field({ label, ...rest }: { label: string } & React.ComponentPro
   );
 }
 
+/** A sheet from the bottom of a phone, a box in the middle of anything larger. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
   useEffect(() => dialog.current?.showModal(), []);
+  const close = async (): Promise<void> => {
+    const sheet = dialog.current!;
+    sheet.dataset.closing = '';
+    await Promise.allSettled(sheet.getAnimations().map((animation) => animation.finished));
+    onClose();
+  };
   return (
     // A tap that lands on the dialog itself, not on what's in it, is a tap outside the box.
-    <dialog ref={dialog} aria-labelledby={heading} onClose={onClose} onClick={(event) => event.target === dialog.current && onClose()}>
+    <dialog
+      ref={dialog}
+      aria-labelledby={heading}
+      onCancel={(event) => {
+        event.preventDefault();
+        void close();
+      }}
+      onClick={(event) => event.target === dialog.current && void close()}
+    >
       <div className="dialog">
         <header>
           <h2 id={heading}>{title}</h2>
-          <IconButton icon="close" label="Close" onClick={onClose} />
+          <IconButton icon="close" label="Close" onClick={() => void close()} />
         </header>
         {children}
       </div>

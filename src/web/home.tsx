@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import type { Mine } from '../shared/protocol';
 import { post } from './api';
 import { inApp } from './device';
-import type { Mine } from './entry';
+import { Cottage } from './art';
 import { Page } from './entry';
 import type { Code } from './route';
 import { go, homeLink } from './route';
@@ -54,9 +55,9 @@ function Launch({ codes }: { codes: readonly Code[] }) {
   useEffect(() => void open(), []);
 
   return (
-    <Page title="Spelstugan">
+    <Page title="Spelstugan" art={<Cottage people={[]} />}>
       {problem === null ? (
-        <p className="quiet">Opening your group.</p>
+        <p className="lead">Opening your group.</p>
       ) : (
         <>
           <p className="problem" role="alert">{problem}</p>

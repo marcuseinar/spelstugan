@@ -40,7 +40,7 @@ export function GamePanel({ live, state, channel, game }: Props) {
       <Board position={position} flipped={game.black === state.you} onMove={yours ? move : undefined} />
       <div className="status">
         <p className="grow" role="status">
-          {turn === null ? result(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`}
+          {turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`}
           {turn !== null && position.inCheck() && ' Check'}
         </p>
         {playing && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>Resign</button>}
@@ -56,7 +56,7 @@ export function GamePanel({ live, state, channel, game }: Props) {
   );
 }
 
-function result(state: GroupState, { ended }: Game): string {
+export function resultOf(state: GroupState, { ended }: Game): string {
   if (!ended) return '';
   return ended.winner === null ? `Draw ${HOW[ended.how]}` : `${nameFor(state, ended.winner)} won ${HOW[ended.how]}`;
 }

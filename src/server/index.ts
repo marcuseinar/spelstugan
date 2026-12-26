@@ -67,12 +67,12 @@ async function myGroups(request: Request, env: Env): Promise<Response> {
   const headers = new Headers();
   const groups = await Promise.all(
     [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => {
-      const name = await groupWith(env, id).nameFor(login);
-      if (name === null) headers.append('set-cookie', loginCookie(id, '', 0));
-      return { id, name };
+      const mine = await groupWith(env, id).mine(login);
+      if (mine === null) headers.append('set-cookie', loginCookie(id, '', 0));
+      return mine && { id, ...mine };
     }),
   );
-  return Response.json(groups.filter((group) => group.name !== null), { headers });
+  return Response.json(groups.filter((group) => group !== null), { headers });
 }
 
 /** One code for each group this browser is signed in to, so that all of them can move to another place at once. */

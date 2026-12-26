@@ -5,7 +5,7 @@ import { annasGroup, cookieOf, Phone, post } from './testing';
 describe('getting in', () => {
   it('starts a group with one channel and its founder in it', async () => {
     const { welcome } = await annasGroup();
-    expect(welcome).toMatchObject({ name: 'Friday games', you: 1, members: [{ id: 1, name: 'Anna' }], channels: [{ id: 1, name: 'general', unread: 0, game: null }] });
+    expect(welcome).toMatchObject({ name: 'Friday games', you: 1, members: [{ id: 1, name: 'Anna' }], channels: [{ id: 1, name: 'general', unread: 0, game: null, last: null }] });
   });
 
   it('lets a friend in by link, and tells those already there', async () => {
@@ -18,7 +18,7 @@ describe('getting in', () => {
   it('shows who is in the group before joining, but only with a working link', async () => {
     const { id, welcome } = await annasGroup();
     const preview = await post(`/api/groups/${id}/invite`, { code: welcome.invite });
-    expect(await preview.json()).toEqual({ name: 'Friday games', members: ['Anna'], alreadyIn: false });
+    expect(await preview.json()).toEqual({ name: 'Friday games', members: [{ id: 1, name: 'Anna' }], online: [1], alreadyIn: false });
     expect((await post(`/api/groups/${id}/invite`, { code: 'wrong' })).status).toBe(404);
   });
 
@@ -56,7 +56,7 @@ describe('getting in', () => {
     gone.anna.send({ type: 'leave', erase: false });
     await gone.anna.closed;
     const mine = await post('/api/groups/mine', {}, cookies);
-    expect(await mine.json()).toEqual([{ id: stay.id, name: 'Friday games' }]);
+    expect(await mine.json()).toMatchObject([{ id: stay.id, name: 'Friday games', you: 1, unread: 0, turns: [] }]);
     expect(mine.headers.get('set-cookie')).toContain(`__Host-login-${gone.id}=; Path=/; Max-Age=0`);
   });
 
@@ -87,6 +87,15 @@ describe('getting in', () => {
 });
 
 describe('talking', () => {
+  it('remembers the latest message in a channel, also after it is deleted', async () => {
+    const { anna, arrive } = await annasGroup();
+    await anna.say('First');
+    const second = await anna.say('Second');
+    expect((await arrive('Bo')).welcome.channels[0]?.last).toMatchObject({ member: 1, text: 'Second' });
+    anna.send({ type: 'delete', message: second.id });
+    expect((await anna.next('deleted')).last).toMatchObject({ text: 'First' });
+  });
+
   it('delivers a message to everyone at once', async () => {
     const { anna, arrive } = await annasGroup();
     const { phone: bo } = await arrive('Bo');

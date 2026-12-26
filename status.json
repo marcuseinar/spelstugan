@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Does typing look right on your iPhone Duo?",
-  "detail": "The board and chat stay in view above the keyboard, and Send is clear of the clock column. Any other bugs you saw come next.",
+  "ask": "How does the new look feel on your phone?",
+  "detail": "The cottage with lit windows is online: start page, joining and your group. Next: reactions, replies and \"is writing\" in the chat.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

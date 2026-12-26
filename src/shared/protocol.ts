@@ -14,7 +14,11 @@ export interface Channel {
   readonly name: string;
   readonly unread: number;
   readonly game: Game | null;
+  readonly last: Last | null;
 }
+
+/** The latest message in a channel, cut short. */
+export type Last = Pick<Message, 'id' | 'member' | 'text' | 'at'>;
 
 export interface Message {
   readonly id: number;
@@ -22,6 +26,26 @@ export interface Message {
   readonly member: number;
   readonly text: string;
   readonly at: number;
+}
+
+/** A group seen from outside: who is in it, and who is here now. */
+export interface Glance {
+  readonly name: string;
+  readonly members: readonly Member[];
+  readonly online: readonly number[];
+}
+
+export interface Invitation extends Glance {
+  readonly alreadyIn: boolean;
+}
+
+/** One of your own groups, with what is waiting for you there. */
+export interface Mine extends Glance {
+  readonly id: string;
+  readonly you: number;
+  readonly unread: number;
+  /** Who you play in each game where it is your turn. */
+  readonly turns: readonly number[];
 }
 
 export type Command =
@@ -58,7 +82,7 @@ export type GroupEvent =
       readonly before?: number;
     }
   | { readonly type: 'said'; readonly message: Message; readonly nonce: string }
-  | { readonly type: 'deleted'; readonly channel: number; readonly messages: readonly number[] }
+  | { readonly type: 'deleted'; readonly channel: number; readonly messages: readonly number[]; readonly last: Last | null }
   | { readonly type: 'read'; readonly channel: number }
   | { readonly type: 'channel'; readonly channel: Channel }
   | { readonly type: 'game'; readonly channel: number; readonly game: Game }

@@ -1,4 +1,4 @@
-import { turnOf } from '../shared/chess';
+import { isPlayer, opponentOf, turnOf } from '../shared/chess';
 import type { Channel, GroupEvent, Member, Message } from '../shared/protocol';
 
 export interface Thread {
@@ -72,10 +72,11 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
     case 'said':
       return said(state, event.message, event.nonce);
     case 'deleted': {
+      const next = withChannel(state, event.channel, { last: event.last });
       const thread = state.threads[event.channel];
-      if (!thread) return state;
+      if (!thread) return next;
       const messages = thread.messages.filter((message) => !event.messages.includes(message.id));
-      return withThread(state, event.channel, { ...thread, messages });
+      return withThread(next, event.channel, { ...thread, messages });
     }
     case 'read':
       return withChannel(state, event.channel, { unread: 0 });
@@ -119,7 +120,7 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   let next = mine ? { ...state, pending: withoutPending(state, nonce) } : state;
   if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
   const unread = state.channels.find(({ id }) => id === message.channel)?.unread ?? 0;
-  return withChannel(next, message.channel, { unread: mine ? 0 : unread + 1 });
+  return withChannel(next, message.channel, { unread: mine ? 0 : unread + 1, last: message });
 }
 
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);
@@ -140,11 +141,14 @@ export function nameFor(state: GroupState, id: number): string {
   return id === state.you ? 'You' : (memberWith(state, id)?.name ?? 'Someone who left');
 }
 
-/** What a channel is called: its name, or for a game the people playing it, you first. */
+/** What a channel is called: its name, or for a game who you play against. */
 export function titleOf(state: GroupState, { name, game }: Channel): string {
   if (!game) return name;
-  const players = game.black === state.you ? [game.black, game.white] : [game.white, game.black];
-  return players.map((id) => nameFor(state, id)).join(' and ');
+  if (isPlayer(game, state.you)) return nameFor(state, opponentOf(game, state.you));
+  return `${nameFor(state, game.white)} and ${nameFor(state, game.black)}`;
 }
+
+/** When something last happened in a channel, or 0 when nothing has. */
+export const lastActive = ({ last, game }: Channel): number => Math.max(last?.at ?? 0, game?.at ?? 0);
 
 export const isYourTurn = (state: GroupState, { game }: Channel): boolean => game !== null && turnOf(game) === state.you;

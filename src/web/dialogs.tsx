@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { isPlayer } from '../shared/chess';
 import { LIMITS } from '../shared/protocol';
+import { Face } from './art';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
-import { Avatar, Dialog, Field, ShareLink } from './ui';
+import { Dialog, Field, ShareLink } from './ui';
 
 interface Props {
   readonly live: LiveGroup;
@@ -39,23 +40,26 @@ export function useStartGame(live: LiveGroup, state: GroupState, opened: () => v
   };
 }
 
-export function NewGameDialog({ live, state, onClose }: Props) {
+/** Against someone you already picked, or anyone. */
+export function NewGameDialog({ live, state, onClose, against }: Props & { against?: number | undefined }) {
   const start = useStartGame(live, state, onClose);
-  const others = state.members.filter(({ id, name }) => name !== null && id !== state.you);
+  const others = state.members.filter(({ id, name }) => name !== null && id !== state.you && id === (against ?? id));
   return (
     <Dialog title="Play chess against" onClose={onClose}>
-      <ul className="opponents">
-        {others.map((member) => (
-          <li key={member.id}>
-            <button type="button" className="row" onClick={() => start(member.id)}>
-              <Avatar member={member} />
-              <span className="grow">{member.name}</span>
-              {state.online.includes(member.id) && <span className="here">Here now</span>}
-            </button>
-          </li>
-        ))}
+      <ul className="people">
+        {others.map((member) => {
+          const here = state.online.includes(member.id);
+          return (
+            <li key={member.id}>
+              <button type="button" className="row" onClick={() => start(member.id)}>
+                <Face member={member} look={here ? 'lit' : 'dark'} />
+                <span className="grow"><strong>{member.name}</strong>{here && <span className="quiet"> is here now</span>}</span>
+                <span className="go" aria-hidden="true">Play</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      {others.length === 0 && <p>Nobody else is here yet. Invite a friend, then start a game.</p>}
     </Dialog>
   );
 }

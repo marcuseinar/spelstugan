@@ -10,6 +10,8 @@ export interface Game {
   readonly moves: readonly string[];
   /** No winner means a draw. */
   readonly ended: { readonly how: Ending; readonly winner: number | null } | null;
+  /** When something last happened in it. Missing in games from before this was kept. */
+  readonly at?: number;
 }
 
 export const newGame = (white: number, black: number): Game => ({ white, black, moves: [], ended: null });

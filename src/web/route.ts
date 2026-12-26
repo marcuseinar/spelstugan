@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 /** Signs in to a group, once. */
 export interface Code {
@@ -44,8 +45,34 @@ export function parseLink(text: string): string | null {
 }
 
 export function go(path: string, { replace = false } = {}): void {
-  history[replace ? 'replaceState' : 'pushState'](null, '', path);
-  dispatchEvent(new PopStateEvent('popstate'));
+  if (replace) {
+    history.replaceState(history.state, '', path);
+    return void dispatchEvent(new PopStateEvent('popstate'));
+  }
+  slide('on', () => {
+    history.pushState({ from: location.pathname }, '', path);
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+}
+
+/** Back to a screen: the one you came from if that was it, so that going back and forth leaves no trail. */
+export function goBack(path: string): void {
+  if (history.state?.from !== path) return slide('back', () => go(path, { replace: true }));
+  slide('back', () => new Promise<void>((done) => {
+    addEventListener('popstate', () => done(), { once: true });
+    history.back();
+  }));
+}
+
+/** On a phone, the next screen slides in over this one. */
+function slide(way: 'on' | 'back', move: () => void | Promise<void>): void {
+  const still = !document.startViewTransition || innerWidth >= 700 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (still) return void move();
+  document.documentElement.dataset.going = way;
+  document.startViewTransition(async () => {
+    await flushSync(move);
+    flushSync(() => {});
+  });
 }
 
 export function useRoute(): Route {
