@@ -2,7 +2,7 @@ import type { GroupState } from './state';
 import { EMPTY, lastActive } from './state';
 
 // Raise this when what's kept changes shape. What an older version kept is then left alone.
-const VERSION = 2;
+const VERSION = 3;
 const MOST = { channels: 8, messages: 50 };
 const PREFIX = 'group:';
 const ORDER = 'groups';

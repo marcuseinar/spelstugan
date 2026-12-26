@@ -53,6 +53,12 @@ interface Props {
 export function ChannelView({ live, state, channel, back }: Props) {
   const title = titleOf(state, channel);
   const [then, setThen] = useState<Moment | null>(null);
+  /** The move your next message comments on. It stays the same when another move is played while you write. */
+  const [about, setAbout] = useState<number | null>(null);
+  const look = (moment: Moment | null): void => {
+    setThen(moment);
+    setAbout(moment?.ply || null); // Looking back is for talking about it. The start isn't a move.
+  };
   return (
     <main className="channel">
       <header>
@@ -61,8 +67,8 @@ export function ChannelView({ live, state, channel, back }: Props) {
         <Here state={state} />
       </header>
       <div className="table">
-        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then} onLook={setThen} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={setThen} />
+        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then} onLook={look} />}
+        <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={look} about={about} onAbout={setAbout} />
       </div>
     </main>
   );
@@ -90,9 +96,11 @@ interface TalkProps {
   readonly title: string;
   readonly then: Moment | null;
   readonly onLook: (moment: Moment | null) => void;
+  readonly about: number | null;
+  readonly onAbout: (ply: number | null) => void;
 }
 
-function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
+function Talk({ live, state, channel, title, then, onLook, about, onAbout }: TalkProps) {
   const { connected } = state;
   const { game } = channel;
   const scroller = useRef<HTMLDivElement>(null);
@@ -119,8 +127,9 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
   }, []);
   const say = (text: string): void => {
     const replyTo = answering && { id: answering.id, member: answering.member, text: answering.text };
-    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, ply: then?.ply ?? game?.moves.length });
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about });
     setAnswering(null);
+    if (!then) onAbout(null);
     clearLine();
     toLatest('instant');
   };
@@ -134,7 +143,8 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
   }, [then?.ply]);
 
   /** Takes the board to the moment a message is about. A second tap leads back to now. */
-  const look = ({ target }: MouseEvent, { ply }: Message): void => {
+  const look = ({ target }: MouseEvent, message: Message): void => {
+    const ply = momentOf(message);
     if (!game || ply === null) return;
     const onLabel = (target as Element).closest('.when') !== null;
     const meantSomethingElse = (target as Element).closest('a, button') !== null || closesKeyboard.current || getSelection()?.isCollapsed === false;
@@ -162,7 +172,7 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
                   const previous = messages[index - 1];
                   const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
                   const isFirstNew = message.id === firstNew;
-                  const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && previous.ply === message.ply && message.at - previous.at < SAME_BREATH;
+                  const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
                   return (
                     <MessageRow
                       key={message.id}
@@ -171,7 +181,7 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
                       game={game}
                       message={message}
                       follows={follows}
-                      chosen={message.id === chosen || (then !== null && message.ply === then.ply)}
+                      chosen={message.id === chosen || (then !== null && momentOf(message) === then.ply)}
                       onTap={(event) => chosen === null && look(event, message)}
                     >
                       {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
@@ -214,13 +224,36 @@ function Talk({ live, state, channel, title, then, onLook }: TalkProps) {
         </div>
       )}
       <Composer
-        name={then ? 'Write about this moment' : game ? 'Say something' : `Message ${title}`}
+        name={about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
+        tag={game && <AboutTag game={game} shown={then?.ply ?? game.moves.length} about={about} onAbout={onAbout} />}
         input={composer}
         onSay={say}
         onTyping={() => live.typing(channel.id)}
         onEscape={() => setAnswering(null)}
       />
     </div>
+  );
+}
+
+/** The moment in the game that a message belongs to. */
+const momentOf = ({ about, ply }: Message): number | null => about ?? ply;
+
+/** Makes your message a comment on the move on the board, or ordinary chat again. */
+function AboutTag({ game, shown, about, onAbout }: { game: Game; shown: number; about: number | null; onAbout: (ply: number | null) => void }) {
+  const ply = about ?? shown;
+  if (ply === 0) return null;
+  const move = game.moves[ply - 1];
+  return (
+    <button
+      type="button"
+      className="about"
+      aria-pressed={about !== null}
+      aria-label={`Comment on ${move}`}
+      onPointerDown={(event) => event.preventDefault()} // Or the phone's keyboard would close.
+      onClick={() => onAbout(about === null ? shown : null)}
+    >
+      On {move}
+    </button>
   );
 }
 
@@ -253,8 +286,9 @@ interface RowProps {
 }
 
 function MessageRow({ live, state, game, message, follows, chosen, onTap, children }: RowProps) {
-  const { id, member, text, at, ply, replyTo, reactions } = message;
-  const isPast = game !== null && ply !== null && ply < game.moves.length;
+  const { id, member, text, at, about, replyTo, reactions } = message;
+  const moment = momentOf(message);
+  const isPast = game !== null && moment !== null && moment < game.moves.length;
   const author = memberWith(state, member);
   const quotedIsHere = replyTo !== null && (state.threads[message.channel]?.messages.some((other) => other.id === replyTo.id) ?? false);
   return (
@@ -265,7 +299,7 @@ function MessageRow({ live, state, game, message, follows, chosen, onTap, childr
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-            {isPast && !follows && <When move={game.moves[ply - 1]} />}
+            {game && !follows && (about !== null || isPast) && <When move={game.moves[moment! - 1]} comment={about !== null} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
@@ -281,12 +315,11 @@ function MessageRow({ live, state, game, message, follows, chosen, onTap, childr
   );
 }
 
-/** Which move a message came after. The row it is in takes the tap. */
-function When({ move }: { move: string | undefined }) {
+/** Which move a message comments on, or came after. The row it is in takes the tap. */
+function When({ move, comment }: { move: string | undefined; comment: boolean }) {
   return (
-    <button type="button" className="when" aria-label={`See the board ${move === undefined ? 'before the first move' : `after ${move}`}`}>
-      <Icon of="rewind" />
-      {move ?? 'Start'}
+    <button type="button" className={comment ? 'when comment' : 'when'} aria-label={`${comment ? 'A comment. ' : ''}See the board ${move === undefined ? 'before the first move' : `after ${move}`}`}>
+      {comment ? `On ${move}` : <><Icon of="rewind" />{move ?? 'Start'}</>}
     </button>
   );
 }
@@ -312,13 +345,15 @@ function Reactions({ state, reactions, onPick }: { state: GroupState; reactions:
 
 interface ComposerProps {
   readonly name: string;
+  /** Stands inside the field, before the text. */
+  readonly tag: ReactNode;
   readonly input: RefObject<HTMLTextAreaElement | null>;
   readonly onSay: (text: string) => void;
   readonly onTyping: () => void;
   readonly onEscape: () => void;
 }
 
-function Composer({ name, input, onSay, onTyping, onEscape }: ComposerProps) {
+function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps) {
   const [text, setText] = useState('');
   const told = useRef(0);
   const send = (): void => {
@@ -342,23 +377,26 @@ function Composer({ name, input, onSay, onTyping, onEscape }: ComposerProps) {
         send();
       }}
     >
-      <div className="grows" data-text={text}>
-        <textarea
-          ref={input}
-          rows={1}
-          value={text}
-          maxLength={LIMITS.text}
-          aria-label={name}
-          placeholder={name}
-          onChange={(event) => write(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') onEscape();
-            // On a phone, return makes a new line; there is a send button right next to it.
-            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || NO_KEYBOARD.matches) return;
-            event.preventDefault();
-            send();
-          }}
-        />
+      <div className="field">
+        {tag}
+        <div className="grows" data-text={text}>
+          <textarea
+            ref={input}
+            rows={1}
+            value={text}
+            maxLength={LIMITS.text}
+            aria-label={name}
+            placeholder={name}
+            onChange={(event) => write(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') onEscape();
+              // On a phone, return makes a new line; there is a send button right next to it.
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || NO_KEYBOARD.matches) return;
+              event.preventDefault();
+              send();
+            }}
+          />
+        </div>
       </div>
       {/* Keeping focus in the text field stops the phone's keyboard from closing between messages. */}
       <IconButton icon="send" label="Send" type="submit" disabled={text.trim() === ''} onPointerDown={(event) => event.preventDefault()} />

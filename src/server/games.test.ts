@@ -45,20 +45,19 @@ describe('playing a friend', () => {
     expect((await black.next('game')).game.moves).toEqual(['e4', 'e5']);
   });
 
-  it('remembers which moment a message is about', async () => {
+  it('ties a comment to a move, and chat only to when it was written', async () => {
     const { anna, channel, white, black } = await annaAgainstBo();
     white.send({ type: 'move', channel, ply: 0, move: 'e4' });
     black.send({ type: 'move', channel, ply: 1, move: 'e5' });
-    const aboutPly = async (ply?: number, where = channel) => {
-      anna.send({ type: 'say', channel: where, text: 'Look', nonce: crypto.randomUUID(), ply });
-      return (await anna.next('said')).message.ply;
+    const say = async (about?: number, where = channel) => {
+      anna.send({ type: 'say', channel: where, text: 'Look', nonce: crypto.randomUUID(), about });
+      return (await anna.next('said')).message;
     };
     while ((await anna.next('game')).game.moves.length < 2);
-    expect(await aboutPly()).toBe(2);
-    expect(await aboutPly(0)).toBe(0);
-    expect(await aboutPly(1)).toBe(1);
-    expect(await aboutPly(9)).toBe(2); // Nobody can talk about moves still to come.
-    expect(await aboutPly(1, 1)).toBeNull();
+    expect(await say()).toMatchObject({ ply: 2, about: null });
+    expect(await say(1)).toMatchObject({ ply: 2, about: 1 });
+    expect(await say(9)).toMatchObject({ ply: 2, about: null }); // Nobody can comment on moves still to come.
+    expect(await say(1, 1)).toMatchObject({ ply: null, about: null });
   });
 
   it('ends when a player resigns or leaves the group, and the chat stays open', async () => {

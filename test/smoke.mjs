@@ -66,9 +66,9 @@ const [white, other] = channel.game.white === 1 ? [anna, bo] : [bo, anna];
 white.send({ type: 'move', channel: channel.id, ply: 0, move: 'e4' });
 const { game } = await step('the first move arrives', other.next('game'));
 if (game.moves.join() !== 'e4') throw new Error(`Unexpected moves: ${game.moves.join(' ')}`);
-white.send({ type: 'say', channel: channel.id, text: 'Good luck', nonce: 'smoke before', ply: 0 });
-const { message: earlier } = await step('a message about the start arrives', other.next('said'));
-if (earlier.ply !== 0) throw new Error(`The message is about moment ${earlier.ply}.`);
+white.send({ type: 'say', channel: channel.id, text: 'My favourite', nonce: 'smoke comment', about: 1 });
+const { message: comment } = await step('a comment on it arrives', other.next('said'));
+if (comment.about !== 1) throw new Error(`The comment is about move ${comment.about}.`);
 
 for (const [name, phone] of Object.entries({ Bo: bo, Anna: anna })) {
   phone.send({ type: 'leave', erase: true });

@@ -28,7 +28,7 @@ const MIGRATIONS = [
    CREATE INDEX messages_by_channel ON messages (channel, id);
    CREATE TABLE reads (member INTEGER NOT NULL, channel INTEGER NOT NULL, message INTEGER NOT NULL,
      PRIMARY KEY (member, channel));`,
-  // A message in a game remembers how many moves had been played at the moment it is about.
+  // A message in a game remembers how many moves had been played when it was written.
   `CREATE TABLE games (channel INTEGER PRIMARY KEY, game TEXT NOT NULL);
    ALTER TABLE messages ADD COLUMN ply INTEGER;`,
   // Member 0 was Claude, who could be played against for a short while. Its open games end as if it left.
@@ -39,6 +39,7 @@ const MIGRATIONS = [
    CREATE TABLE reactions (message INTEGER NOT NULL, member INTEGER NOT NULL, emoji TEXT NOT NULL, PRIMARY KEY (message, member)) WITHOUT ROWID;`,
   // Devices that asked to be told when it is their turn. One browser has one login here.
   `CREATE TABLE devices (endpoint TEXT PRIMARY KEY, login TEXT NOT NULL, member INTEGER NOT NULL, keys TEXT NOT NULL, home TEXT NOT NULL);`,
+  `ALTER TABLE messages ADD COLUMN about INTEGER;`,
 ];
 
 /** Who is on a connection, and whether they were looking when we last heard. */
@@ -200,7 +201,7 @@ export class Group extends DurableObject<Env> {
   }
 
   private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): void {
-    const { channel, text, nonce, replyTo, ply } = command;
+    const { channel, text, nonce, replyTo, about } = command;
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason, nonce });
     if (!this.hasChannel(channel)) return refuse('That channel is gone.');
 
@@ -209,13 +210,13 @@ export class Group extends DurableObject<Env> {
     if (before) return this.send(socket, { type: 'said', message: before, nonce });
     if (this.isFlooding(member)) return refuse('Slow down a little.');
 
-    const played = this.games().get(channel)?.moves.length;
-    const about = played === undefined ? null : Math.min(ply ?? played, played);
+    const played = this.games().get(channel)?.moves.length ?? null;
+    const move = played === null || about === undefined || about > played ? null : about;
     const { id } = this.sql
       .exec<{ id: number }>(
-        `INSERT INTO messages (channel, member, text, at, nonce, ply, reply)
-         VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
-        channel, member, text, Date.now(), nonce, about, replyTo ?? null, channel,
+        `INSERT INTO messages (channel, member, text, at, nonce, ply, about, reply)
+         VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
+        channel, member, text, Date.now(), nonce, played, move, replyTo ?? null, channel,
       )
       .one();
     this.setRead(member, channel, id);
@@ -237,7 +238,7 @@ export class Group extends DurableObject<Env> {
   private messages(where: string, ...values: SqlStorageValue[]): Message[] {
     return this.sql
       .exec<Row>(
-        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
+        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
            (SELECT json_group_array(json_object('member', member, 'emoji', emoji)) FROM reactions WHERE message = m.id) AS reactions
          FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE ${where}`,
         ...values,
@@ -518,7 +519,7 @@ export class Group extends DurableObject<Env> {
 }
 
 type Row = {
-  id: number; channel: number; member: number; text: string; at: number; ply: number | null;
+  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null;
   quoted: number | null; quotedMember: number | null; quotedText: string | null; reactions: string;
 };
 type LastRow = Last & Record<string, SqlStorageValue>;

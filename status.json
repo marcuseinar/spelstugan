@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Open a game with some chat, and tap an older message.",
-  "detail": "The board goes back to the move a message is about. What you write then belongs to that move too.",
+  "ask": "Step through a game with the arrows, and comment on a move.",
+  "detail": "The tag in the text field, such as \"On Nxf7\", ties what you write to that move.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

@@ -13,7 +13,7 @@ export interface Pending {
   readonly text: string;
   readonly nonce: string;
   readonly replyTo: Quote | null;
-  readonly ply?: number | undefined;
+  readonly about: number | null;
   readonly refused?: string;
 }
 
