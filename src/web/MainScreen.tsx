@@ -48,6 +48,7 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
   if (ended === 'not-signed-in') {
     return <DeadEnd reason="You're not signed in to this group here. Open your invite link, or use the link from “Use on another device” where you are signed in." />;
   }
+  if (ended === 'removed') return <DeadEnd title="You've been removed" reason={`You're no longer in ${here?.state.name}.`} />;
   if (ended === 'no-group') return <DeadEnd reason="This group doesn't exist any more." />;
   if (id === null && asked && all.every(({ state }) => state.ended !== null)) return <FirstVisit />;
 

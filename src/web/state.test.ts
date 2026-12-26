@@ -12,7 +12,7 @@ const page = (ids: number[], before?: number): GroupEvent => ({
 });
 
 const welcome: GroupEvent = {
-  type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1],
+  type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
   channels: [
     { id: 1, name: 'general', unread: 0, read: 0, game: null, last: null },
@@ -64,6 +64,11 @@ describe('what a phone shows', () => {
     const state = after(page([1, 2]), { type: 'deleted', channel: 1, messages: [1], last: null }, { type: 'member', member: { id: 2, name: null } });
     expect(shown(state)).toEqual([2]);
     expect(state.members.find(({ id }) => id === 2)?.name).toBeNull();
+  });
+
+  it('follows a new name for the group, and who may manage it', () => {
+    const state = after({ type: 'renamed', name: 'Saturday games' }, { type: 'roles', owner: 1, managers: [2] });
+    expect(state).toMatchObject({ name: 'Saturday games', owner: 1, managers: [2] });
   });
 
   it('remembers how far you had read', () => {

@@ -210,6 +210,85 @@ describe('talking', () => {
   });
 });
 
+describe('managing', () => {
+  it('lets the owner rename the group for everyone', async () => {
+    const { anna, welcome, arrive } = await annasGroup();
+    expect(welcome).toMatchObject({ owner: 1, managers: [] });
+    const { phone: bo } = await arrive('Bo');
+    anna.send({ type: 'rename', name: '  Saturday   games ' });
+    expect((await bo.next('renamed')).name).toBe('Saturday games');
+    expect((await arrive('Cia')).welcome.name).toBe('Saturday games');
+  });
+
+  it('keeps all of it from someone who may not manage', async () => {
+    const { arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    await arrive('Cia');
+    for (const command of [{ type: 'rename', name: 'Mine' }, { type: 'remove', member: 3 }, { type: 'let-manage', member: 2, manages: true }, { type: 'replace-invite' }] as const) {
+      bo.send(command);
+      await bo.next('refused');
+    }
+    const { welcome } = await arrive('Dan');
+    expect(welcome).toMatchObject({ name: 'Friday games', owner: 1, managers: [] });
+    expect(welcome.members.map(({ name }) => name)).toEqual(['Anna', 'Bo', 'Cia', 'Dan']);
+  });
+
+  it('lets someone manage until the owner takes that back, but never against the owner', async () => {
+    const { anna, arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    await arrive('Cia');
+    anna.send({ type: 'let-manage', member: 2, manages: true });
+    expect(await bo.next('roles')).toEqual({ type: 'roles', owner: 1, managers: [2] });
+
+    bo.send({ type: 'rename', name: "Bo's games" });
+    expect((await bo.next('renamed')).name).toBe("Bo's games");
+    for (const command of [{ type: 'remove', member: 1 }, { type: 'let-manage', member: 3, manages: true }] as const) {
+      bo.send(command);
+      await bo.next('refused');
+    }
+
+    anna.send({ type: 'let-manage', member: 2, manages: false });
+    expect((await bo.next('roles')).managers).toEqual([]);
+    bo.send({ type: 'rename', name: 'Again' });
+    await bo.next('refused');
+  });
+
+  it('removes someone at once, and shuts every way back in', async () => {
+    const { id, anna, welcome, arrive, join } = await annasGroup();
+    const { phone: bo, cookie } = await arrive('Bo');
+    const { phone: cia } = await arrive('Cia');
+    await bo.say('Good game');
+    bo.send({ type: 'device-code' });
+    const { code } = await bo.next('device-code');
+    anna.send({ type: 'new-game', against: 2 });
+    await anna.next('channel');
+
+    anna.send({ type: 'remove', member: 2 });
+    expect((await cia.next('game')).game.ended).toEqual({ how: 'left', winner: 1 });
+    expect((await cia.next('member')).member).toEqual({ id: 2, name: null });
+    const { invite } = await cia.next('invite');
+    expect(await bo.closed).toBe(CLOSED.removed);
+    expect(bo.received('invite')).toBe(false);
+
+    expect(await (await Phone.open(id, cookie)).closed).toBe(CLOSED.notSignedIn);
+    expect((await post(`/api/groups/${id}/device`, { code })).status).toBe(409);
+    expect((await join('Bo', welcome.invite)).status).toBe(409);
+    expect((await join('Bo', invite)).status).toBe(200);
+    anna.send({ type: 'history', channel: 1 });
+    expect((await anna.next('history')).messages.map(({ text }) => text)).toEqual(['Good game']);
+  });
+
+  it('passes the group on to whoever has been here longest when the owner leaves', async () => {
+    const { anna, arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    const { phone: cia } = await arrive('Cia');
+    anna.send({ type: 'leave', erase: false });
+    expect(await cia.next('roles')).toEqual({ type: 'roles', owner: 2, managers: [] });
+    bo.send({ type: 'rename', name: "Bo's games" });
+    expect((await cia.next('renamed')).name).toBe("Bo's games");
+  });
+});
+
 describe('leaving', () => {
   it('forgets your name and login, and keeps your messages if you say so', async () => {
     const { id, anna, arrive } = await annasGroup();

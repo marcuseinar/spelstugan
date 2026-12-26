@@ -28,7 +28,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
   }
   if (typeof input !== 'object' || input === null) return null;
 
-  const { type, channel, message, before, nonce, against, ply, move } = input;
+  const { type, channel, message, before, nonce, against, ply, move, member } = input;
   switch (type) {
     case 'say': {
       const text = cleanText(input.text);
@@ -62,6 +62,14 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= 10 ? { type, channel, ply, move } : null;
     case 'resign':
       return isId(channel) ? { type, channel } : null;
+    case 'rename': {
+      const name = cleanLine(input.name, LIMITS.groupName);
+      return name === null ? null : { type, name };
+    }
+    case 'let-manage':
+      return isId(member) && typeof input.manages === 'boolean' ? { type, member, manages: input.manages } : null;
+    case 'remove':
+      return isId(member) ? { type, member } : null;
     case 'replace-invite':
     case 'device-code':
       return { type };

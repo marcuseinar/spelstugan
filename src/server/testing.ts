@@ -50,6 +50,11 @@ export class Phone {
     }
   }
 
+  /** Whether an event of this type came in that nobody has looked at yet. */
+  received(type: GroupEvent['type']): boolean {
+    return this.inbox.some((event) => event.type === type);
+  }
+
   async say(text: string, channel = 1, nonce: string = crypto.randomUUID(), replyTo?: number): Promise<Of<'said'>['message']> {
     this.send({ type: 'say', channel, text, nonce, replyTo });
     for (;;) {

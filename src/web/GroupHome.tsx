@@ -3,10 +3,12 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { isPlayer, opponentOf, turnOf, wordsFor } from '../shared/chess';
 import type { Channel, Member } from '../shared/protocol';
+import { canManage } from '../shared/protocol';
 import { Face } from './art';
 import { MiniBoard } from './Board';
 import { AddChannelDialog, InviteDialog, LeaveDialog, NewGameDialog, OtherDeviceDialog } from './dialogs';
 import { inApp, onIPhone } from './device';
+import { EditGroupDialog } from './EditGroup';
 import { resultOf } from './GamePanel';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
@@ -16,7 +18,7 @@ import { isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from
 import { Icon, IconButton } from './ui';
 import { shortly } from './words';
 
-type Open = 'invite' | 'channel' | 'device' | 'leave' | { readonly gameAgainst: number | undefined } | null;
+type Open = 'edit' | 'invite' | 'channel' | 'device' | 'leave' | { readonly gameAgainst: number | undefined } | null;
 
 interface Props {
   readonly live: LiveGroup;
@@ -30,6 +32,7 @@ export function GroupHome({ live, state, open }: Props) {
   const [dialog, setDialog] = useState<Open>(null);
   const close = (): void => setDialog(null);
   const props = { live, state, onClose: close };
+  const manages = canManage(state, state.you);
 
   const channels = state.channels.filter(({ game }) => !game);
   const games = state.channels.filter(({ game }) => game).sort(latestFirst);
@@ -48,7 +51,7 @@ export function GroupHome({ live, state, open }: Props) {
     <nav className="home" aria-label={state.name}>
       <div className="scroll">
         <header>
-          <GroupMenu name={state.name} onPick={setDialog} />
+          <GroupMenu name={state.name} manages={manages} onPick={setDialog} />
           <IconButton icon="invite" label="Invite friends" onClick={() => setDialog('invite')} />
         </header>
         <Windows state={state} onPick={(member) => setDialog({ gameAgainst: member.id })} onInvite={() => setDialog('invite')} />
@@ -116,6 +119,7 @@ export function GroupHome({ live, state, open }: Props) {
       ) : (
         <button type="button" className="primary next" onClick={() => setDialog({ gameAgainst: undefined })}><Icon of="add" />New table</button>
       )}
+      {dialog === 'edit' && manages && <EditGroupDialog {...props} />}
       {dialog === 'invite' && <InviteDialog {...props} />}
       {dialog === 'channel' && <AddChannelDialog {...props} />}
       {dialog === 'device' && <OtherDeviceDialog {...props} />}
@@ -126,7 +130,7 @@ export function GroupHome({ live, state, open }: Props) {
 }
 
 /** The name of the group, and behind it what you seldom need. */
-function GroupMenu({ name, onPick }: { name: string; onPick: (dialog: Open) => void }) {
+function GroupMenu({ name, manages, onPick }: { name: string; manages: boolean; onPick: (dialog: Open) => void }) {
   return (
     <Menu.Root>
       <h1 className="grow">
@@ -136,6 +140,7 @@ function GroupMenu({ name, onPick }: { name: string; onPick: (dialog: Open) => v
         <Menu.Backdrop className="menu-backdrop" />
         <Menu.Positioner className="menu-place" positionMethod="fixed" align="start" sideOffset={4} collisionPadding={12}>
           <Menu.Popup className="menu">
+            {manages && <Menu.Item className="choice" onClick={() => onPick('edit')}><Icon of="edit" />Edit group</Menu.Item>}
             <Menu.Item className="choice" onClick={() => onPick('invite')}><Icon of="invite" />Invite friends</Menu.Item>
             <Menu.Item className="choice" onClick={() => onPick('channel')}><Icon of="add" />New channel</Menu.Item>
             <Menu.Item className="choice" onClick={() => onPick('device')}><Icon of="device" />Use on another device</Menu.Item>

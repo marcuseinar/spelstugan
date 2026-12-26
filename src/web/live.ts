@@ -13,6 +13,7 @@ const ENDINGS: Readonly<Record<number, Ended>> = {
   [CLOSED.notSignedIn]: 'not-signed-in',
   [CLOSED.noGroup]: 'no-group',
   [CLOSED.left]: 'left',
+  [CLOSED.removed]: 'removed',
 };
 
 const isLooking = (): boolean => document.visibilityState === 'visible';

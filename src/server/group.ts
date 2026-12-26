@@ -1,8 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/chess';
 import { giveUp, isPlayer, newGame, opponentOf, play, turnOf, wordsFor } from '../shared/chess';
-import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Wishes } from '../shared/protocol';
-import { CLOSED, LIMITS } from '../shared/protocol';
+import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
+import { canManage, CLOSED, LIMITS } from '../shared/protocol';
 import type { Env } from './index';
 import { parseCommand } from './input';
 import type { Address } from './push';
@@ -45,6 +45,7 @@ const MIGRATIONS = [
   // A device can be told about messages as well, and choose either.
   `ALTER TABLE devices ADD COLUMN turns INTEGER NOT NULL DEFAULT 1;
    ALTER TABLE devices ADD COLUMN messages INTEGER NOT NULL DEFAULT 0;`,
+  `ALTER TABLE members ADD COLUMN manages INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 /** Who is on a connection, and whether they were looking when we last heard. */
@@ -170,11 +171,29 @@ export class Group extends DurableObject<Env> {
   override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const command = parseCommand(raw);
     if (command === null) return this.send(socket, { type: 'refused', reason: "That didn't work. Try again." });
-    await this.handle(command, this.memberOn(socket), socket);
+    const member = this.memberOn(socket);
+    if (!this.exists() || !this.isIn(member)) return; // Sent just before they left or were removed.
+    if (!this.allows(command, member)) return this.send(socket, { type: 'refused', reason: "You can't do that in this group." });
+    await this.handle(command, member, socket);
   }
 
   override webSocketClose(socket: WebSocket): void {
     if (this.exists()) this.broadcast({ type: 'online', members: this.online(socket) });
+  }
+
+  private allows(command: Command, member: number): boolean {
+    const roles = this.roles();
+    switch (command.type) {
+      case 'let-manage':
+        return member === roles.owner;
+      case 'remove':
+        return canManage(roles, member) && command.member !== roles.owner;
+      case 'rename':
+      case 'replace-invite':
+        return canManage(roles, member);
+      default:
+        return true;
+    }
   }
 
   private async handle(command: Command, member: number, socket: WebSocket): Promise<void> {
@@ -202,9 +221,18 @@ export class Group extends DurableObject<Env> {
         return this.move(command, member, socket);
       case 'resign':
         return this.endGame(command.channel, member, 'resigned');
+      case 'rename':
+        this.sql.exec('UPDATE about SET name = ?', command.name);
+        return this.broadcast({ type: 'renamed', name: command.name });
+      case 'let-manage':
+        this.sql.exec('UPDATE members SET manages = ? WHERE id = ? AND name IS NOT NULL', Number(command.manages), command.member);
+        return this.broadcast({ type: 'roles', ...this.roles() });
+      case 'remove':
+        if (!this.isIn(command.member)) return;
+        this.letGo(command.member, CLOSED.removed);
+        return this.replaceInvite(); // The link they came in by would let them straight back.
       case 'replace-invite':
-        this.sql.exec('UPDATE about SET invite = ?', randomCode(16));
-        return this.broadcast({ type: 'invite', invite: this.about().invite });
+        return this.replaceInvite();
       case 'device-code':
         return this.send(socket, { type: 'device-code', code: await this.newDeviceCode(member, DEVICE_CODE_LIFETIME) });
       case 'leave':
@@ -308,7 +336,7 @@ export class Group extends DurableObject<Env> {
   private startGame(against: number, member: number, socket: WebSocket): void {
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason });
     if (against === member) return refuse('Pick someone else to play against.');
-    if (!this.present().some(({ id }) => id === against)) return refuse('They are no longer here.');
+    if (!this.isIn(against)) return refuse('They are no longer here.');
     const running = [...this.games().values()].filter((game) => !game.ended).length;
     if (running >= LIMITS.games) return refuse('Finish a few games first.');
 
@@ -345,17 +373,28 @@ export class Group extends DurableObject<Env> {
     this.broadcast({ type: 'game', channel, game });
   }
 
-  private async leave(member: number, erase: boolean): Promise<void> {
-    for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
-    this.sql.exec('UPDATE members SET name = NULL WHERE id = ?', member);
-    for (const table of ['logins', 'device_codes', 'reads', 'devices']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
-    if (erase) this.eraseMessagesOf(member);
+  private replaceInvite(): void {
+    const invite = randomCode(16);
+    this.sql.exec('UPDATE about SET invite = ?', invite);
+    this.broadcast({ type: 'invite', invite });
+  }
 
+  private async leave(member: number, erase: boolean): Promise<void> {
+    if (erase) this.eraseMessagesOf(member);
+    this.letGo(member, CLOSED.left);
+    if (this.present().length === 0) await this.ctx.storage.deleteAll();
+  }
+
+  /** Forgets someone's name and every way they had in. What they wrote stays. */
+  private letGo(member: number, why: number): void {
+    for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
+    this.sql.exec('UPDATE members SET name = NULL, manages = 0 WHERE id = ?', member);
+    for (const table of ['logins', 'device_codes', 'reads', 'devices']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
     for (const socket of this.ctx.getWebSockets()) {
-      if (this.memberOn(socket) === member) socket.close(CLOSED.left);
+      if (this.memberOn(socket) === member) socket.close(why);
     }
-    if (this.present().length === 0) return this.ctx.storage.deleteAll();
     this.broadcast({ type: 'member', member: { id: member, name: null } });
+    this.broadcast({ type: 'roles', ...this.roles() });
   }
 
   private eraseMessagesOf(member: number): void {
@@ -434,6 +473,7 @@ export class Group extends DurableObject<Env> {
       type: 'welcome',
       you: member,
       ...this.about(),
+      ...this.roles(),
       members: this.sql.exec<{ id: number; name: string | null }>('SELECT id, name FROM members ORDER BY id').toArray(),
       channels: this.channelsFor(member),
       online: this.online(),
@@ -487,6 +527,16 @@ export class Group extends DurableObject<Env> {
     return this.sql.exec<{ id: number; name: string }>('SELECT id, name FROM members WHERE name IS NOT NULL').toArray();
   }
 
+  private isIn(member: number): boolean {
+    return this.finds('SELECT 1 FROM members WHERE id = ? AND name IS NOT NULL', member);
+  }
+
+  /** The owner is whoever has been here longest: the one who started the group, until they leave. */
+  private roles(): Roles {
+    const present = this.sql.exec<{ id: number; manages: number }>('SELECT id, manages FROM members WHERE name IS NOT NULL ORDER BY id').toArray();
+    return { owner: present[0]?.id ?? 0, managers: present.filter(({ manages }) => manages).map(({ id }) => id) };
+  }
+
   private nameOf(member: number): string {
     return this.sql.exec<{ name: string | null }>('SELECT name FROM members WHERE id = ?', member).toArray()[0]?.name ?? 'Someone';
   }
@@ -506,7 +556,7 @@ export class Group extends DurableObject<Env> {
 
   private async memberWith(token: string): Promise<number | null> {
     if (!this.exists()) return null;
-    const [login] = this.sql.exec<{ member: number }>('SELECT member FROM logins WHERE hash = ?', await hash(token)).toArray();
+    const [login] = this.sql.exec<{ member: number }>('SELECT member FROM logins WHERE hash = ? AND member IN (SELECT id FROM members WHERE name IS NOT NULL)', await hash(token)).toArray();
     return login?.member ?? null;
   }
 

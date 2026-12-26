@@ -166,9 +166,9 @@ export function DeviceScreen({ group, code }: { group: string; code: string }) {
   );
 }
 
-export function DeadEnd({ reason }: { reason: string }) {
+export function DeadEnd({ title = "That didn't work", reason }: { title?: string; reason: string }) {
   return (
-    <Page title="That didn't work" art={<Cottage people={[]} />}>
+    <Page title={title} art={<Cottage people={[]} />}>
       <p className="lead">{reason}</p>
       <button type="button" className="primary" onClick={() => go('/', { replace: true })}>Go to the start</button>
     </Page>

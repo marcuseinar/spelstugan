@@ -1,5 +1,5 @@
 import { isPlayer, opponentOf, turnOf } from '../shared/chess';
-import type { Channel, GroupEvent, Member, Message, Quote } from '../shared/protocol';
+import type { Channel, GroupEvent, Member, Message, Quote, Roles } from '../shared/protocol';
 
 export interface Thread {
   readonly messages: readonly Message[];
@@ -22,9 +22,9 @@ export interface Writer {
   readonly member: number;
 }
 
-export type Ended = 'not-signed-in' | 'no-group' | 'left';
+export type Ended = 'not-signed-in' | 'no-group' | 'left' | 'removed';
 
-export interface GroupState {
+export interface GroupState extends Roles {
   readonly connected: boolean;
   /** Counts connections. A new one means we may have missed something. */
   readonly session: number;
@@ -58,6 +58,8 @@ export const EMPTY: GroupState = {
   you: 0,
   name: '',
   invite: '',
+  owner: 0,
+  managers: [],
   members: [],
   channels: [],
   online: [],
@@ -109,6 +111,10 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return withChannel(state, event.channel, { game: event.game });
     case 'member':
       return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member] };
+    case 'roles':
+      return { ...state, owner: event.owner, managers: event.managers };
+    case 'renamed':
+      return { ...state, name: event.name };
     case 'online':
       return { ...state, online: event.members };
     case 'invite':

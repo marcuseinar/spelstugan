@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isPlayer } from '../shared/chess';
-import { LIMITS } from '../shared/protocol';
+import { canManage, LIMITS } from '../shared/protocol';
 import { Face } from './art';
 import { inApp, onIPhone } from './device';
 import { moveToHomeScreen } from './home';
@@ -10,7 +10,7 @@ import type { GroupState } from './state';
 import { TellSwitches } from './TellMe';
 import { Dialog, Field, ShareLink } from './ui';
 
-interface Props {
+export interface Props {
   readonly live: LiveGroup;
   readonly state: GroupState;
   readonly onClose: () => void;
@@ -21,8 +21,12 @@ export function InviteDialog({ live, state, onClose }: Props) {
     <Dialog title="Invite friends" onClose={onClose}>
       <p>Anyone with this link can join, so send it only to people you want here.</p>
       <ShareLink link={linkTo('join', live.id, state.invite)} title={`Join ${state.name}`} />
-      <button type="button" onClick={() => live.send({ type: 'replace-invite' })}>Make a new link</button>
-      <p className="quiet">Making a new link stops the old one from working. Everyone already here stays.</p>
+      {canManage(state, state.you) && (
+        <>
+          <button type="button" onClick={() => live.send({ type: 'replace-invite' })}>Make a new link</button>
+          <p className="quiet">Making a new link stops the old one from working. Everyone already here stays.</p>
+        </>
+      )}
     </Dialog>
   );
 }

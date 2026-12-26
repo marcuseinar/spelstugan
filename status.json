@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Turn on messages under You and this device.",
-  "detail": "Then lock your phone and have someone write to you.",
+  "ask": "Rename a group you started, or pick who can help run it.",
+  "detail": "Tap the name of the group, then Edit group.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

@@ -8,6 +8,15 @@ export interface Member {
   readonly name: string | null;
 }
 
+/** Who may rename the group, remove people and replace the invite link. */
+export interface Roles {
+  /** Decides who else may, and can't be removed. */
+  readonly owner: number;
+  readonly managers: readonly number[];
+}
+
+export const canManage = ({ owner, managers }: Roles, member: number): boolean => member === owner || managers.includes(member);
+
 export interface Channel {
   readonly id: number;
   /** Empty for a game, which is known by its players. */
@@ -88,12 +97,15 @@ export type Command =
   /** `ply` is how many moves came before, so a move sent twice is only played once. */
   | { readonly type: 'move'; readonly channel: number; readonly ply: number; readonly move: string }
   | { readonly type: 'resign'; readonly channel: number }
+  | { readonly type: 'rename'; readonly name: string }
+  | { readonly type: 'let-manage'; readonly member: number; readonly manages: boolean }
+  | { readonly type: 'remove'; readonly member: number }
   | { readonly type: 'replace-invite' }
   | { readonly type: 'device-code' }
   | { readonly type: 'leave'; readonly erase: boolean };
 
 export type GroupEvent =
-  | {
+  | ({
       readonly type: 'welcome';
       readonly you: number;
       readonly name: string;
@@ -101,7 +113,7 @@ export type GroupEvent =
       readonly members: readonly Member[];
       readonly channels: readonly Channel[];
       readonly online: readonly number[];
-    }
+    } & Roles)
   /** The newest page when `before` is absent, otherwise the page leading up to it. */
   | {
       readonly type: 'history';
@@ -118,6 +130,8 @@ export type GroupEvent =
   | { readonly type: 'channel'; readonly channel: Channel }
   | { readonly type: 'game'; readonly channel: number; readonly game: Game }
   | { readonly type: 'member'; readonly member: Member }
+  | ({ readonly type: 'roles' } & Roles)
+  | { readonly type: 'renamed'; readonly name: string }
   | { readonly type: 'online'; readonly members: readonly number[] }
   | { readonly type: 'invite'; readonly invite: string }
   | { readonly type: 'device-code'; readonly code: string }
@@ -126,4 +140,4 @@ export type GroupEvent =
 export const LIMITS = { name: 30, groupName: 40, channelName: 30, text: 2000, members: 50, channels: 50, games: 30 } as const;
 
 /** Why a live socket was closed for good. Anything else is worth reconnecting for. */
-export const CLOSED = { notSignedIn: 4401, noGroup: 4404, left: 4410 } as const;
+export const CLOSED = { notSignedIn: 4401, noGroup: 4404, left: 4410, removed: 4411 } as const;
