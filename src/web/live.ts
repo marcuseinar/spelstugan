@@ -70,9 +70,9 @@ export class LiveGroup {
     else this.apply({ type: 'notice', text: "You're offline right now. Try again in a moment." });
   }
 
-  say({ channel, text, nonce, replyTo, about }: Pending): void {
-    this.apply({ type: 'saying', pending: { channel, text, nonce, replyTo, about } });
-    if (this.state.connected) this.send({ type: 'say', channel, text, nonce, replyTo: replyTo?.id, about: about ?? undefined });
+  say({ channel, text, nonce, replyTo, about, spot }: Pending): void {
+    this.apply({ type: 'saying', pending: { channel, text, nonce, replyTo, about, spot } });
+    if (this.state.connected) this.send({ type: 'say', channel, text, nonce, replyTo: replyTo?.id, about: about ?? undefined, spot: spot ?? undefined });
   }
 
   react(message: number, emoji: string | null): void {
@@ -82,6 +82,10 @@ export class LiveGroup {
   /** Not worth a complaint when offline. */
   typing(channel: number): void {
     if (this.state.connected) this.send({ type: 'typing', channel });
+  }
+
+  point(channel: number, ply: number, spot: string | null): void {
+    if (this.state.connected) this.send({ type: 'point', channel, ply, spot });
   }
 
   readonly apply = (event: GroupEvent | LocalEvent): void => {

@@ -5,6 +5,8 @@ import { listOf } from '../shared/words';
 import { Board } from './Board';
 import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
+import type { PointingProps } from './Pointing';
+import { Pointing } from './Pointing';
 import type { GroupState } from './state';
 import { memberWith, nameFor } from './state';
 import { Dialog, IconButton } from './ui';
@@ -24,9 +26,10 @@ interface Props {
   /** The moment you look back at, or null for now. */
   readonly then: Moment | null;
   readonly onLook: (moment: Moment | null) => void;
+  readonly pointing: PointingProps;
 }
 
-export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
+export function GamePanel({ live, state, channel, game, then, onLook, pointing }: Props) {
   const played = game.moves.length;
   const ply = then?.ply ?? played;
   const [resigning, setResigning] = useState(false);
@@ -52,7 +55,9 @@ export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
 
   return (
     <section className="game" aria-label="Game">
-      <Board game={game} you={state.you} ply={ply} past={then !== null} undone={then?.undone ?? false} onMove={yours && then === null ? move : undefined} />
+      <Pointing state={state} {...pointing}>
+        <Board game={game} you={state.you} ply={ply} past={then !== null} undone={then?.undone ?? false} onMove={yours && then === null ? move : undefined} />
+      </Pointing>
       <div className="status">
         {played > 0 && (
           <div className="steps">

@@ -60,6 +60,42 @@ describe('playing a friend', () => {
     expect(await say(1, 1)).toMatchObject({ ply: null, about: null });
   });
 
+  it('shows everyone else where you point, and keeps nothing of it', async () => {
+    const { anna, bo, channel, arrive } = await annaAgainstBo();
+    const { phone: cia } = await arrive('Cia');
+    bo.send({ type: 'point', channel, ply: 0, spot: 'e4' });
+    const pointing = { type: 'pointing', channel, member: BO, ply: 0, spot: 'e4' };
+    expect(await anna.next('pointing')).toEqual(pointing);
+    expect(await cia.next('pointing')).toEqual(pointing); // Those who watch as well.
+    bo.send({ type: 'point', channel, ply: 0, spot: null });
+    expect(await anna.next('pointing')).toEqual({ ...pointing, spot: null });
+    await bo.say('That one', channel);
+    expect(bo.received('pointing')).toBe(false);
+    for (const spot of ['', 'x'.repeat(21), 4, undefined]) {
+      bo.sendRaw(JSON.stringify({ type: 'point', channel, ply: 0, spot }));
+      await bo.next('refused');
+    }
+  });
+
+  it('saves a mark with a message, and always at a moment in the game', async () => {
+    const { anna, bo, channel, white } = await annaAgainstBo();
+    const say = async (about?: number, spot?: string, where = channel) => {
+      anna.send({ type: 'say', channel: where, text: 'Look', nonce: crypto.randomUUID(), about, spot });
+      return (await anna.next('said')).message;
+    };
+    expect(await say(0, 'e4')).toMatchObject({ ply: 0, about: 0, spot: 'e4' });
+    white.send({ type: 'move', channel, ply: 0, move: 'e4' });
+    await anna.next('game');
+    expect(await say(1, 'e5')).toMatchObject({ ply: 1, about: 1, spot: 'e5' });
+    expect(await say(0)).toMatchObject({ about: null, spot: null }); // Nobody played the start.
+    expect(await say(undefined, 'e5')).toMatchObject({ about: null, spot: null });
+    expect(await say(9, 'e5')).toMatchObject({ about: null, spot: null });
+    expect(await say(1, 'x'.repeat(21))).toMatchObject({ about: 1, spot: null });
+    expect(await say(1, 'e5', 1)).toMatchObject({ about: null, spot: null }); // There is no board in there.
+    bo.send({ type: 'history', channel });
+    expect((await bo.next('history')).messages.map(({ spot }) => spot)).toEqual(['e4', 'e5', null, null, null, null]);
+  });
+
   it('ends when a player resigns or leaves the group, and the chat stays open', async () => {
     const { anna, bo, channel, arrive } = await annaAgainstBo();
     bo.send({ type: 'resign', channel });

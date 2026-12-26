@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'pointing',
+    day: '2026-12-27',
+    icon: 'ring',
+    headline: 'Point at the board, and your friends see it live',
+    text: [
+      'In a game, rest a finger on the board for a moment, then move it. A ring goes with it, and friends who have the game open see it too.',
+      'Let go and the ring stays. Write something, and it is saved with your message. Tap the message to see it on the board again.',
+    ],
+    picture: 'A ring with Anna’s letter around a knight on the board, and her message: “This knight is in trouble”.',
+  },
+  {
     id: 'managing',
     day: '2026-12-26',
     icon: 'edit',

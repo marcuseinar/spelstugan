@@ -1,12 +1,12 @@
 {
   "turn": "you",
-  "ask": "Open a chess game you have going, and tap an old message.",
-  "detail": "The board should jump to that moment. Next up is the climbing game.",
+  "ask": "Open a chess game, rest a finger on the board and move it.",
+  "detail": "A friend with the game open should see your ring. Next up is the climbing game.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 4,
+  "done": 5,
   "steps": [
     {
       "name": "Your groups",

@@ -15,12 +15,19 @@ export interface Pending {
   readonly nonce: string;
   readonly replyTo: Quote | null;
   readonly about: number | null;
+  readonly spot: string | null;
   readonly refused?: string;
 }
 
 export interface Writer {
   readonly channel: number;
   readonly member: number;
+}
+
+/** Where someone points right now, and at which moment in the game. */
+export interface Pointer extends Writer {
+  readonly ply: number;
+  readonly spot: string;
 }
 
 export type Ended = 'not-signed-in' | 'no-group' | 'left' | 'removed';
@@ -39,6 +46,7 @@ export interface GroupState extends Roles {
   readonly threads: Readonly<Record<number, Thread>>;
   readonly pending: readonly Pending[];
   readonly writing: readonly Writer[];
+  readonly pointing: readonly Pointer[];
   readonly deviceCode: string | null;
   readonly notice: string | null;
 }
@@ -67,6 +75,7 @@ export const EMPTY: GroupState = {
   threads: {},
   pending: [],
   writing: [],
+  pointing: [],
   deviceCode: null,
   notice: null,
 };
@@ -101,15 +110,22 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return withThread(state, event.channel, { ...thread, messages });
     }
     case 'typing':
-      return { ...state, writing: [...withoutWriter(state, event), { channel: event.channel, member: event.member }] };
+      return { ...state, writing: [...without(state.writing, event), { channel: event.channel, member: event.member }] };
+    case 'pointing': {
+      const { channel, member, ply, spot } = event;
+      return { ...state, pointing: [...without(state.pointing, event), ...(spot === null ? [] : [{ channel, member, ply, spot }])] };
+    }
     case 'read': {
       const newest = state.channels.find(({ id }) => id === event.channel)?.last?.id ?? 0;
       return withChannel(state, event.channel, { unread: 0, read: newest });
     }
     case 'channel':
       return { ...state, channels: [...state.channels, event.channel] };
-    case 'game':
-      return withChannel(state, event.channel, { game: event.game });
+    case 'game': {
+      // Whoever pointed at the board as it was before this move is done with that.
+      const pointing = state.pointing.filter(({ channel, ply }) => channel !== event.channel || ply !== event.game.moves.length - 1);
+      return withChannel({ ...state, pointing }, event.channel, { game: event.game });
+    }
     case 'member':
       return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member] };
     case 'roles':
@@ -117,7 +133,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
     case 'renamed':
       return { ...state, name: event.name };
     case 'online':
-      return { ...state, online: event.members };
+      return { ...state, online: event.members, pointing: state.pointing.filter(({ member }) => event.members.includes(member)) };
     case 'invite':
       return { ...state, invite: event.invite };
     case 'device-code':
@@ -129,13 +145,13 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
     }
 
     case 'disconnected':
-      return { ...state, connected: false, online: [], writing: [] };
+      return { ...state, connected: false, online: [], writing: [], pointing: [] };
     case 'ended':
       return { ...state, connected: false, ended: event.why };
     case 'saying':
       return { ...state, pending: [...withoutPending(state, event.pending.nonce), event.pending] };
     case 'stopped-typing':
-      return { ...state, writing: withoutWriter(state, event) };
+      return { ...state, writing: without(state.writing, event) };
     case 'discard':
       return { ...state, pending: withoutPending(state, event.nonce) };
     case 'notice':
@@ -153,7 +169,7 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   const isNew = !thread || message.id > (thread.messages.at(-1)?.id ?? 0);
   let next = mine ? { ...state, pending: withoutPending(state, nonce) } : state;
   if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
-  next = { ...next, writing: withoutWriter(next, message) };
+  next = { ...next, writing: without(next.writing, message), pointing: without(next.pointing, message) };
   const unread = state.channels.find(({ id }) => id === message.channel)?.unread ?? 0;
   const reading = !mine ? { unread: unread + 1 } : unread === 0 ? { read: message.id } : {};
   return withChannel(next, message.channel, { last: message, ...reading });
@@ -161,8 +177,7 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
 
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);
 
-const withoutWriter = (state: GroupState, { channel, member }: Writer): Writer[] =>
-  state.writing.filter((writer) => writer.channel !== channel || writer.member !== member);
+const without = <T extends Writer>(those: readonly T[], { channel, member }: Writer): T[] => those.filter((one) => one.channel !== channel || one.member !== member);
 
 function withThread(state: GroupState, channel: number, thread: Thread): GroupState {
   return { ...state, threads: { ...state.threads, [channel]: thread } };
@@ -179,6 +194,9 @@ export function memberWith(state: GroupState, id: number): Member | undefined {
 export function nameFor(state: GroupState, id: number): string {
   return id === state.you ? 'You' : (memberWith(state, id)?.name ?? 'Someone who left');
 }
+
+/** The moment in the game that a message belongs to. */
+export const momentOf = ({ about, ply }: Message): number | null => about ?? ply;
 
 /** "Bo is writing", or null when nobody is. */
 export function writingIn(state: GroupState, channel: number): string | null {

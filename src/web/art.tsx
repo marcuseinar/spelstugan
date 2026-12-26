@@ -6,11 +6,12 @@ const MOST_WINDOWS = 8;
 
 const initial = (name: string | null | undefined): string => Array.from(name ?? '')[0]?.toUpperCase() ?? '';
 
+export const colorOf = (member: Member | undefined): string => (member?.name ? COLORS[member.id % COLORS.length]! : '#6B7076');
+
 /** A friend's window in the cottage: lit while they are here, dark while they are away. Plain where neither matters. */
 export function Face({ member, look = 'plain', size = 'medium' }: { member: Member | undefined; look?: 'lit' | 'dark' | 'plain'; size?: 'tiny' | 'small' | 'medium' | 'large' }) {
-  const color = member?.name ? COLORS[member.id % COLORS.length] : '#6B7076';
   return (
-    <span className={`face ${look} ${size}`} aria-hidden="true" style={{ '--face': color } as React.CSSProperties}>
+    <span className={`face ${look} ${size}`} aria-hidden="true" style={{ '--face': colorOf(member) } as React.CSSProperties}>
       {initial(member?.name) || '–'}
     </span>
   );

@@ -17,7 +17,10 @@ export interface BoardProps {
 
 export type MiniBoardProps = Pick<BoardProps, 'game' | 'you'>;
 
-/** What each game looks like, on the table and as a small picture to know it by in a list. */
+/**
+ * What each game looks like, on the table and as a small picture to know it by in a list.
+ * On the table, every part that friends can point at has a data-place: a short name for it that they will read, such as e4.
+ */
 const BOARDS: Readonly<Record<Kind, { readonly Board: ComponentType<BoardProps>; readonly Mini: ComponentType<MiniBoardProps> }>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard },
 };

@@ -1,0 +1,183 @@
+import type { PointerEvent, ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Game } from '../shared/game';
+import type { Channel, Message } from '../shared/protocol';
+import { colorOf, Face } from './art';
+import type { Moment } from './GamePanel';
+import type { LiveGroup } from './live';
+import type { GroupState } from './state';
+import { memberWith, momentOf, nameFor } from './state';
+
+const HOLD = 300; // How long a finger rests before it points. A quick tap still plays.
+const STILL = 12; // How many pixels it may slip meanwhile.
+
+/** What your next message is about: a move, or a place on the board as it was after that move. */
+export interface About {
+  readonly ply: number;
+  readonly spot: string | null;
+}
+
+interface Mark {
+  readonly member: number;
+  readonly spot: string;
+}
+
+/** What is marked on the board you see: by the message you look at, by friends who point right now, and by you. One each. */
+export function marksOn(state: GroupState, channel: number, shown: number, about: About | null, marked: Message | undefined): readonly Mark[] {
+  const friends = state.pointing.filter((pointer) => pointer.channel === channel && pointer.ply === shown);
+  const yours = about?.ply === shown ? [{ member: state.you, spot: about.spot }] : [];
+  const marks = new Map<number, Mark>();
+  for (const { member, spot } of [...(marked ? [marked] : []), ...friends, ...yours]) if (spot) marks.set(member, { member, spot });
+  return [...marks.values()];
+}
+
+/** Friends who have the game open see your mark for as long as it is there. It is sent again whenever someone comes back, since nobody else keeps it. */
+export function useShowing(live: LiveGroup, channel: number, about: About | null, online: readonly number[]): void {
+  const { ply = 0, spot = null } = about ?? {};
+  const shows = spot !== null;
+  useEffect(() => void (shows && live.point(channel, ply, spot)), [live, channel, ply, spot, online]);
+  useEffect(() => (shows ? () => live.point(channel, ply, null) : undefined), [live, channel, shows]);
+}
+
+/**
+ * The message whose mark is on the board, until you look at something else.
+ * One that comes with a new message shows by itself, if it is about the board you see.
+ */
+export function useMarked(state: GroupState, channel: Channel, shown: number): [Message | undefined, (message: number | null) => void] {
+  const messages = state.threads[channel.id]?.messages ?? [];
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [seen, setSeen] = useState(channel.read);
+  const fresh = messages.findLast(({ id, member, spot }) => id > seen && spot && member !== state.you);
+  if (fresh) {
+    setSeen(fresh.id);
+    if (momentOf(fresh) === shown) setChosen(fresh.id);
+  }
+  return [messages.find((message) => message.id === chosen && momentOf(message) === shown), setChosen];
+}
+
+export interface PointingProps {
+  readonly marks: readonly Mark[];
+  /** A finger landed on the board, whatever it goes on to do. */
+  readonly onTouch: () => void;
+  /** The place you point at, every time it changes. Null once you are off the board. */
+  readonly onPoint: (spot: string | null) => void;
+}
+
+/** Hold a finger on a board and move it, to point. Works for any game: its board only has to say where its places are, with data-place. */
+export function Pointing({ state, marks, onTouch, onPoint, children }: PointingProps & { state: GroupState; children: ReactNode }) {
+  const board = useRef<HTMLDivElement>(null);
+  const press = useRef({ phase: 'up' as 'up' | 'down' | 'pointing' | 'let go', timer: 0, x: 0, y: 0, spot: null as string | null });
+  const [held, setHeld] = useState(false);
+
+  const pointAt = (x: number, y: number): void => {
+    const spot = placeAt(board.current!, x, y);
+    if (spot === press.current.spot) return;
+    press.current.spot = spot;
+    onPoint(spot);
+  };
+  const begin = ({ isPrimary, button, target, pointerId, clientX: x, clientY: y }: PointerEvent): void => {
+    if (!isPrimary) return;
+    onTouch();
+    clearTimeout(press.current.timer);
+    press.current.phase = 'up';
+    const on = target as Element;
+    if (button !== 0 || on.closest('button:not([data-place])')) return;
+    const timer = window.setTimeout(() => {
+      on.setPointerCapture(pointerId); // Or a mouse would lose the board at its edge.
+      press.current.phase = 'pointing';
+      setHeld(true);
+      pointAt(x, y);
+    }, HOLD);
+    press.current = { phase: 'down', timer, x, y, spot: null };
+  };
+  const move = ({ isPrimary, clientX, clientY }: PointerEvent): void => {
+    if (!isPrimary) return;
+    const { phase, timer, x, y } = press.current;
+    if (phase === 'pointing') pointAt(clientX, clientY);
+    else if (Math.hypot(clientX - x, clientY - y) > STILL) clearTimeout(timer);
+  };
+  /** Leaves the mark where it is. */
+  const end = ({ isPrimary, type }: PointerEvent): void => {
+    if (!isPrimary) return;
+    clearTimeout(press.current.timer);
+    press.current.phase = press.current.phase === 'pointing' && type === 'pointerup' ? 'let go' : 'up';
+    setHeld(false);
+  };
+  // While you point, the movement is ours. A phone would take letting go for a swipe, and then swallow your next tap.
+  useEffect(() => {
+    const claim = (event: TouchEvent): void => void (press.current.phase === 'pointing' && event.preventDefault());
+    const on = board.current!;
+    on.addEventListener('touchmove', claim, { passive: false }); // React only listens in, and couldn't claim it.
+    return () => on.removeEventListener('touchmove', claim);
+  }, []);
+  return (
+    <div
+      ref={board}
+      className="pointing"
+      onPointerDown={begin}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onPointerLeave={() => press.current.phase === 'down' && clearTimeout(press.current.timer)}
+      onContextMenu={(event) => (press.current.phase === 'up' || press.current.phase === 'down' ? clearTimeout(press.current.timer) : event.preventDefault())}
+      onTouchEnd={(event) => press.current.phase === 'let go' && event.preventDefault()} // Or the phone's keyboard would close.
+      onClickCapture={(event) => {
+        if (press.current.phase !== 'let go') return;
+        press.current.phase = 'up';
+        event.stopPropagation(); // That was no tap.
+      }}
+    >
+      {children}
+      {marks.map(({ member, spot }) => <Ring key={member} state={state} member={member} spot={spot} held={held && member === state.you} />)}
+    </div>
+  );
+}
+
+/** Goes by where the places are, since a finger goes straight through a square that can't be pressed. */
+function placeAt(board: Element, x: number, y: number): string | null {
+  const place = [...board.querySelectorAll<HTMLElement>('[data-place]')].findLast((one) => {
+    const { left, right, top, bottom } = one.getBoundingClientRect();
+    return x >= left && x < right && y >= top && y < bottom;
+  });
+  return place?.dataset.place ?? null;
+}
+
+/** Yours has no letter on it. */
+function Ring({ state, member, spot, held }: Mark & { state: GroupState; held: boolean }) {
+  const ring = useRef<HTMLSpanElement>(null);
+  const someone = memberWith(state, member);
+  useLayoutEffect(() => {
+    const { parentElement: board, style } = ring.current!;
+    const place = board!.querySelector(`[data-place="${CSS.escape(spot)}"]`)?.getBoundingClientRect();
+    ring.current!.hidden = place === undefined;
+    if (!place) return;
+    const { left, top, width, height } = board!.getBoundingClientRect();
+    // In parts of the board, so that it stays in place when the board changes size.
+    Object.assign(style, {
+      left: `${(100 * (place.left - left)) / width}%`,
+      top: `${(100 * (place.top - top)) / height}%`,
+      width: `${(100 * place.width) / width}%`,
+      height: `${(100 * place.height) / height}%`,
+    });
+  }, [spot]);
+  return (
+    <span ref={ring} className={held ? 'ring held' : 'ring'} style={{ '--face': colorOf(someone) } as React.CSSProperties}>
+      {member !== state.you && <Face member={someone} size="tiny" />}
+    </span>
+  );
+}
+
+/** A friend points at another moment than the one you see. Your board only goes there if you say so. */
+export function PointsElsewhere({ state, channel, game, shown, onLook }: { state: GroupState; channel: number; game: Game; shown: number; onLook: (moment: Moment | null) => void }) {
+  const played = game.moves.length;
+  const pointer = state.pointing.findLast((one) => one.channel === channel && one.ply !== shown && one.ply <= played);
+  if (!pointer) return null;
+  const { member, ply } = pointer;
+  return (
+    <div className="offer">
+      <Face member={memberWith(state, member)} size="small" />
+      <p className="grow">{nameFor(state, member)} points at {ply === 0 ? 'the start' : game.moves[ply - 1]}</p>
+      <button type="button" className="small go-on" onClick={() => onLook(ply < played ? { ply, undone: false } : null)}>Look</button>
+    </div>
+  );
+}

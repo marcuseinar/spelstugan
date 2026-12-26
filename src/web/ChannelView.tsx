@@ -13,10 +13,12 @@ import { movesBetween } from './log';
 import { MenuButton, MessageMenu } from './MessageMenu';
 import type { View } from './Moves';
 import { MoveLine, MoveList, useView, ViewSwitch } from './Moves';
+import type { About } from './Pointing';
+import { marksOn, PointsElsewhere, useMarked, useShowing } from './Pointing';
 import { TellOffer } from './TellMe';
 import { goBack } from './route';
 import type { GroupState } from './state';
-import { memberWith, nameFor, othersHere, titleOf, writingIn } from './state';
+import { memberWith, momentOf, nameFor, othersHere, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { dayOf, timeOf } from './words';
 
@@ -57,25 +59,36 @@ interface Props {
 
 export function ChannelView({ live, state, channel, back }: Props) {
   const title = titleOf(state, channel);
+  const { game } = channel;
   const [then, setThen] = useState<Moment | null>(null);
-  /** The move your next message comments on. It stays the same when another move is played while you write. */
-  const [about, setAbout] = useState<number | null>(null);
+  const shown = then?.ply ?? game?.moves.length ?? 0;
+  /** What your next message is about. It stays the same when another move is played while you write. */
+  const [about, setAbout] = useState<About | null>(null);
+  const [marked, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
-  const look = (moment: Moment | null): void => {
+  useShowing(live, channel.id, about, state.online);
+  const look = (moment: Moment | null, message: number | null = null): void => {
     setThen(moment);
-    setAbout(moment?.ply || null); // Looking back is for talking about it. The start isn't a move.
+    if (moment?.ply !== then?.ply) setAbout(moment?.ply ? { ply: moment.ply, spot: null } : null); // Looking back is for talking about it. The start isn't a move.
+    showMarkOf(message);
+  };
+  const unmarked = then && about?.ply ? { ...about, spot: null } : null;
+  const pointing = {
+    marks: marksOn(state, channel.id, shown, about, marked),
+    onTouch: () => showMarkOf(null),
+    onPoint: (spot: string | null) => setAbout(spot === null ? unmarked : { ply: shown, spot }),
   };
   return (
     <main className="channel">
       <header>
         {back !== null && <IconButton icon="back" label="Back" onClick={() => goBack(back)} />}
-        <h1>{!channel.game && <span className="sign" aria-hidden="true">#</span>}{title}</h1>
-        {channel.game && <ViewSwitch view={view} onView={setView} unseen={view === 'moves' && channel.unread > 0} />}
-        <Here state={state} game={channel.game} />
+        <h1>{!game && <span className="sign" aria-hidden="true">#</span>}{title}</h1>
+        {game && <ViewSwitch view={view} onView={setView} unseen={view === 'moves' && channel.unread > 0} />}
+        <Here state={state} game={game} />
       </header>
       <div className="table">
-        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then} onLook={look} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={look} about={about} onAbout={setAbout} view={channel.game ? view : 'chat'} onView={setView} />
+        {game && <GamePanel live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} />}
+        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} />
       </div>
     </main>
   );
@@ -102,14 +115,20 @@ interface TalkProps {
   readonly channel: Channel;
   readonly title: string;
   readonly then: Moment | null;
-  readonly onLook: (moment: Moment | null) => void;
-  readonly about: number | null;
-  readonly onAbout: (ply: number | null) => void;
+  /** How many moves had been played at the moment on the board. */
+  readonly shown: number;
+  /** The message whose mark is on the board. */
+  readonly marked: Message | undefined;
+  readonly onLook: (moment: Moment | null, message?: number) => void;
+  readonly about: About | null;
+  /** The same without its mark, which goes with one message only. */
+  readonly unmarked: About | null;
+  readonly onAbout: (about: About | null) => void;
   readonly view: View;
   readonly onView: (view: View) => void;
 }
 
-function Talk({ live, state, channel, title, then, onLook, about, onAbout, view, onView }: TalkProps) {
+function Talk({ live, state, channel, title, then, shown, marked, onLook, about, unmarked, onAbout, view, onView }: TalkProps) {
   const { connected } = state;
   const { game } = channel;
   const scroller = useRef<HTMLDivElement>(null);
@@ -136,10 +155,10 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
   }, []);
   const say = (text: string): void => {
     const replyTo = answering && { id: answering.id, member: answering.member, text: answering.text };
-    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about });
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about: about?.ply ?? null, spot: about?.spot ?? null });
     setAnswering(null);
-    if (!then) onAbout(null);
-    if (view === 'moves' && about === null) onView('chat'); // Where you can see it. A comment shows beside its move.
+    onAbout(unmarked);
+    if (view === 'moves' && !about?.ply) onView('chat'); // Where you can see it. A comment shows beside its move.
     clearLine();
     toLatest('instant');
   };
@@ -157,23 +176,31 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
   }, [then?.ply, view]);
   useEffect(() => setFarUp((scroller.current?.scrollTop ?? 0) < -FAR_UP), [view]);
 
+  // You pointed without a word, and then someone played: that was all you wanted to show.
+  useEffect(() => {
+    if (about?.spot && !then && composer.current?.value === '') onAbout(null);
+  }, [game?.moves.length]);
+
   const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
-  const moves = { moves: game?.moves ?? [], roundOf: (move: number) => (game ? roundOf(game, move) : 0), shown: then?.ply ?? game?.moves.length ?? 0, onMove: toMove };
+  const moves = { moves: game?.moves ?? [], roundOf: (move: number) => (game ? roundOf(game, move) : 0), shown, onMove: toMove };
   const lines = game && view === 'both' && thread ? movesBetween(messages.map(({ ply }) => ply ?? 0), thread.more, game.moves.length) : [];
 
-  /** Takes the board to the moment a message is about. A second tap leads back to now. */
+  /** Takes the board to the moment a message is about, and shows its mark. A second tap leads back to now. */
   const look = ({ target }: MouseEvent, message: Message): void => {
     const ply = momentOf(message);
     if (!game || ply === null) return;
     const onLabel = (target as Element).closest('.when') !== null;
     const meantSomethingElse = (target as Element).closest('a, button') !== null || closesKeyboard.current || getSelection()?.isCollapsed === false;
     if (meantSomethingElse && !onLabel) return;
-    onLook(ply >= game.moves.length || then?.ply === ply ? null : { ply, undone: false });
+    const isShown = message.spot ? message.id === marked?.id : then?.ply === ply;
+    if (isShown) onLook(null);
+    else onLook(ply < game.moves.length ? { ply, undone: false } : null, message.spot ? message.id : undefined);
   };
 
   return (
     <div className="talk">
       <TellOffer live={live} state={state} channel={channel} />
+      {game && <PointsElsewhere state={state} channel={channel.id} game={game} shown={shown} onLook={onLook} />}
       <div key={view === 'moves' ? 'moves' : 'chat'} className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
         {game && view === 'moves' ? (
           <MoveList
@@ -201,7 +228,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
                     const previous = messages[index - 1];
                     const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
                     const isFirstNew = message.id === firstNew;
-                    const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
+                    const follows = !newDay && !isFirstNew && !message.replyTo && !message.spot && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
                     return (
                       <MessageRow
                         key={message.id}
@@ -211,7 +238,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
                         message={message}
                         movesShown={view === 'both'}
                         follows={follows}
-                        chosen={message.id === chosen || (then !== null && momentOf(message) === then.ply)}
+                        chosen={message.id === chosen || message.id === marked?.id || (then !== null && momentOf(message) === then.ply)}
                         onTap={(event) => chosen === null && look(event, message)}
                       >
                         {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
@@ -258,7 +285,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
       )}
       <Composer
         name={about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
-        tag={game && <AboutTag game={game} shown={then?.ply ?? game.moves.length} about={about} onAbout={onAbout} />}
+        tag={game && <AboutTag game={game} shown={shown} about={about} unmarked={unmarked} onAbout={onAbout} />}
         input={composer}
         onSay={say}
         onTyping={() => live.typing(channel.id)}
@@ -268,30 +295,27 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
   );
 }
 
-/** The moment in the game that a message belongs to. */
-const momentOf = ({ about, ply }: Message): number | null => about ?? ply;
-
 function commentsOn(messages: readonly Message[]): ReadonlyMap<number, number> {
   const counts = new Map<number, number>();
   for (const { about } of messages) if (about !== null) counts.set(about, (counts.get(about) ?? 0) + 1);
   return counts;
 }
 
-/** Makes your message a comment on the move on the board, or ordinary chat again. */
-function AboutTag({ game, shown, about, onAbout }: { game: Game; shown: number; about: number | null; onAbout: (ply: number | null) => void }) {
-  const ply = about ?? shown;
-  if (ply === 0) return null;
+/** Makes your message a comment on the move on the board, or ordinary chat again. Also shows the mark that goes with it. */
+function AboutTag({ game, shown, about, unmarked, onAbout }: Pick<TalkProps, 'shown' | 'about' | 'unmarked' | 'onAbout'> & { game: Game }) {
+  const { ply, spot } = about ?? { ply: shown, spot: null };
+  if (ply === 0 && !spot) return null;
   const move = game.moves[ply - 1];
   return (
     <button
       type="button"
       className="about"
       aria-pressed={about !== null}
-      aria-label={`Comment on ${move}`}
+      aria-label={spot ? `Take the mark on ${spot} away` : `Comment on ${move}`}
       onPointerDown={(event) => event.preventDefault()} // Or the phone's keyboard would close.
-      onClick={() => onAbout(about === null ? shown : null)}
+      onClick={() => onAbout(spot ? unmarked : about ? null : { ply, spot })}
     >
-      On {move}
+      {spot ? <><Icon of="ring" />{spot}</> : `On ${move}`}
     </button>
   );
 }
@@ -327,20 +351,21 @@ interface RowProps {
 }
 
 function MessageRow({ live, state, game, message, follows, chosen, movesShown, onTap, children }: RowProps) {
-  const { id, member, text, at, about, replyTo, reactions } = message;
+  const { id, member, text, at, about, spot, replyTo, reactions } = message;
   const moment = momentOf(message);
   const isPast = game !== null && moment !== null && moment < game.moves.length;
+  const leadsToBoard = isPast || (game !== null && spot);
   const author = memberWith(state, member);
   const quotedIsHere = replyTo !== null && (state.threads[message.channel]?.messages.some((other) => other.id === replyTo.id) ?? false);
   return (
     <>
       {children}
-      <li className={`message${follows ? ' follows' : ''}${chosen ? ' chosen' : ''}${isPast ? ' of-the-past' : ''}`} data-message={id} onClick={onTap}>
+      <li className={`message${follows ? ' follows' : ''}${chosen ? ' chosen' : ''}${leadsToBoard ? ' leads-to-board' : ''}`} data-message={id} onClick={onTap}>
         {!follows && <Face member={author} />}
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-            {game && !follows && (about !== null || (isPast && !movesShown)) && <When move={game.moves[moment! - 1]} comment={about !== null} />}
+            {game && !follows && (about !== null || (isPast && !movesShown)) && <When move={game.moves[moment! - 1]} comment={about !== null} spot={spot} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
@@ -356,11 +381,12 @@ function MessageRow({ live, state, game, message, follows, chosen, movesShown, o
   );
 }
 
-/** Which move a message comments on, or came after. The row it is in takes the tap. */
-function When({ move, comment }: { move: string | undefined; comment: boolean }) {
+/** Where a message points, or else which move it comments on or came after. The row it is in takes the tap. */
+function When({ move, comment, spot }: { move: string | undefined; comment: boolean; spot: string | null }) {
+  const what = spot ? `Points at ${spot}. ` : comment ? 'A comment. ' : '';
   return (
-    <button type="button" className={comment ? 'when comment' : 'when'} aria-label={`${comment ? 'A comment. ' : ''}See the board ${move === undefined ? 'before the first move' : `after ${move}`}`}>
-      {comment ? `On ${move}` : <><Icon of="rewind" />{move ?? 'Start'}</>}
+    <button type="button" className={comment ? 'when comment' : 'when'} aria-label={`${what}See the board ${move === undefined ? 'before the first move' : `after ${move}`}`}>
+      {spot ? <><Icon of="ring" />{spot}</> : comment ? `On ${move}` : <><Icon of="rewind" />{move ?? 'Start'}</>}
     </button>
   );
 }

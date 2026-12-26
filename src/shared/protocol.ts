@@ -3,7 +3,7 @@ import type { Game } from './game';
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says. It then fetches the new one by itself. */
-export const VERSION = 1;
+export const VERSION = 2;
 
 export interface Member {
   readonly id: number;
@@ -44,6 +44,8 @@ export interface Message {
   readonly ply: number | null;
   /** The move it comments on, as how many had been played after it. Null for ordinary chat. */
   readonly about: number | null;
+  /** The place on the board it points at, as it was after that move. */
+  readonly spot: string | null;
   /** What it answers, cut short. Null also when that has been deleted. */
   readonly replyTo: Quote | null;
   readonly reactions: readonly Reaction[];
@@ -84,11 +86,13 @@ export interface Wishes {
 }
 
 export type Command =
-  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined; readonly about?: number | undefined }
+  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined; readonly about?: number | undefined; readonly spot?: string | undefined }
   /** One each per message. Null takes yours back. */
   | { readonly type: 'react'; readonly message: number; readonly emoji: string | null }
   /** Sent now and then while someone writes. Never stored. */
   | { readonly type: 'typing'; readonly channel: number }
+  /** Sent while someone points at the board, for every new place and with null when they are done. Never stored. */
+  | { readonly type: 'point'; readonly channel: number; readonly ply: number; readonly spot: string | null }
   /** Whether someone is looking at the app on this device. A locked phone isn't. */
   | { readonly type: 'here'; readonly here: boolean }
   | { readonly type: 'delete'; readonly message: number }
@@ -130,6 +134,7 @@ export type GroupEvent =
   | { readonly type: 'deleted'; readonly channel: number; readonly messages: readonly number[]; readonly last: Last | null }
   | { readonly type: 'reacted'; readonly channel: number; readonly message: number; readonly reactions: readonly Reaction[] }
   | { readonly type: 'typing'; readonly channel: number; readonly member: number }
+  | { readonly type: 'pointing'; readonly channel: number; readonly member: number; readonly ply: number; readonly spot: string | null }
   | { readonly type: 'read'; readonly channel: number }
   | { readonly type: 'channel'; readonly channel: Channel }
   | { readonly type: 'game'; readonly channel: number; readonly game: Game }
@@ -141,7 +146,7 @@ export type GroupEvent =
   | { readonly type: 'device-code'; readonly code: string }
   | { readonly type: 'refused'; readonly reason: string; readonly nonce?: string };
 
-export const LIMITS = { name: 30, groupName: 40, channelName: 30, text: 2000, members: 50, channels: 50, games: 30 } as const;
+export const LIMITS = { name: 30, groupName: 40, channelName: 30, spot: 20, text: 2000, members: 50, channels: 50, games: 30 } as const;
 
 /** Why a live socket was closed for good. Anything else is worth reconnecting for. */
 export const CLOSED = { notSignedIn: 4401, noGroup: 4404, left: 4410, removed: 4411 } as const;
