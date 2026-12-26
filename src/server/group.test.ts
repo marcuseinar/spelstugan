@@ -260,7 +260,7 @@ describe('managing', () => {
     await bo.say('Good game');
     bo.send({ type: 'device-code' });
     const { code } = await bo.next('device-code');
-    anna.send({ type: 'new-game', against: 2 });
+    anna.send({ type: 'new-game', kind: 'chess', against: [2] });
     await anna.next('channel');
 
     anna.send({ type: 'remove', member: 2 });

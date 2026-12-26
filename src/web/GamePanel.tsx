@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Game } from '../shared/game';
-import { howItEnded, isPlayer, opponentsOf, playerOf, turnOf, warningIn } from '../shared/game';
-import { listOf } from '../shared/words';
-import { Board } from './Board';
+import { GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import { Board, Controls } from './Board';
 import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
 import type { GroupState } from './state';
@@ -32,10 +31,11 @@ export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
   const [resigning, setResigning] = useState(false);
   const startGame = useStartGame(live, state);
   const opponents = opponentsOf(game, state.you);
-  const playing = isPlayer(game, state.you);
+  const left = stillIn(game).filter((id) => id !== state.you);
+  const { givingUp } = GAMES[game.kind];
   const turn = turnOf(game);
   const yours = turn === state.you;
-  const warning = turn === null ? null : warningIn(game);
+  const remark = turn === null ? null : GAMES[game.kind].remark(game);
   const move = (name: string): void => live.send({ type: 'move', channel, ply: played, move: name });
   const back = (): void => void (ply > 0 && onLook({ ply: ply - 1, undone: true }));
   const forward = (): void => void (then && onLook(ply + 1 < played ? { ply: ply + 1, undone: false } : null));
@@ -50,9 +50,10 @@ export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
     return () => document.removeEventListener('keydown', step);
   });
 
+  const board = { game, state, ply, past: then !== null, undone: then?.undone ?? false, onMove: yours && then === null ? move : undefined };
   return (
     <section className="game" aria-label="Game">
-      <Board game={game} you={state.you} ply={ply} past={then !== null} undone={then?.undone ?? false} onMove={yours && then === null ? move : undefined} />
+      <Board {...board} />
       <div className="status">
         {played > 0 && (
           <div className="steps">
@@ -62,28 +63,49 @@ export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
         )}
         <p className="grow" role="status">
           {then ? momentOf(state, game, ply) : turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`}
-          {then === null && warning !== null && ` ${warning}`}
+          {then === null && remark !== null && ` ${remark}`}
         </p>
         {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
-        {then === null && playing && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>Resign</button>}
-        {then === null && playing && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(opponents[0]!)}>Play again</button>}
+        {then === null && stillIn(game).includes(state.you) && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>{givingUp}</button>}
+        {then === null && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
       </div>
+      <Controls {...board} />
       {resigning && !game.ended && (
-        <Dialog title="Resign this game?" onClose={() => setResigning(false)}>
-          <p>{listOf(opponents.map((id) => nameFor(state, id)))} wins. The game and its chat stay here.</p>
-          <button type="button" className="danger" onClick={() => live.send({ type: 'resign', channel })}>Resign</button>
+        <Dialog title={`${givingUp} this game?`} onClose={() => setResigning(false)}>
+          <p>{left.length > 1 ? 'The others play on without you.' : `${nameFor(state, left[0]!)} wins.`} The game and its chat stay here.</p>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              live.send({ type: 'resign', channel });
+              setResigning(false);
+            }}
+          >
+            {givingUp}
+          </button>
         </Dialog>
       )}
     </section>
   );
 }
 
-function momentOf(state: GroupState, game: Game, ply: number): string {
+/** The last move at a moment: "Bo's Nf3", or "Bo fell" when what happened has no name of its own. */
+export function momentOf(state: GroupState, game: Game, ply: number): string {
   if (ply === 0) return 'The start';
   const player = playerOf(game, ply - 1);
   const name = memberWith(state, player)?.name;
-  return `${player === state.you ? 'Your' : name ? `${name}'s` : 'Their'} ${game.moves[ply - 1]}`;
+  if (hasNoName(game, ply)) return `${nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
+  return `${player === state.you ? 'Your' : name ? `${name}'s` : 'Their'} ${nameOf(game, ply - 1)}`;
 }
+
+/** What a comment is about: "On Nf3", or "After Bo fell". */
+export function commentOn(state: GroupState, game: Game, ply: number): string {
+  if (!hasNoName(game, ply)) return `On ${nameOf(game, ply - 1)}`;
+  const player = playerOf(game, ply - 1);
+  return `After ${player === state.you ? 'you' : nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
+}
+
+const hasNoName = (game: Game, ply: number): boolean => nameOf(game, ply - 1) === wordsFor(game, ply - 1);
 
 export function resultOf(state: GroupState, game: Game): string {
   const { ended } = game;

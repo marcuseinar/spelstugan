@@ -18,7 +18,29 @@ const lockScreen = (dark, time, title, text) => `
     <img src="${icon}" style="width: 40px; border-radius: 10px"><p style="flex: 1; white-space: nowrap"><b style="font-weight: 650">${title}</b><br>${text}</p><small style="align-self: start; opacity: 0.6">now</small>
   </div>`;
 
+// Bo is on his way up. Real dice would never climb the same way twice, so this game is made up.
+const CLIMB = [
+  '12 12', '12', '7 7', '7 7', '7 7', '6 6', '6 6', 'anchored', '8 8', '8 8', '7 7', '7 7', '7 7', '7 7', '4 4', 'anchored', '3 3', '3 3', '3', '6 6', '6 6', '6 6', '9 9', '9', 'anchored',
+  '5 5', '5 5', '5', '10 10', '10', '8 8', '8', 'anchored', '5 5', '11 11', '9 9', '9 9', 'anchored', 'fell', '4 4', '4', 'anchored', '8 8', '7 7', '6 8',
+];
+
 const PICTURES = {
+  climbing: async (page) => {
+    await page.routeWebSocket(/live/, (app) => {
+      app.connectToServer().onMessage((data) => {
+        const event = JSON.parse(data);
+        if (event.type === 'welcome') {
+          event.members.push({ id: 3, name: 'Carin' });
+          event.channels.find(({ id }) => id === table.id).game = { kind: 'climb', players: [1, 2, 3], moves: CLIMB, dice: [4, 4, 3, 5], ended: null };
+        }
+        app.send(JSON.stringify(event));
+      });
+    });
+    await page.reload();
+    await page.locator('.pairings').waitFor();
+    const [mountain, one, other] = [page.locator('.game .mountain'), ...(await page.locator('.pairings button').all())];
+    return card(await cut(page, mountain), 'left: 16px; width: 236px; top: 12px; border-radius: 16px') + card(await cut(page, one), 'right: 14px; width: 120px; top: 70px; border-radius: 12px') + card(await cut(page, other), 'right: 14px; width: 120px; top: 132px; border-radius: 12px');
+  },
   messages: (_, dark) => lockScreen(dark, '19:42', 'Carin in #general · Friday games', 'Anyone up for a game tonight?'),
   turns: (_, dark) => lockScreen(dark, '07:58', 'Your turn against Bo', 'Bo played Ke6 · Friday games'),
   moves: async (page) => {
@@ -73,7 +95,7 @@ await bo.next('welcome');
 anna.send({ type: 'let-manage', member: 2, manages: true });
 let table;
 do {
-  anna.send({ type: 'new-game', against: 2 });
+  anna.send({ type: 'new-game', kind: 'chess', against: [2] });
   table = (await anna.next('channel')).channel;
 } while (table.game.players[0] !== 1);
 

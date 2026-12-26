@@ -1,3 +1,5 @@
+import type { Kind } from '../shared/game';
+import { GAMES, KINDS } from '../shared/game';
 import type { Command } from '../shared/protocol';
 import { LIMITS, REACTIONS } from '../shared/protocol';
 
@@ -17,6 +19,13 @@ function cleanText(value: unknown): string | null {
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
+/** Whether these are the others in a game: as many as it takes, and nobody twice. */
+function isPartyFor(kind: Kind, others: unknown): others is number[] {
+  const [fewest, most] = GAMES[kind].seats;
+  if (!Array.isArray(others) || !others.every(isId) || new Set(others).size !== others.length) return false;
+  return others.length + 1 >= fewest && others.length + 1 <= most;
+}
+
 /** Turns whatever arrived on a socket into a command, or null if it isn't one. */
 export function parseCommand(raw: string | ArrayBuffer): Command | null {
   if (typeof raw !== 'string' || raw.length > LIMITS.text * 4) return null;
@@ -28,7 +37,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
   }
   if (typeof input !== 'object' || input === null) return null;
 
-  const { type, channel, message, before, nonce, against, ply, move, member } = input;
+  const { type, channel, message, before, nonce, ply, move, member } = input;
   switch (type) {
     case 'say': {
       const text = cleanText(input.text);
@@ -56,8 +65,10 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       const name = cleanLine(input.name, LIMITS.channelName);
       return name === null ? null : { type, name };
     }
-    case 'new-game':
-      return isId(against) ? { type, against } : null;
+    case 'new-game': {
+      const kind = KINDS.find((one) => one === input.kind);
+      return kind && isPartyFor(kind, input.against) ? { type, kind, against: input.against } : null;
+    }
     case 'move':
       return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= 10 ? { type, channel, ply, move } : null;
     case 'resign':

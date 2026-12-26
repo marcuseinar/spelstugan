@@ -1,10 +1,12 @@
 import type { ComponentType } from 'react';
 import type { Game, Kind } from '../shared/game';
 import { ChessBoard, MiniChessBoard } from './ChessBoard';
+import { ClimbControls, MiniMountain, Mountain, ropeOf } from './Mountain';
+import type { GroupState } from './state';
 
 export interface BoardProps {
   readonly game: Game;
-  readonly you: number;
+  readonly state: GroupState;
   /** The moment to show, as how many moves had been played. */
   readonly ply: number;
   /** Whether that is an earlier moment than now. */
@@ -15,19 +17,41 @@ export interface BoardProps {
   readonly onMove: ((move: string) => void) | undefined;
 }
 
-export type MiniBoardProps = Pick<BoardProps, 'game' | 'you'>;
+export interface MiniBoardProps {
+  readonly game: Game;
+  readonly you: number;
+}
 
-/** What each game looks like, on the table and as a small picture to know it by in a list. */
-const BOARDS: Readonly<Record<Kind, { readonly Board: ComponentType<BoardProps>; readonly Mini: ComponentType<MiniBoardProps> }>> = {
+/** What a game looks like on the table. */
+interface Look {
+  readonly Board: ComponentType<BoardProps>;
+  /** A small picture, to know a game by in a list. */
+  readonly Mini: ComponentType<MiniBoardProps>;
+  /** What you play with, when that isn't the board itself. */
+  readonly Controls?: ComponentType<BoardProps>;
+  /** The colour each player has in it, if they get one. */
+  readonly colorOf?: (players: readonly number[], member: number) => string | undefined;
+}
+
+const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard },
+  climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf },
 };
 
 export function Board(props: BoardProps) {
-  const { Board } = BOARDS[props.game.kind];
+  const { Board } = LOOKS[props.game.kind];
   return <Board {...props} />;
 }
 
+export function Controls(props: BoardProps) {
+  const { Controls } = LOOKS[props.game.kind];
+  return Controls ? <Controls {...props} /> : null;
+}
+
 export function MiniBoard(props: MiniBoardProps) {
-  const { Mini } = BOARDS[props.game.kind];
+  const { Mini } = LOOKS[props.game.kind];
   return <Mini {...props} />;
 }
+
+/** The colour someone has in a game, if the game gives them one. */
+export const colorIn = (game: Game | null, member: number): string | undefined => (game ? LOOKS[game.kind].colorOf?.(game.players, member) : undefined);

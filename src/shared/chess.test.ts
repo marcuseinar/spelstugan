@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Game } from './game';
-import { giveUp, howItEnded, newGame, play, playerOf, roundOf, turnOf, warningIn, wordsFor } from './game';
+import { GAMES, giveUp, howItEnded, newGame, play, playerOf, roundOf, turnOf, wordsFor } from './game';
 
 const [ANNA, BO] = [1, 2];
 
@@ -39,7 +39,7 @@ describe('a game of chess', () => {
   });
 
   it('warns of a check, for as long as there is one', () => {
-    expect(['e4 f5', 'e4 f5 Qh5+', 'e4 f5 Qh5+ g6'].map((moves) => warningIn(after(moves)))).toEqual([null, 'Check', null]);
+    expect(['e4 f5', 'e4 f5 Qh5+', 'e4 f5 Qh5+ g6'].map((moves) => GAMES.chess.remark(after(moves)))).toEqual([null, 'Check', null]);
   });
 
   it('has words for every ending', () => {

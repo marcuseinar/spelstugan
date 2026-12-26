@@ -11,6 +11,10 @@ const ENDINGS = {
 
 /** White is the first player. Moves are in standard notation, such as Nf3. */
 export const chess: Rules = {
+  title: 'Chess',
+  pitch: 'For two.',
+  seats: [2, 2],
+  turnIsRound: false,
   playerOf: ({ players }, move) => players[move % 2]!,
   roundOf: (_, move) => Math.floor(move / 2) + 1,
   play({ moves }, member, move) {
@@ -18,13 +22,15 @@ export const chess: Rules = {
     try {
       const { san } = position.move(move);
       const how = endingOf(position);
-      return { move: san, ended: how && { how, winner: how === 'checkmate' ? member : null } };
+      return { moves: [...moves, san], ended: how && { how, winner: how === 'checkmate' ? member : null } };
     } catch {
       return null;
     }
   },
+  nameOf: (move) => move,
   wordsFor: (move) => (move.startsWith('O-O') ? 'castled' : `played ${move}`),
-  warning: ({ moves }) => (moves.at(-1)?.endsWith('+') ? 'Check' : null),
+  remark: ({ moves }) => (moves.at(-1)?.endsWith('+') ? 'Check' : null),
+  givingUp: 'Resign',
   endings: ENDINGS,
 };
 

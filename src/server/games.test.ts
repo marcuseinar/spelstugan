@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../shared/game';
 import type { Mine } from '../shared/protocol';
 import type { Phone } from './testing';
@@ -8,7 +8,7 @@ const ANNA = 1;
 const BO = 2;
 
 async function startGame(phone: Phone, against: number): Promise<{ channel: number; game: Game }> {
-  phone.send({ type: 'new-game', against });
+  phone.send({ type: 'new-game', kind: 'chess', against: [against] });
   const { channel } = await phone.next('channel');
   return { channel: channel.id, game: channel.game! };
 }
@@ -80,5 +80,55 @@ describe('playing a friend', () => {
     await anna.next('said');
     const annaMoves = white === anna;
     expect(await mine(cookie)).toMatchObject({ id, you: ANNA, unread: 1, turns: annaMoves ? [channel] : [] });
+  });
+});
+
+describe('climbing with friends', () => {
+  const [CIA, DAG] = [3, 4];
+  const always = (die: number) => vi.spyOn(Math, 'random').mockReturnValue((die - 0.5) / 6);
+  afterEach(() => vi.restoreAllMocks());
+
+  async function onTheMountain() {
+    const group = await annasGroup();
+    const [{ phone: bo }, { phone: cia }] = [await group.arrive('Bo'), await group.arrive('Cia')];
+    group.anna.send({ type: 'new-game', kind: 'climb', against: [BO, CIA] });
+    const { channel } = await group.anna.next('channel');
+    const { players } = channel.game!;
+    const phones = players.map((player) => ({ [ANNA]: group.anna, [BO]: bo, [CIA]: cia })[player]!);
+    const act = async (phone: Phone, ply: number, move: string) => {
+      phone.send({ type: 'move', channel: channel.id, ply, move });
+      return (await phone.next('game')).game;
+    };
+    return { ...group, channel: channel.id, players, phones, act };
+  }
+
+  it('seats everyone who was picked, and throws the dice for them', async () => {
+    const { players, phones, act } = await onTheMountain();
+    expect(players.toSorted()).toEqual([ANNA, BO, CIA]);
+    always(4);
+    expect(await act(phones[0]!, 0, 'roll')).toMatchObject({ moves: [], dice: [4, 4, 4, 4] });
+    phones[0]!.send({ type: 'move', channel: 2, ply: 0, move: 'roll' }); // No second try for better dice.
+    await phones[0]!.next('refused');
+    expect(await act(phones[0]!, 0, '8 8')).toMatchObject({ moves: ['8 8/4444'] });
+    expect(await act(phones[0]!, 1, 'anchor')).toMatchObject({ moves: ['8 8/4444', 'anchored'] });
+  });
+
+  it('plays on without someone who leaves', async () => {
+    const { players, phones, channel } = await onTheMountain();
+    phones[0]!.send({ type: 'leave', erase: false });
+    expect(await phones[1]!.next('game')).toMatchObject({ channel, game: { ended: null, out: [{ player: players[0], ply: 0 }] } });
+    phones[1]!.send({ type: 'resign', channel });
+    expect((await phones[2]!.next('game')).game.ended).toBeNull();
+    expect((await phones[2]!.next('game')).game.ended).toEqual({ how: 'resigned', winner: players[2] });
+  });
+
+  it('refuses too many, too few, strangers and doubles', async () => {
+    const { anna } = await onTheMountain();
+    for (const against of [[], [BO, BO], [BO, CIA, DAG, 5], [ANNA], [DAG]]) {
+      anna.send({ type: 'new-game', kind: 'climb', against });
+      await anna.next('refused');
+    }
+    anna.send({ type: 'new-game', kind: 'chess', against: [BO, CIA] });
+    await anna.next('refused');
   });
 });

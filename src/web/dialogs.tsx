@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
-import { isPlayer } from '../shared/game';
+import type { Game, Kind } from '../shared/game';
+import { GAMES, isPlayer, KINDS } from '../shared/game';
 import { canManage, LIMITS } from '../shared/protocol';
+import { listOf } from '../shared/words';
 import { Face } from './art';
 import { inApp, onIPhone } from './device';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
+import { nameFor } from './state';
 import { TellSwitches } from './TellMe';
-import { Dialog, Field, ShareLink } from './ui';
+import { Dialog, Field, Icon, ShareLink } from './ui';
 
 export interface Props {
   readonly live: LiveGroup;
@@ -32,41 +35,65 @@ export function InviteDialog({ live, state, onClose }: Props) {
 }
 
 /** Starts a game and opens it as soon as the server has made it. */
-export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (against: number) => void {
-  const [asked, setAsked] = useState<{ against: number; after: number } | null>(null);
-  const made = asked && state.channels.find(({ id, game }) => id > asked.after && game && isPlayer(game, state.you) && isPlayer(game, asked.against));
+export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (kind: Kind, against: readonly number[]) => void {
+  const [asked, setAsked] = useState<{ kind: Kind; against: readonly number[]; after: number } | null>(null);
+  const isIt = (game: Game | null): boolean =>
+    game?.kind === asked?.kind && game?.players.length === asked!.against.length + 1 && [state.you, ...asked!.against].every((member) => isPlayer(game!, member));
+  const made = asked && state.channels.find(({ id, game }) => id > asked.after && game && isIt(game));
   useEffect(() => {
     if (!made) return;
     setAsked(null);
     opened();
     go(`/g/${live.id}/${made.id}`);
   }, [made]);
-  return (against) => {
-    setAsked({ against, after: Math.max(0, ...state.channels.map(({ id }) => id)) });
-    live.send({ type: 'new-game', against });
+  return (kind, against) => {
+    setAsked({ kind, against, after: Math.max(0, ...state.channels.map(({ id }) => id)) });
+    live.send({ type: 'new-game', kind, against });
   };
 }
 
-/** Against someone you already picked, or anyone. */
+/** What to play, and with whom. A game for two starts when you tap a friend; for more you pick them first. */
 export function NewGameDialog({ live, state, onClose, against }: Props & { against?: number | undefined }) {
   const start = useStartGame(live, state, onClose);
-  const others = state.members.filter(({ id, name }) => name !== null && id !== state.you && id === (against ?? id));
+  const [kind, setKind] = useState<Kind>('chess');
+  const [picked, setPicked] = useState<readonly number[]>(against === undefined ? [] : [against]);
+  const { title, pitch, seats: [, most] } = GAMES[kind];
+  const severalFit = most > 2;
+  const friends = state.members.filter(({ id, name }) => name !== null && id !== state.you && (severalFit || id === (against ?? id)));
+  const isFull = picked.length >= most - 1;
+  const pick = (member: number): void => setPicked(picked.includes(member) ? picked.filter((id) => id !== member) : [...picked, member]);
   return (
-    <Dialog title="Play chess against" onClose={onClose}>
+    <Dialog title="New table" onClose={onClose}>
+      <div className="views games" role="group" aria-label="Game">
+        {KINDS.map((one) => <button key={one} type="button" aria-pressed={one === kind} onClick={() => setKind(one)}>{GAMES[one].title}</button>)}
+      </div>
+      <p className="quiet">{pitch}</p>
       <ul className="people">
-        {others.map((member) => {
+        {friends.map((member) => {
           const here = state.online.includes(member.id);
+          const isPicked = severalFit && picked.includes(member.id);
           return (
             <li key={member.id}>
-              <button type="button" className="row" onClick={() => start(member.id)}>
+              <button
+                type="button"
+                className="row"
+                aria-pressed={severalFit ? isPicked : undefined}
+                disabled={severalFit && isFull && !isPicked}
+                onClick={() => (severalFit ? pick(member.id) : start(kind, [member.id]))}
+              >
                 <Face member={member} look={here ? 'lit' : 'dark'} />
                 <span className="grow"><strong>{member.name}</strong>{here && <span className="quiet"> is here now</span>}</span>
-                <span className="go" aria-hidden="true">Play</span>
+                {severalFit ? <span className="tick" aria-hidden="true">{isPicked && <Icon of="check" />}</span> : <span className="go" aria-hidden="true">Play</span>}
               </button>
             </li>
           );
         })}
       </ul>
+      {severalFit && (
+        <button type="button" className="primary" disabled={picked.length === 0} onClick={() => start(kind, picked)}>
+          {picked.length === 0 ? 'Pick who to play with' : `Play ${title} with ${listOf(picked.map((id) => nameFor(state, id)))}`}
+        </button>
+      )}
     </Dialog>
   );
 }

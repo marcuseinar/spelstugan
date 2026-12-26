@@ -4,11 +4,11 @@ const COLORS = ['#0F6E6E', '#8A2F7A', '#2456C7', '#9A4A12', '#4B6B1E', '#A32A4B'
 const WINDOWS = 4;
 const MOST_WINDOWS = 8;
 
-const initial = (name: string | null | undefined): string => Array.from(name ?? '')[0]?.toUpperCase() ?? '';
+export const initial = (name: string | null | undefined): string => Array.from(name ?? '')[0]?.toUpperCase() ?? '';
 
 /** A friend's window in the cottage: lit while they are here, dark while they are away. Plain where neither matters. */
-export function Face({ member, look = 'plain', size = 'medium' }: { member: Member | undefined; look?: 'lit' | 'dark' | 'plain'; size?: 'tiny' | 'small' | 'medium' | 'large' }) {
-  const color = member?.name ? COLORS[member.id % COLORS.length] : '#6B7076';
+export function Face({ member, look = 'plain', size = 'medium', color: given }: { member: Member | undefined; look?: 'lit' | 'dark' | 'plain'; size?: 'tiny' | 'small' | 'medium' | 'large'; color?: string | undefined }) {
+  const color = given ?? (member?.name ? COLORS[member.id % COLORS.length] : '#6B7076');
   return (
     <span className={`face ${look} ${size}`} aria-hidden="true" style={{ '--face': color } as React.CSSProperties}>
       {initial(member?.name) || '–'}

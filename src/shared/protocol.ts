@@ -1,9 +1,9 @@
-import type { Game } from './game';
+import type { Game, Kind } from './game';
 
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says. It then fetches the new one by itself. */
-export const VERSION = 1;
+export const VERSION = 2;
 
 export interface Member {
   readonly id: number;
@@ -95,8 +95,8 @@ export type Command =
   | { readonly type: 'history'; readonly channel: number; readonly before?: number }
   | { readonly type: 'read'; readonly channel: number }
   | { readonly type: 'add-channel'; readonly name: string }
-  /** Against another member. Who plays white is left to chance. */
-  | { readonly type: 'new-game'; readonly against: number }
+  /** Against other members. The order is left to chance. */
+  | { readonly type: 'new-game'; readonly kind: Kind; readonly against: readonly number[] }
   /** `ply` is how many moves came before, so a move sent twice is only played once. */
   | { readonly type: 'move'; readonly channel: number; readonly ply: number; readonly move: string }
   | { readonly type: 'resign'; readonly channel: number }

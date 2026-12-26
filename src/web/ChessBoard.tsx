@@ -68,7 +68,7 @@ const DARK = SQUARES.map((_, index) => [index % 8, Math.floor(index / 8)] as con
   .map(([right, down]) => `M${right * 24} ${down * 24}h24v24h-24Z`)
   .join('');
 
-export function ChessBoard({ game, you, ply, past, undone: tookBack, onMove }: BoardProps) {
+export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove }: BoardProps) {
   const flipped = isFlipped(game, you);
   const position = useMemo(() => positionAfter(game.moves.slice(0, ply)), [game.moves, ply]);
   const undone = useMemo(() => (tookBack ? positionAfter(game.moves.slice(0, ply + 1)).history({ verbose: true }).at(-1) : undefined), [game.moves, ply, tookBack]);

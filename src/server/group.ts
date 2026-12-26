@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/game';
-import { giveUp, isPlayer, newGame, opponentsOf, play, playerOf, turnOf, wordsFor } from '../shared/game';
+import { giveUp, isPlayer, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import { listOf } from '../shared/words';
@@ -220,7 +220,7 @@ export class Group extends DurableObject<Env> {
       case 'add-channel':
         return this.addChannel(command.name, socket);
       case 'new-game':
-        return this.startGame(command.against, member, socket);
+        return this.startGame(command, member, socket);
       case 'move':
         return this.move(command, member, socket);
       case 'resign':
@@ -337,16 +337,16 @@ export class Group extends DurableObject<Env> {
 
   // ---- Games --------------------------------------------------------------
 
-  private startGame(against: number, member: number, socket: WebSocket): void {
+  private startGame({ kind, against }: Extract<Command, { type: 'new-game' }>, member: number, socket: WebSocket): void {
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason });
-    if (against === member) return refuse('Pick someone else to play against.');
-    if (!this.isIn(against)) return refuse('They are no longer here.');
+    if (against.includes(member)) return refuse('Pick someone else to play against.');
+    if (!against.every((other) => this.isIn(other))) return refuse('They are no longer here.');
     const running = [...this.games().values()].filter((game) => !game.ended).length;
     if (running >= LIMITS.games) return refuse('Finish a few games first.');
 
-    const players = Math.random() < 0.5 ? [member, against] : [against, member];
+    const players = shuffled([...against, member]);
     // An app that was opened before games listed their players looks for white and black.
-    const game = { ...newGame('chess', players), white: players[0], black: players[1], at: Date.now() };
+    const game = { ...newGame(kind, players), white: players[0], black: players[1], at: Date.now() };
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
     this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, read: 0, game, last: null } });
@@ -359,13 +359,15 @@ export class Group extends DurableObject<Env> {
     const next = play(game, member, move);
     if (!next) return this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
     this.save(channel, next);
-    this.callToMove(channel, next);
+    if (turnOf(next) !== member) this.callToMove(channel, next);
   }
 
   private endGame(channel: number, member: number, how: 'resigned' | 'left'): void {
     const game = this.games().get(channel);
-    const over = game && giveUp(game, member, how);
-    if (over) this.save(channel, over);
+    const next = game && giveUp(game, member, how);
+    if (!next) return;
+    this.save(channel, next);
+    if (turnOf(next) !== turnOf(game)) this.callToMove(channel, next);
   }
 
   private games(): Map<number, Game> {
@@ -420,10 +422,11 @@ export class Group extends DurableObject<Env> {
   private callToMove(channel: number, game: Game): void {
     const member = turnOf(game);
     if (member === null) return;
-    const opponents = this.namesOf(opponentsOf(game, member));
+    const others = stillIn(game).filter((player) => player !== member);
+    const opponents = this.namesOf(others);
     const last = game.moves.length - 1;
     const [title, news] = last < 0
-      ? [`${opponents} wants to play`, 'You make the first move']
+      ? [others.length === 1 ? `${opponents} wants to play` : `New game with ${opponents}`, 'You make the first move']
       : [`Your turn against ${opponents}`, `${this.nameOf(playerOf(game, last))} ${wordsFor(game, last)}`];
     this.tell(member, channel, { title, body: `${news} · ${this.about().name}` });
   }
@@ -649,6 +652,10 @@ export class Group extends DurableObject<Env> {
     });
   }
 }
+
+/** Puts each one in a place left to chance among those before. */
+const shuffled = <T>(all: readonly T[]): T[] =>
+  all.reduce<T[]>((mixed, one) => mixed.toSpliced(Math.floor(Math.random() * (mixed.length + 1)), 0, one), []);
 
 /** By whole characters, so that no emoji is cut in half. */
 const shorten = (text: string): string => {

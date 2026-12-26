@@ -1,13 +1,18 @@
 import { chess } from './chess';
+import { climb } from './climb';
 
-export type Kind = 'chess';
+export type Kind = 'chess' | 'climb';
 
 /** A game between members, whichever it is. Playing its moves again gives the board at any moment. */
 export interface Game {
   readonly kind: Kind;
   /** Member numbers. Whoever begins comes first. */
   readonly players: readonly number[];
+  /** Those who gave up while the others play on, and how many moves had been played by then. */
+  readonly out?: readonly { readonly player: number; readonly ply: number }[];
   readonly moves: readonly string[];
+  /** Thrown, and waiting for the player to use them. */
+  readonly dice?: readonly number[] | undefined;
   /** No winner means a draw. */
   readonly ended: Ended | null;
   /** When something last happened in it. Missing in games from before this was kept. */
@@ -22,48 +27,67 @@ export interface Ended {
 
 /** What each game decides for itself. Moves are counted from 0. */
 export interface Rules {
+  readonly title: string;
+  /** What it is, for someone about to choose. */
+  readonly pitch: string;
+  /** The fewest and the most who can play. */
+  readonly seats: readonly [number, number];
+  /** Whether a round in the log is one player's turn, and not everyone's. */
+  readonly turnIsRound: boolean;
   readonly playerOf: (game: Game, move: number) => number;
   /** The number a move has in the log. Moves that belong together share one. */
   readonly roundOf: (game: Game, move: number) => number;
-  /** The move by its proper name, and how it ends the game if it does. Null if it isn't allowed. */
-  readonly play: (game: Game, member: number, move: string) => { readonly move: string; readonly ended: Ended | null } | null;
+  /** What a move changes, or null if it isn't allowed. */
+  readonly play: (game: Game, member: number, move: string, throwDie: () => number) => Partial<Pick<Game, 'moves' | 'dice' | 'ended'>> | null;
+  /** What a move is called in the log: "Nf3". */
+  readonly nameOf: (move: string) => string;
   /** What happened, after a name: "played Nf3". */
   readonly wordsFor: (move: string) => string;
   /** Something the players shouldn't miss right now, such as a check. */
-  readonly warning: (game: Game) => string | null;
+  readonly remark: (game: Game) => string | null;
+  readonly givingUp: string;
   /** How it can end, after "Bo won" or "Draw". */
   readonly endings: Readonly<Record<string, string>>;
 }
 
-const RULES: Readonly<Record<Kind, Rules>> = { chess };
+export const GAMES: Readonly<Record<Kind, Rules>> = { chess, climb };
+export const KINDS = Object.keys(GAMES) as Kind[];
 const ENDINGS: Readonly<Record<string, string>> = { resigned: 'by resignation', left: 'because the other player left' };
 
 export const newGame = (kind: Kind, players: readonly number[]): Game => ({ kind, players, moves: [], ended: null });
 
 export const isPlayer = (game: Game, member: number): boolean => game.players.includes(member);
 export const opponentsOf = (game: Game, member: number): number[] => game.players.filter((player) => player !== member);
-export const playerOf = (game: Game, move: number): number => RULES[game.kind].playerOf(game, move);
-export const roundOf = (game: Game, move: number): number => RULES[game.kind].roundOf(game, move);
-export const wordsFor = (game: Game, move: number): string => RULES[game.kind].wordsFor(game.moves[move]!);
-export const warningIn = (game: Game): string | null => RULES[game.kind].warning(game);
+/** The players who haven't given up. */
+export const stillIn = ({ players, out = [] }: Game): number[] => players.filter((member) => !out.some(({ player }) => player === member));
+export const playerOf = (game: Game, move: number): number => GAMES[game.kind].playerOf(game, move);
+export const roundOf = (game: Game, move: number): number => GAMES[game.kind].roundOf(game, move);
+export const nameOf = (game: Game, move: number): string => GAMES[game.kind].nameOf(game.moves[move]!);
+export const wordsFor = (game: Game, move: number): string => GAMES[game.kind].wordsFor(game.moves[move]!);
 
 /** Whose turn it is, or null when the game is over. */
 export function turnOf(game: Game): number | null {
   return game.ended ? null : playerOf(game, game.moves.length);
 }
 
+const throwDie = (): number => Math.floor(Math.random() * 6) + 1;
+
 /** The game after this move, or null if it isn't allowed. */
-export function play(game: Game, member: number, move: string): Game | null {
+export function play(game: Game, member: number, move: string, die = throwDie): Game | null {
   if (turnOf(game) !== member) return null;
-  const played = RULES[game.kind].play(game, member, move);
-  return played && { ...game, moves: [...game.moves, played.move], ended: played.ended };
+  const change = GAMES[game.kind].play(game, member, move, die);
+  return change && { ...game, ...change };
 }
 
-/** The game after one of its two players gives up, or null if they can't. */
+/** The game after someone gives up, or null if they can't. The last one left wins. */
 export function giveUp(game: Game, member: number, how: 'resigned' | 'left'): Game | null {
-  if (game.ended || !isPlayer(game, member)) return null;
-  return { ...game, ended: { how, winner: opponentsOf(game, member)[0]! } };
+  const playing = stillIn(game);
+  if (game.ended || !playing.includes(member)) return null;
+  const left = playing.filter((player) => player !== member);
+  if (left.length === 1) return { ...game, dice: undefined, ended: { how, winner: left[0]! } };
+  const dice = turnOf(game) === member ? undefined : game.dice;
+  return { ...game, dice, out: [...(game.out ?? []), { player: member, ply: game.moves.length }] };
 }
 
 /** "by checkmate" */
-export const howItEnded = ({ kind }: Game, { how }: Ended): string => RULES[kind].endings[how] ?? ENDINGS[how] ?? '';
+export const howItEnded = ({ kind }: Game, { how }: Ended): string => GAMES[kind].endings[how] ?? ENDINGS[how] ?? '';

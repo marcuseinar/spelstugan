@@ -17,6 +17,18 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'climbing',
+    day: '2026-12-27',
+    icon: 'mountain',
+    headline: 'Race your friends up a mountain',
+    text: [
+      'Toppstugan is a new game for two to four. Roll four dice, pair them up, and climb the trails with those numbers. Then roll again, for as long as you dare.',
+      'If no trail fits the dice, you fall back to your last anchor. So anchor your rope in time. The first to three summits wins.',
+      'Tap New table and choose Toppstugan.',
+    ],
+    picture: 'A mountain with eleven numbered trails, ropes in three colours on their way up, and two ways to pair the dice.',
+  },
+  {
     id: 'managing',
     day: '2026-12-26',
     icon: 'edit',

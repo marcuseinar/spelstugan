@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { trying } from './kept';
 import type { RoundOf, Stretch } from './log';
@@ -47,6 +48,8 @@ export function ViewSwitch({ view, onView, unseen }: { view: View; onView: (view
 interface Props {
   readonly moves: readonly string[];
   readonly roundOf: RoundOf;
+  /** Whose round it is, when it is someone's own. */
+  readonly markOf: ((move: number) => ReactNode) | undefined;
   /** How many moves had been played at the moment on the board. */
   readonly shown: number;
   readonly onMove: (ply: number) => void;
@@ -65,7 +68,7 @@ function Move({ moves, shown, onMove, move }: Props & { move: number }) {
 /** Moves in the chat, in a line between the messages. */
 export function MoveLine({ stretch, ...props }: Props & { stretch: Stretch }) {
   const [unfolded, setUnfolded] = useState(false);
-  const { shown, roundOf } = props;
+  const { shown, roundOf, markOf } = props;
   const [from, to] = stretch;
   const fold = foldedUntil(stretch, roundOf);
   const lookingInside = shown > from && shown <= fold;
@@ -73,10 +76,11 @@ export function MoveLine({ stretch, ...props }: Props & { stretch: Stretch }) {
   if (from === to) return null;
   return (
     <li className="move-line">
-      {first > from && <button type="button" className="fold" onClick={() => setUnfolded(true)}>Moves {roundOf(from)}–{roundOf(first - 1)}</button>}
+      {first > from && <button type="button" className="fold" onClick={() => setUnfolded(true)}>{markOf ? 'Turns' : 'Moves'} {roundOf(from)}–{roundOf(first - 1)}</button>}
       {Array.from({ length: to - first }, (_, index) => first + index).map((move) => (
         <span key={move}>
           {startsRound(move, roundOf) ? <i>{roundOf(move)}.</i> : move === first && <i>{roundOf(move)}…</i>}
+          {(startsRound(move, roundOf) || move === first) && markOf?.(move)}
           <Move {...props} move={move} />
         </span>
       ))}
@@ -86,13 +90,14 @@ export function MoveLine({ stretch, ...props }: Props & { stretch: Stretch }) {
 
 /** Every move in the game, a round at a time. */
 export function MoveList({ comments, onComments, ...props }: Props & { comments: ReadonlyMap<number, number>; onComments: (ply: number) => void }) {
-  const { moves, roundOf } = props;
+  const { moves, roundOf, markOf } = props;
   if (moves.length === 0) return <p className="quiet empty">No moves yet.</p>;
   return (
-    <ol className="move-list" aria-label="Moves">
+    <ol className={markOf ? 'move-list turns' : 'move-list'} aria-label="Moves">
       {roundsOf(moves.length, roundOf).map((round) => (
         <li key={round[0]}>
           <i>{roundOf(round[0]!)}.</i>
+          {markOf?.(round[0]!)}
           <div>
             {round.map((move) => {
               const count = comments.get(move + 1);

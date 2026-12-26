@@ -65,7 +65,7 @@ describe('being told that it is your turn', () => {
     const { phone: bo, device, reach, look } = await goesAway('Bo', group, {});
     const start = async (first: 'Anna' | 'Bo') => {
       vi.spyOn(Math, 'random').mockReturnValue(first === 'Anna' ? 0 : 0.9);
-      group.anna.send({ type: 'new-game', against: BO });
+      group.anna.send({ type: 'new-game', kind: 'chess', against: [BO] });
       return (await group.anna.next('channel')).channel.id;
     };
     const annaPlays = async (channel: number, ply: number, move: string) => {
@@ -94,6 +94,21 @@ describe('being told that it is your turn', () => {
     await start('Bo');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(await device.read(sent[0]!.body)).toMatchObject({ title: 'Anna wants to play', body: 'You make the first move · Friday games' });
+  });
+
+  it('waits until a climber has stopped or fallen', async () => {
+    const { anna, device } = await boIsAway();
+    vi.spyOn(Math, 'random').mockReturnValue(0); // Anna goes first,
+    anna.send({ type: 'new-game', kind: 'climb', against: [BO] });
+    const { id: channel } = (await anna.next('channel')).channel;
+    vi.mocked(Math.random).mockReturnValue(0.55); // and throws only fours.
+    for (const [ply, move] of [[0, 'roll'], [0, '8 8'], [1, 'anchor']] as const) {
+      expect(sent).toHaveLength(0);
+      anna.send({ type: 'move', channel, ply, move });
+      await anna.next('game');
+    }
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(await device.read(sent[0]!.body)).toMatchObject({ title: 'Your turn against Anna', body: 'Anna anchored · Friday games' });
   });
 
   it('leaves you alone while you look at the app, and after you turned it off', async () => {
@@ -164,7 +179,7 @@ describe('being told about messages', () => {
     const { anna } = group;
     const bo = await goesAway('Bo', group, MESSAGES);
     const carin = await goesAway('Carin', group, MESSAGES);
-    anna.send({ type: 'new-game', against: BO });
+    anna.send({ type: 'new-game', kind: 'chess', against: [BO] });
     const { id: game } = (await anna.next('channel')).channel;
 
     await anna.say('Good luck!', game);
@@ -182,8 +197,8 @@ describe('being told about messages', () => {
     const bo = await goesAway('Bo', group, MESSAGES);
     const carin = await goesAway('Carin', group, { turns: true, messages: false });
     vi.spyOn(Math, 'random').mockReturnValue(0.9);
-    anna.send({ type: 'new-game', against: BO }); // Bo has the first move.
-    anna.send({ type: 'new-game', against: 3 }); // So has Carin.
+    anna.send({ type: 'new-game', kind: 'chess', against: [BO] }); // Bo has the first move.
+    anna.send({ type: 'new-game', kind: 'chess', against: [3] }); // So has Carin.
     expect(await carin.hears(1)).toMatchObject({ title: 'Anna wants to play', app_badge: '1' });
     await bo.look(true);
     await anna.say('Bo sees this');

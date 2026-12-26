@@ -1,13 +1,14 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Game } from '../shared/game';
-import { isPlayer, roundOf } from '../shared/game';
+import { GAMES, isPlayer, nameOf, playerOf, roundOf } from '../shared/game';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf } from '../shared/words';
 import { Face } from './art';
+import { colorIn } from './Board';
 import type { Moment } from './GamePanel';
-import { GamePanel } from './GamePanel';
+import { commentOn, GamePanel, momentOf as nameMoment } from './GamePanel';
 import type { LiveGroup } from './live';
 import { movesBetween } from './log';
 import { MenuButton, MessageMenu } from './MessageMenu';
@@ -83,10 +84,12 @@ export function ChannelView({ live, state, channel, back }: Props) {
 
 const MOST_FACES = 4;
 
+const PlayerFace = ({ state, game, member }: { state: GroupState; game: Game; member: number }) => <Face member={memberWith(state, member)} size="tiny" color={colorIn(game, member)} />;
+
 /** Who else is around right now, at a glance. In a game only the players, to leave room. */
 function Here({ state, game }: { state: GroupState; game: Game | null }) {
   const others = othersHere(state).filter(({ id }) => !game || isPlayer(game, id));
-  if (others.length === 0) return null;
+  if (others.length === 0 || (game && game.players.length > 2)) return null; // A longer title needs the room, and those boards show it.
   return (
     <span className="here" role="img" aria-label={`Here now: ${listOf(others.map(({ id }) => nameFor(state, id)))}`}>
       {others.slice(0, MOST_FACES).map((member) => <Face key={member.id} member={member} look="lit" size="small" />)}
@@ -158,7 +161,13 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
   useEffect(() => setFarUp((scroller.current?.scrollTop ?? 0) < -FAR_UP), [view]);
 
   const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
-  const moves = { moves: game?.moves ?? [], roundOf: (move: number) => (game ? roundOf(game, move) : 0), shown: then?.ply ?? game?.moves.length ?? 0, onMove: toMove };
+  const moves = {
+    moves: game?.moves.map((_, move) => nameOf(game, move)) ?? [],
+    roundOf: (move: number) => (game ? roundOf(game, move) : 0),
+    markOf: game && GAMES[game.kind].turnIsRound ? (move: number) => <PlayerFace state={state} game={game} member={playerOf(game, move)} /> : undefined,
+    shown: then?.ply ?? game?.moves.length ?? 0,
+    onMove: toMove,
+  };
   const lines = game && view === 'both' && thread ? movesBetween(messages.map(({ ply }) => ply ?? 0), thread.more, game.moves.length) : [];
 
   /** Takes the board to the moment a message is about. A second tap leads back to now. */
@@ -258,7 +267,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout, view,
       )}
       <Composer
         name={about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
-        tag={game && <AboutTag game={game} shown={then?.ply ?? game.moves.length} about={about} onAbout={onAbout} />}
+        tag={game && <AboutTag state={state} game={game} shown={then?.ply ?? game.moves.length} about={about} onAbout={onAbout} />}
         input={composer}
         onSay={say}
         onTyping={() => live.typing(channel.id)}
@@ -278,20 +287,20 @@ function commentsOn(messages: readonly Message[]): ReadonlyMap<number, number> {
 }
 
 /** Makes your message a comment on the move on the board, or ordinary chat again. */
-function AboutTag({ game, shown, about, onAbout }: { game: Game; shown: number; about: number | null; onAbout: (ply: number | null) => void }) {
+function AboutTag({ state, game, shown, about, onAbout }: { state: GroupState; game: Game; shown: number; about: number | null; onAbout: (ply: number | null) => void }) {
   const ply = about ?? shown;
   if (ply === 0) return null;
-  const move = game.moves[ply - 1];
+  const label = commentOn(state, game, ply);
   return (
     <button
       type="button"
       className="about"
       aria-pressed={about !== null}
-      aria-label={`Comment on ${move}`}
+      aria-label={`Comment: ${label}`}
       onPointerDown={(event) => event.preventDefault()} // Or the phone's keyboard would close.
       onClick={() => onAbout(about === null ? shown : null)}
     >
-      On {move}
+      {label}
     </button>
   );
 }
@@ -336,11 +345,11 @@ function MessageRow({ live, state, game, message, follows, chosen, movesShown, o
     <>
       {children}
       <li className={`message${follows ? ' follows' : ''}${chosen ? ' chosen' : ''}${isPast ? ' of-the-past' : ''}`} data-message={id} onClick={onTap}>
-        {!follows && <Face member={author} />}
+        {!follows && <Face member={author} color={colorIn(game, member)} />}
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-            {game && !follows && (about !== null || (isPast && !movesShown)) && <When move={game.moves[moment! - 1]} comment={about !== null} />}
+            {game && !follows && (about !== null || (isPast && !movesShown)) && <When state={state} game={game} ply={moment!} comment={about !== null} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
@@ -357,10 +366,10 @@ function MessageRow({ live, state, game, message, follows, chosen, movesShown, o
 }
 
 /** Which move a message comments on, or came after. The row it is in takes the tap. */
-function When({ move, comment }: { move: string | undefined; comment: boolean }) {
+function When({ state, game, ply, comment }: { state: GroupState; game: Game; ply: number; comment: boolean }) {
   return (
-    <button type="button" className={comment ? 'when comment' : 'when'} aria-label={`${comment ? 'A comment. ' : ''}See the board ${move === undefined ? 'before the first move' : `after ${move}`}`}>
-      {comment ? `On ${move}` : <><Icon of="rewind" />{move ?? 'Start'}</>}
+    <button type="button" className={comment ? 'when comment' : 'when'} aria-label={`${comment ? 'A comment. ' : ''}See the board: ${nameMoment(state, game, ply)}`}>
+      {comment ? commentOn(state, game, ply) : <><Icon of="rewind" />{ply === 0 ? 'Start' : nameOf(game, ply - 1)}</>}
     </button>
   );
 }

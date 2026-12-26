@@ -36,7 +36,7 @@ bo.send({ type: 'say', channel: 1, text: 'Hello Anna', nonce: 'smoke', replyTo: 
 const { message: answer } = await step('Anna gets his reply', anna.next('said'));
 if (answer.replyTo?.text !== 'Hello Bo') throw new Error('The reply lost what it answers.');
 
-anna.send({ type: 'new-game', against: 2 });
+anna.send({ type: 'new-game', kind: 'chess', against: [2] });
 const { channel } = await step('Anna starts a game against Bo', bo.next('channel'));
 const [white, other] = channel.game.players[0] === 1 ? [anna, bo] : [bo, anna];
 white.send({ type: 'move', channel: channel.id, ply: 0, move: 'e4' });
