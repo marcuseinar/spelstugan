@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Is one personal code enough for now?",
-  "detail": "Type it on any device to get your groups and games back. Nothing is built until you say so.",
+  "ask": "What should be next?",
+  "detail": "Sign-in is on hold until we've thought it through. Rewind can start any time: tap a message to see the board as it was.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

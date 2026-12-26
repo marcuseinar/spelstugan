@@ -4,19 +4,18 @@ import { LIMITS } from '../shared/protocol';
 import { post } from './api';
 import { inApp, onIPhone } from './device';
 import { go, parseLink } from './route';
-import { SignInButton, useMe } from './me';
 import { Field } from './ui';
 
 const PROMISE = 'No password, no email. We keep your name and what you write, and you can delete both.';
 
-/** Sends a form, shows what went wrong, and goes on when it worked. */
-function useEntry(path: string, next: (id: string) => string = (id) => `/g/${id}`) {
+/** Sends a form, shows what went wrong, and goes to the group when it worked. */
+function useEntry(path: string) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const enter = async (body: unknown): Promise<void> => {
     setBusy(true);
     const answer = await post<{ id: string }>(path, body);
-    if ('ok' in answer) return go(next(answer.ok.id), { replace: true });
+    if ('ok' in answer) return go(`/g/${answer.ok.id}`, { replace: true });
     setBusy(false);
     setProblem(answer.problem);
   };
@@ -39,27 +38,30 @@ export function Page({ title, children }: { title: string; children: ReactNode }
 
 const Problem = ({ children }: { children: string | null }) => (children ? <p className="problem" role="alert">{children}</p> : null);
 
+export interface Mine {
+  readonly id: string;
+  readonly name: string;
+}
+
 export function StartScreen() {
-  const [me, askAgain] = useMe();
-  const { problem, busy, enter } = useEntry('/groups');
+  const [mine, setMine] = useState<readonly Mine[] | null>(null);
+  const { problem, busy, enter } = useEntry('');
   const [badLink, setBadLink] = useState(false);
+  useEffect(() => {
+    void post<readonly Mine[]>('/mine').then((answer) => 'ok' in answer && setMine(answer.ok));
+  }, []);
 
   return (
     <Page title="Spelstugan">
-      {me?.signedIn === false && (
+      {onIPhone && inApp && mine?.length === 0 && (
         <section>
-          <h2>Been here before?</h2>
-          <SignInButton onSignedIn={askAgain} />
-          <p className="quiet">
-            {onIPhone && inApp
-              ? 'No passkey yet? This app is kept apart from Safari. Open your group in Safari, tap “You and this device” and save one there.'
-              : 'No passkey yet? Save one where you are signed in, under “You and this device”.'}
-          </p>
+          <h2>Already in a group?</h2>
+          <p>An iPhone keeps this app apart from Safari, so it doesn't know you yet. Open your group in Safari, tap “Add to Home Screen” there, and use the new icon instead of this one.</p>
         </section>
       )}
-      {me !== null && me.groups.length > 0 && (
+      {mine !== null && mine.length > 0 && (
         <nav aria-label="Your groups" className="groups">
-          {me.groups.map(({ id, name }) => (
+          {mine.map(({ id, name }) => (
             <button key={id} type="button" onClick={() => go(`/g/${id}`)}>{name}</button>
           ))}
         </nav>
@@ -85,36 +87,23 @@ export function StartScreen() {
         <Problem>{badLink ? "That isn't a link to a group here." : null}</Problem>
         <button>Open link</button>
       </form>
-      {me !== null && me.passkeys > 0 && <SignOut deletable={me.groups.length === 0} onDone={askAgain} />}
     </Page>
   );
 }
 
-/** Only for those with a passkey. Without one there would be no way back. */
-function SignOut({ deletable, onDone }: { deletable: boolean; onDone: () => void }) {
-  return (
-    <section>
-      <h2>This device</h2>
-      <button type="button" onClick={() => void post('/me/sign-out').then(onDone)}>Sign out</button>
-      {deletable && <button type="button" onClick={() => void post('/me/delete').then(onDone)}>Delete my sign-in</button>}
-    </section>
-  );
-}
-
-type Preview = { name: string; members: readonly string[]; alreadyIn: boolean; signedIn: boolean };
+type Preview = { name: string; members: readonly string[]; alreadyIn: boolean };
 
 export function JoinScreen({ group, code }: { group: string; code: string }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
-  const [round, setRound] = useState(0);
-  const { problem, busy, enter } = useEntry(`/groups/${group}/join`);
+  const { problem, busy, enter } = useEntry(`/${group}/join`);
   useEffect(() => {
-    void post<Preview>(`/groups/${group}/invite`, { code }).then((answer) => {
+    void post<Preview>(`/${group}/invite`, { code }).then((answer) => {
       if ('problem' in answer) setBroken(answer.problem);
       else if (answer.ok.alreadyIn) go(`/g/${group}`, { replace: true });
       else setPreview(answer.ok);
     });
-  }, [group, code, round]);
+  }, [group, code]);
 
   if (broken !== null) return <DeadEnd reason={broken} />;
   if (preview === null) return <Page title="Opening the invite"><p className="quiet">One moment.</p></Page>;
@@ -127,19 +116,13 @@ export function JoinScreen({ group, code }: { group: string; code: string }) {
         <button className="primary" disabled={busy}>Join</button>
         <p className="quiet">{PROMISE}</p>
       </form>
-      {!preview.signedIn && (
-        <section>
-          <h2>Been here before?</h2>
-          <SignInButton onSignedIn={() => setRound(round + 1)} />
-        </section>
-      )}
     </Page>
   );
 }
 
 /** Asks for a tap first, so that a link preview or a stray load can't use up the code. */
-export function DeviceScreen({ code }: { code: string }) {
-  const { problem, busy, enter } = useEntry('/code/use', () => '/home');
+export function DeviceScreen({ group, code }: { group: string; code: string }) {
+  const { problem, busy, enter } = useEntry(`/${group}/device`);
   if (problem !== null) return <DeadEnd reason={problem} />;
   return (
     <Page title="Use this device">
@@ -154,23 +137,6 @@ export function DeadEnd({ reason }: { reason: string }) {
     <Page title="That didn't work">
       <p>{reason}</p>
       <button type="button" className="primary" onClick={() => go('/', { replace: true })}>Go to the start</button>
-    </Page>
-  );
-}
-
-/** Someone at the door of a group. They may be known after all, or have a passkey. */
-export function SignInFirst({ group, onSignedIn }: { group: string; onSignedIn: () => void }) {
-  const [me, askAgain] = useMe();
-  const isIn = me?.groups.some(({ id }) => id === group) ?? false;
-  useEffect(() => {
-    if (isIn) onSignedIn();
-  }, [isIn]);
-  if (me === null || isIn) return <Page title="Spelstugan"><p className="quiet">One moment.</p></Page>;
-  return (
-    <Page title="Sign in">
-      <p>{me.signedIn ? "You're not in this group. Open its invite link to join." : "You're not signed in here. Use your passkey, or open the group's invite link."}</p>
-      {!me.signedIn && <SignInButton onSignedIn={askAgain} />}
-      <button type="button" onClick={() => go('/', { replace: true })}>Go to the start</button>
     </Page>
   );
 }

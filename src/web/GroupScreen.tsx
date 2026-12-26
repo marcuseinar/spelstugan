@@ -3,12 +3,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChannelView } from './ChannelView';
 import { AddChannelDialog, InviteDialog, NewGameDialog, YouDialog } from './dialogs';
 import { inApp, onIPhone } from './device';
-import { DeadEnd, SignInFirst } from './entry';
+import { DeadEnd } from './entry';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { useLiveGroup } from './live';
-import type { Me } from './me';
-import { useMe } from './me';
 import { go } from './route';
 import type { Channel } from '../shared/protocol';
 import type { GroupState } from './state';
@@ -27,19 +25,7 @@ function useWide(): boolean {
   );
 }
 
-interface ScreenProps {
-  readonly id: string;
-  readonly channel: number | null;
-}
-
-/** Starts over after signing in, because a turned-away connection doesn't try again by itself. */
-export function GroupScreen(props: ScreenProps) {
-  const [round, setRound] = useState(0);
-  return <OpenGroup key={round} {...props} onSignedIn={() => setRound(round + 1)} />;
-}
-
-function OpenGroup({ id, channel: chosen, onSignedIn }: ScreenProps & { onSignedIn: () => void }) {
-  const [me, askMeAgain] = useMe();
+export function GroupScreen({ id, channel: chosen }: { id: string; channel: number | null }) {
   const [live, state] = useLiveGroup(id);
   const wide = useWide();
   const waiting = state.channels.reduce((sum, channel) => sum + channel.unread + (isYourTurn(state, channel) ? 1 : 0), 0);
@@ -52,14 +38,16 @@ function OpenGroup({ id, channel: chosen, onSignedIn }: ScreenProps & { onSigned
     if (state.ended === 'left') go('/', { replace: true });
   }, [state.ended]);
 
-  if (state.ended === 'not-signed-in') return <SignInFirst group={id} onSignedIn={onSignedIn} />;
+  if (state.ended === 'not-signed-in') {
+    return <DeadEnd reason="You're not signed in to this group here. Open your invite link, or use the link from “Use on another device” where you are signed in." />;
+  }
   if (state.ended === 'no-group') return <DeadEnd reason="This group doesn't exist any more." />;
   if (state.session === 0) return <main className="page"><p className="quiet">Opening your group.</p></main>;
 
   const open = state.channels.find((channel) => channel.id === chosen) ?? (wide ? state.channels.find(({ game }) => !game) : undefined);
   return (
     <div className="group">
-      {(wide || !open) && <Sidebar live={live} state={state} open={open?.id} me={me} askMeAgain={askMeAgain} />}
+      {(wide || !open) && <Sidebar live={live} state={state} open={open?.id} />}
       {open && <ChannelView key={open.id} live={live} state={state} channel={open} back={wide ? null : `/g/${id}`} />}
       <Notice live={live} state={state} />
     </div>
@@ -68,15 +56,7 @@ function OpenGroup({ id, channel: chosen, onSignedIn }: ScreenProps & { onSigned
 
 type Open = 'game' | 'invite' | 'channel' | 'you' | null;
 
-interface SidebarProps {
-  readonly live: LiveGroup;
-  readonly state: GroupState;
-  readonly open: number | undefined;
-  readonly me: Me | null;
-  readonly askMeAgain: () => void;
-}
-
-function Sidebar({ live, state, open, me, askMeAgain }: SidebarProps) {
+function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; open: number | undefined }) {
   const [dialog, setDialog] = useState<Open>(null);
   const close = (): void => setDialog(null);
   const you = state.members.find(({ id }) => id === state.you);
@@ -156,13 +136,12 @@ function Sidebar({ live, state, open, me, askMeAgain }: SidebarProps) {
         <button type="button" className="row" onClick={() => setDialog('you')}>
           <Avatar member={you} />
           <span className="grow">You and this device</span>
-          {me?.passkeys === 0 && <span className="quiet">Save your sign-in</span>}
         </button>
       </footer>
       {dialog === 'game' && <NewGameDialog {...props} />}
       {dialog === 'invite' && <InviteDialog {...props} />}
       {dialog === 'channel' && <AddChannelDialog {...props} />}
-      {dialog === 'you' && <YouDialog {...props} me={me} askMeAgain={askMeAgain} />}
+      {dialog === 'you' && <YouDialog {...props} />}
     </nav>
   );
 }

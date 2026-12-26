@@ -30,6 +30,7 @@ export interface GroupState {
   readonly online: readonly number[];
   readonly threads: Readonly<Record<number, Thread>>;
   readonly pending: readonly Pending[];
+  readonly deviceCode: string | null;
   readonly notice: string | null;
 }
 
@@ -38,7 +39,8 @@ export type LocalEvent =
   | { readonly type: 'ended'; readonly why: Ended }
   | { readonly type: 'saying'; readonly pending: Pending }
   | { readonly type: 'discard'; readonly nonce: string }
-  | { readonly type: 'notice'; readonly text: string | null };
+  | { readonly type: 'notice'; readonly text: string | null }
+  | { readonly type: 'forget-device-code' };
 
 export const EMPTY: GroupState = {
   connected: false,
@@ -52,6 +54,7 @@ export const EMPTY: GroupState = {
   online: [],
   threads: {},
   pending: [],
+  deviceCode: null,
   notice: null,
 };
 
@@ -86,6 +89,8 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, online: event.members };
     case 'invite':
       return { ...state, invite: event.invite };
+    case 'device-code':
+      return { ...state, deviceCode: event.code };
     case 'refused': {
       const { nonce, reason } = event;
       if (nonce === undefined) return { ...state, notice: reason };
@@ -102,6 +107,8 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, pending: withoutPending(state, event.nonce) };
     case 'notice':
       return { ...state, notice: event.text };
+    case 'forget-device-code':
+      return { ...state, deviceCode: null };
   }
 }
 

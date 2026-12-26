@@ -53,6 +53,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
     case 'resign':
       return isId(channel) ? { type, channel } : null;
     case 'replace-invite':
+    case 'device-code':
       return { type };
     case 'leave':
       return { type, erase: input.erase === true };

@@ -36,6 +36,7 @@ export type Command =
   | { readonly type: 'move'; readonly channel: number; readonly ply: number; readonly move: string }
   | { readonly type: 'resign'; readonly channel: number }
   | { readonly type: 'replace-invite' }
+  | { readonly type: 'device-code' }
   | { readonly type: 'leave'; readonly erase: boolean };
 
 export type GroupEvent =
@@ -64,6 +65,7 @@ export type GroupEvent =
   | { readonly type: 'member'; readonly member: Member }
   | { readonly type: 'online'; readonly members: readonly number[] }
   | { readonly type: 'invite'; readonly invite: string }
+  | { readonly type: 'device-code'; readonly code: string }
   | { readonly type: 'refused'; readonly reason: string; readonly nonce?: string };
 
 export const LIMITS = { name: 30, groupName: 40, channelName: 30, text: 2000, members: 50, channels: 50, games: 30 } as const;
