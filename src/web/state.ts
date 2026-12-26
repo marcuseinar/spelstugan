@@ -1,3 +1,4 @@
+import { CLAUDE, turnOf } from '../shared/chess';
 import type { Channel, GroupEvent, Member, Message } from '../shared/protocol';
 
 export interface Thread {
@@ -29,6 +30,9 @@ export interface GroupState {
   readonly online: readonly number[];
   readonly threads: Readonly<Record<number, Thread>>;
   readonly pending: readonly Pending[];
+  readonly claudeTalks: boolean;
+  /** Channels where Claude is writing an answer. */
+  readonly claudeWriting: readonly number[];
   readonly deviceCode: string | null;
   readonly notice: string | null;
 }
@@ -53,6 +57,8 @@ export const EMPTY: GroupState = {
   online: [],
   threads: {},
   pending: [],
+  claudeTalks: false,
+  claudeWriting: [],
   deviceCode: null,
   notice: null,
 };
@@ -61,7 +67,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
   switch (event.type) {
     case 'welcome': {
       const { type: _, ...group } = event;
-      return { ...state, ...group, connected: true, session: state.session + 1 };
+      return { ...state, ...group, connected: true, session: state.session + 1, claudeWriting: [] };
     }
     case 'history': {
       const { channel, messages, more, before } = event;
@@ -77,9 +83,15 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return withThread(state, event.channel, { ...thread, messages });
     }
     case 'read':
-      return withUnread(state, event.channel, () => 0);
+      return withChannel(state, event.channel, { unread: 0 });
     case 'channel':
       return { ...state, channels: [...state.channels, event.channel] };
+    case 'game':
+      return withChannel(state, event.channel, { game: event.game });
+    case 'claude-writing': {
+      const others = state.claudeWriting.filter((id) => id !== event.channel);
+      return { ...state, claudeWriting: event.writing ? [...others, event.channel] : others };
+    }
     case 'member':
       return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member] };
     case 'online':
@@ -115,7 +127,8 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   const isNew = !thread || message.id > (thread.messages.at(-1)?.id ?? 0);
   let next = mine ? { ...state, pending: withoutPending(state, nonce) } : state;
   if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
-  return withUnread(next, message.channel, (unread) => (mine ? 0 : unread + 1));
+  const unread = state.channels.find(({ id }) => id === message.channel)?.unread ?? 0;
+  return withChannel(next, message.channel, { unread: mine ? 0 : unread + 1 });
 }
 
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);
@@ -124,6 +137,25 @@ function withThread(state: GroupState, channel: number, thread: Thread): GroupSt
   return { ...state, threads: { ...state.threads, [channel]: thread } };
 }
 
-function withUnread(state: GroupState, id: number, count: (unread: number) => number): GroupState {
-  return { ...state, channels: state.channels.map((channel) => (channel.id === id ? { ...channel, unread: count(channel.unread) } : channel)) };
+function withChannel(state: GroupState, id: number, change: Partial<Channel>): GroupState {
+  return { ...state, channels: state.channels.map((channel) => (channel.id === id ? { ...channel, ...change } : channel)) };
 }
+
+const CLAUDE_HERE: Member = { id: CLAUDE, name: 'Claude' };
+
+export function memberWith(state: GroupState, id: number): Member | undefined {
+  return id === CLAUDE ? CLAUDE_HERE : state.members.find((member) => member.id === id);
+}
+
+export function nameFor(state: GroupState, id: number): string {
+  return id === state.you ? 'You' : (memberWith(state, id)?.name ?? 'Someone who left');
+}
+
+/** What a channel is called: its name, or for a game the people playing it, you first. */
+export function titleOf(state: GroupState, { name, game }: Channel): string {
+  if (!game) return name;
+  const players = game.black === state.you ? [game.black, game.white] : [game.white, game.black];
+  return players.map((id) => nameFor(state, id)).join(' and ');
+}
+
+export const isYourTurn = (state: GroupState, { game }: Channel): boolean => game !== null && turnOf(game) === state.you;

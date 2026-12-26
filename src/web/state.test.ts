@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CLAUDE, newGame, play } from '../shared/chess';
 import type { GroupEvent, Message } from '../shared/protocol';
 import type { GroupState, LocalEvent } from './state';
-import { EMPTY, reduce } from './state';
+import { EMPTY, isYourTurn, reduce, titleOf } from './state';
 
 const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id });
 const said = (id: number, member = 2, nonce = `n${id}`): GroupEvent => ({ type: 'said', message: message(id, member), nonce });
@@ -10,9 +11,12 @@ const page = (ids: number[], before?: number): GroupEvent => ({
 });
 
 const welcome: GroupEvent = {
-  type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1],
+  type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1], claudeTalks: true,
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
-  channels: [{ id: 1, name: 'general', unread: 0 }],
+  channels: [
+    { id: 1, name: 'general', unread: 0, game: null },
+    { id: 2, name: '', unread: 0, game: newGame(CLAUDE, 1) },
+  ],
 };
 
 const after = (...events: (GroupEvent | LocalEvent)[]): GroupState => [welcome, ...events].reduce(reduce, EMPTY);
@@ -45,6 +49,13 @@ describe('what a phone shows', () => {
     const state = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x' } }, { type: 'refused', reason: 'Slow down', nonce: 'x' });
     expect(state.pending[0]?.refused).toBe('Slow down');
     expect(state.notice).toBeNull();
+  });
+
+  it('calls a game by its players, and knows when it is your turn', () => {
+    const [before, game] = [after(), play(newGame(CLAUDE, 1), CLAUDE, 'e4')!];
+    expect(titleOf(before, before.channels[1]!)).toBe('You and Claude');
+    expect(isYourTurn(before, before.channels[1]!)).toBe(false);
+    expect(isYourTurn(before, reduce(before, { type: 'game', channel: 2, game }).channels[1]!)).toBe(true);
   });
 
   it('removes deleted messages, and the name of someone who left', () => {

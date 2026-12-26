@@ -1,11 +1,14 @@
+import type { ReactNode } from 'react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChannelView } from './ChannelView';
-import { AddChannelDialog, InviteDialog, YouDialog } from './dialogs';
+import { AddChannelDialog, InviteDialog, NewGameDialog, YouDialog } from './dialogs';
 import { DeadEnd } from './entry';
 import type { LiveGroup } from './live';
 import { useLiveGroup } from './live';
 import { go } from './route';
+import type { Channel } from '../shared/protocol';
 import type { GroupState } from './state';
+import { isYourTurn, memberWith, titleOf } from './state';
 import { Avatar, IconButton } from './ui';
 
 const WIDE = matchMedia('(min-width: 700px)');
@@ -23,12 +26,12 @@ function useWide(): boolean {
 export function GroupScreen({ id, channel: chosen }: { id: string; channel: number | null }) {
   const [live, state] = useLiveGroup(id);
   const wide = useWide();
-  const unread = state.channels.reduce((sum, channel) => sum + channel.unread, 0);
+  const waiting = state.channels.reduce((sum, channel) => sum + channel.unread + (isYourTurn(state, channel) ? 1 : 0), 0);
 
   useEffect(() => {
-    document.title = `${unread > 0 ? `(${unread}) ` : ''}${state.name || 'Spelstugan'}`;
+    document.title = `${waiting > 0 ? `(${waiting}) ` : ''}${state.name || 'Spelstugan'}`;
     return () => void (document.title = 'Spelstugan');
-  }, [unread, state.name]);
+  }, [waiting, state.name]);
   useEffect(() => {
     if (state.ended === 'left') go('/', { replace: true });
   }, [state.ended]);
@@ -39,7 +42,7 @@ export function GroupScreen({ id, channel: chosen }: { id: string; channel: numb
   if (state.ended === 'no-group') return <DeadEnd reason="This group doesn't exist any more." />;
   if (state.session === 0) return <main className="page"><p className="quiet">Opening your group.</p></main>;
 
-  const open = state.channels.find((channel) => channel.id === chosen) ?? (wide ? state.channels[0] : undefined);
+  const open = state.channels.find((channel) => channel.id === chosen) ?? (wide ? state.channels.find(({ game }) => !game) : undefined);
   return (
     <div className="group">
       {(wide || !open) && <Sidebar live={live} state={state} open={open?.id} />}
@@ -49,7 +52,7 @@ export function GroupScreen({ id, channel: chosen }: { id: string; channel: numb
   );
 }
 
-type Open = 'invite' | 'channel' | 'you' | null;
+type Open = 'game' | 'invite' | 'channel' | 'you' | null;
 
 function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; open: number | undefined }) {
   const [dialog, setDialog] = useState<Open>(null);
@@ -58,6 +61,23 @@ function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; op
   const people = state.members.filter(({ name }) => name !== null);
   const props = { live, state, onClose: close };
 
+  const linkProps = (channel: Channel) => ({ channel, current: channel.id === open, onOpen: () => go(`/g/${live.id}/${channel.id}`) });
+  const games = state.channels.filter(({ game }) => game).reverse();
+  const running = games.filter(({ game }) => !game?.ended).sort((a, b) => Number(isYourTurn(state, b)) - Number(isYourTurn(state, a)));
+  const finished = games.filter(({ game }) => game?.ended);
+  const gameRow = (channel: Channel) => (
+    <li key={channel.id}>
+      <ChannelButton {...linkProps(channel)}>
+        <span className="pair">
+          <Avatar member={memberWith(state, channel.game!.white)} />
+          <Avatar member={memberWith(state, channel.game!.black)} />
+        </span>
+        <span className="grow">{titleOf(state, channel)}</span>
+        {isYourTurn(state, channel) && <span className="your-turn">Your turn</span>}
+      </ChannelButton>
+    </li>
+  );
+
   return (
     <nav className="sidebar" aria-label={state.name}>
       <header>
@@ -65,18 +85,29 @@ function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; op
         <button type="button" onClick={() => setDialog('invite')}>Invite</button>
       </header>
       <section>
+        <div className="heading"><h2>Games</h2></div>
+        {running.length === 0 && <p className="quiet hint">No games right now.</p>}
+        <ul>{running.map(gameRow)}</ul>
+        <button type="button" className="primary new-game" onClick={() => setDialog('game')}>New game</button>
+        {finished.length > 0 && (
+          <details open={finished.some(({ id }) => id === open)}>
+            <summary className="row">Finished games <span className="quiet">{finished.length}</span></summary>
+            <ul>{finished.map(gameRow)}</ul>
+          </details>
+        )}
+      </section>
+      <section>
         <div className="heading">
           <h2>Channels</h2>
           <IconButton icon="add" label="New channel" onClick={() => setDialog('channel')} />
         </div>
         <ul>
-          {state.channels.map(({ id, name, unread }) => (
-            <li key={id}>
-              <button type="button" className={unread > 0 ? 'row unread' : 'row'} aria-current={id === open ? 'page' : undefined} onClick={() => go(`/g/${live.id}/${id}`)}>
+          {state.channels.filter(({ game }) => !game).map((channel) => (
+            <li key={channel.id}>
+              <ChannelButton {...linkProps(channel)}>
                 <span aria-hidden="true" className="hash">#</span>
-                <span className="grow">{name}</span>
-                {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
-              </button>
+                <span className="grow">{channel.name}</span>
+              </ChannelButton>
             </li>
           ))}
         </ul>
@@ -100,10 +131,27 @@ function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; op
           <span className="grow">You and this device</span>
         </button>
       </footer>
+      {dialog === 'game' && <NewGameDialog {...props} />}
       {dialog === 'invite' && <InviteDialog {...props} />}
       {dialog === 'channel' && <AddChannelDialog {...props} />}
       {dialog === 'you' && <YouDialog {...props} />}
     </nav>
+  );
+}
+
+interface ChannelButtonProps {
+  readonly channel: Channel;
+  readonly current: boolean;
+  readonly onOpen: () => void;
+  readonly children: ReactNode;
+}
+
+function ChannelButton({ channel: { unread }, current, onOpen, children }: ChannelButtonProps) {
+  return (
+    <button type="button" className={unread > 0 ? 'row unread' : 'row'} aria-current={current ? 'page' : undefined} onClick={onOpen}>
+      {children}
+      {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
+    </button>
   );
 }
 

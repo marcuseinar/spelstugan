@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { CLAUDE, isPlayer } from '../shared/chess';
 import { LIMITS } from '../shared/protocol';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
-import { Dialog, Field, ShareLink } from './ui';
+import { memberWith } from './state';
+import { Avatar, Dialog, Field, ShareLink } from './ui';
 
 interface Props {
   readonly live: LiveGroup;
@@ -18,6 +20,48 @@ export function InviteDialog({ live, state, onClose }: Props) {
       <ShareLink link={linkTo('join', live.id, state.invite)} title={`Join ${state.name}`} />
       <button type="button" onClick={() => live.send({ type: 'replace-invite' })}>Make a new link</button>
       <p className="quiet">Making a new link stops the old one from working. Everyone already here stays.</p>
+    </Dialog>
+  );
+}
+
+/** Starts a game and opens it as soon as the server has made it. */
+export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (against: number) => void {
+  const [asked, setAsked] = useState<{ against: number; after: number } | null>(null);
+  const made = asked && state.channels.find(({ id, game }) => id > asked.after && game && isPlayer(game, state.you) && isPlayer(game, asked.against));
+  useEffect(() => {
+    if (!made) return;
+    setAsked(null);
+    opened();
+    go(`/g/${live.id}/${made.id}`);
+  }, [made]);
+  return (against) => {
+    setAsked({ against, after: Math.max(0, ...state.channels.map(({ id }) => id)) });
+    live.send({ type: 'new-game', against });
+  };
+}
+
+export function NewGameDialog({ live, state, onClose }: Props) {
+  const start = useStartGame(live, state, onClose);
+  const others = state.members.filter(({ id, name }) => name !== null && id !== state.you);
+  return (
+    <Dialog title="Play chess against" onClose={onClose}>
+      <ul className="opponents">
+        {[...others, memberWith(state, CLAUDE)!].map((member) => (
+          <li key={member.id}>
+            <button type="button" className="row" onClick={() => start(member.id)}>
+              <Avatar member={member} />
+              <span className="grow">{member.name}</span>
+              {member.id === CLAUDE && <span className="quiet">Always here</span>}
+              {state.online.includes(member.id) && <span className="here">Here now</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="quiet">
+        {state.claudeTalks
+          ? 'A small chess program picks Claude’s moves, and Claude does the talking. What you write in its games is sent to Anthropic, without your names.'
+          : 'A small chess program picks Claude’s moves. Claude can’t chat here yet.'}
+      </p>
     </Dialog>
   );
 }

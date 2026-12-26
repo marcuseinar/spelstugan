@@ -1,13 +1,18 @@
 import { LIMITS } from '../shared/protocol';
+import type { Budget } from './budget';
 import type { Entry, Group } from './group';
 import { cleanLine } from './input';
 import { randomCode } from './secrets';
 
+export { Budget } from './budget';
 export { Group } from './group';
 
 export interface Env {
   readonly GROUPS: DurableObjectNamespace<Group>;
+  readonly BUDGET: DurableObjectNamespace<Budget>;
   readonly JURISDICTION: string;
+  /** A secret set on Cloudflare. Without it Claude plays but doesn't chat. */
+  readonly ANTHROPIC_API_KEY?: string;
 }
 
 const GROUP_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/(invite|join|device|live)$/;
@@ -47,15 +52,20 @@ export default {
 
     const name = cleanLine(body?.name, LIMITS.name);
     if (name === null) return problem(400, `Pick a name of up to ${LIMITS.name} characters.`);
+    if (isClaudes(name)) return problem(409, TAKEN_BY_CLAUDE);
     return signedIn(id, await group.join(code, name));
   },
 } satisfies ExportedHandler<Env>;
+
+const TAKEN_BY_CLAUDE = 'Claude plays here under that name. Pick another.';
+const isClaudes = (name: string): boolean => name.toLowerCase() === 'claude';
 
 async function startGroup(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request);
   const groupName = cleanLine(body?.group, LIMITS.groupName);
   const name = cleanLine(body?.name, LIMITS.name);
   if (groupName === null || name === null) return problem(400, 'Give the group a name, and yourself one too.');
+  if (isClaudes(name)) return problem(409, TAKEN_BY_CLAUDE);
   const id = randomCode(12);
   return signedIn(id, await groupWith(env, id).create(groupName, name));
 }

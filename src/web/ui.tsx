@@ -3,9 +3,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { Member } from '../shared/protocol';
 
 const COLORS = ['#0F6E6E', '#8A2F7A', '#2456C7', '#9A4A12', '#4B6B1E', '#A32A4B', '#5A44B0', '#3B5A78'];
-const SOMEONE_GONE = 'Someone who left';
-
-export const nameOf = (member: Member | undefined): string => member?.name ?? SOMEONE_GONE;
 
 export function Avatar({ member }: { member: Member | undefined }) {
   const color = member?.name ? COLORS[member.id % COLORS.length] : '#6B7076';

@@ -1,0 +1,99 @@
+import type { Chess, PieceSymbol, Square } from 'chess.js';
+import { useState } from 'react';
+
+const DRAWN: Readonly<Record<PieceSymbol, string>> = {
+  p: 'M12 5a3 3 0 0 1 1.8 5.4c1.4 2 1.9 4 2.1 6.1H8.1c.2-2.1.7-4.1 2.1-6.1A3 3 0 0 1 12 5ZM7 17.5h10V20H7Z',
+  r: 'M7 4h2.4v2h1.4V4h2.4v2h1.4V4H17v4.5l-1.6 1.5v6.5H8.6V10L7 8.5ZM6.5 17.5h11V20h-11Z',
+  n: 'M8 16.5c0-3.4 3-4.3 3-6.3-1.2.9-2.6 1.6-3.9 1.7L5.8 9.8l3.5-4.2.2-2.1 2.2 1.4c3.8.2 5.8 3.2 5.8 7 0 1.7-.3 3.2-.7 4.6ZM6.5 17.5h11V20h-11Z',
+  b: 'M12 3a1.4 1.4 0 0 1 1 2.4c2 1.4 3.2 3.6 3.2 5.6 0 1.9-.9 3.1-2 3.9l.6 1.6H9.2l.6-1.6c-1.1-.8-2-2-2-3.9 0-2 1.2-4.2 3.2-5.6A1.4 1.4 0 0 1 12 3ZM6.5 17.5h11V20h-11Z',
+  q: 'M4.5 6.5l3.2 4.5L9 5l3 5.5L15 5l1.3 6 3.2-4.5-2 10h-11ZM6.5 17.5h11V20h-11Z',
+  k: 'M11 2.5h2v1.8h1.8v2H13v1.6c2.6-.8 5.5.4 5.5 3.3 0 2-1.4 3.7-2.2 5.3H7.7c-.8-1.6-2.2-3.3-2.2-5.3 0-2.9 2.9-4.1 5.5-3.3V6.3H9.2v-2H11ZM6.5 17.5h11V20h-11Z',
+};
+const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+
+const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+const SQUARES = [8, 7, 6, 5, 4, 3, 2, 1].flatMap((rank) => FILES.map((file) => `${file}${rank}` as Square));
+
+function Piece({ type, white }: { type: PieceSymbol; white: boolean }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={white ? 'piece white' : 'piece'}>
+      <path d={DRAWN[type]} />
+    </svg>
+  );
+}
+
+interface Props {
+  readonly position: Chess;
+  /** Seen from black's side. */
+  readonly flipped: boolean;
+  /** Left out when it isn't your move to make. */
+  readonly onMove: ((san: string) => void) | undefined;
+}
+
+export function Board({ position, flipped, onMove }: Props) {
+  const [picked, setPicked] = useState<Square | null>(null);
+  const [promoting, setPromoting] = useState<Square | null>(null);
+  const turn = position.turn();
+  const moves = onMove && picked ? position.moves({ square: picked, verbose: true }) : [];
+  const last = position.history({ verbose: true }).at(-1);
+
+  const clear = (): void => {
+    setPicked(null);
+    setPromoting(null);
+  };
+  const tap = (square: Square): void => {
+    const [move, ...alternatives] = moves.filter(({ to }) => to === square);
+    if (!move) {
+      setPromoting(null);
+      setPicked(square !== picked && position.get(square)?.color === turn ? square : null);
+    } else if (alternatives.length > 0) {
+      setPromoting(square);
+    } else {
+      clear();
+      onMove?.(move.san);
+    }
+  };
+
+  return (
+    <div className="board" role="group" aria-label="Chess board">
+      {(flipped ? SQUARES.toReversed() : SQUARES).map((square) => {
+        const piece = position.get(square);
+        const dark = (square.charCodeAt(0) + Number(square[1])) % 2 === 0;
+        const target = moves.some(({ to }) => to === square);
+        const checked = piece?.type === 'k' && piece.color === turn && position.inCheck();
+        const className = ['square', dark && 'dark', (square === last?.from || square === last?.to) && 'last', square === picked && 'picked', target && 'target', checked && 'checked'];
+        const label = [square, piece && `${piece.color === 'w' ? 'white' : 'black'} ${NAMES[piece.type]}`, checked && 'in check', target && 'can move here'];
+        return (
+          <button
+            key={square}
+            type="button"
+            className={className.filter(Boolean).join(' ')}
+            aria-label={label.filter(Boolean).join(', ')}
+            aria-pressed={square === picked}
+            disabled={!onMove}
+            onClick={() => tap(square)}
+          >
+            {piece && <Piece type={piece.type} white={piece.color === 'w'} />}
+          </button>
+        );
+      })}
+      {promoting && (
+        <div className="promotion" role="group" aria-label="Turn the pawn into">
+          {moves.filter(({ to }) => to === promoting).map(({ san, promotion }) => (
+            <button
+              key={san}
+              type="button"
+              aria-label={NAMES[promotion!]}
+              onClick={() => {
+                clear();
+                onMove?.(san);
+              }}
+            >
+              <Piece type={promotion!} white={turn === 'w'} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

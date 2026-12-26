@@ -1,12 +1,12 @@
 {
   "turn": "you",
-  "ask": "Does the chat feel right?",
-  "detail": "Start a group, send a friend the link and talk for a bit. Chess comes next.",
+  "ask": "Is Claude fun to play?",
+  "detail": "Start a game against Claude, then one against a friend. Claude chats once you add a key.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 1,
+  "done": 2,
   "steps": [
     {
       "name": "The group",
@@ -14,7 +14,7 @@
     },
     {
       "name": "Chess",
-      "line": "Play a friend, others watch"
+      "line": "Play a friend or Claude"
     },
     {
       "name": "Rewind",

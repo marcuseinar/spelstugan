@@ -14,6 +14,7 @@ function cleanText(value: unknown): string | null {
   return text.length > 0 && text.length <= LIMITS.text ? text : null;
 }
 
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 /** Turns whatever arrived on a socket into a command, or null if it isn't one. */
@@ -27,7 +28,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
   }
   if (typeof input !== 'object' || input === null) return null;
 
-  const { type, channel, message, before, nonce } = input;
+  const { type, channel, message, before, nonce, against, ply, move } = input;
   switch (type) {
     case 'say': {
       const text = cleanText(input.text);
@@ -45,6 +46,12 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       const name = cleanLine(input.name, LIMITS.channelName);
       return name === null ? null : { type, name };
     }
+    case 'new-game':
+      return isCount(against) ? { type, against } : null;
+    case 'move':
+      return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= 10 ? { type, channel, ply, move } : null;
+    case 'resign':
+      return isId(channel) ? { type, channel } : null;
     case 'replace-invite':
     case 'device-code':
       return { type };

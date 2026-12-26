@@ -2,10 +2,13 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Channel, Message } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
+import { GamePanel } from './GamePanel';
 import type { LiveGroup } from './live';
 import { go } from './route';
 import type { GroupState } from './state';
-import { Avatar, IconButton, nameOf } from './ui';
+import { memberWith, nameFor, titleOf } from './state';
+import { Avatar, IconButton } from './ui';
+
 
 const SAME_BREATH = 5 * 60_000;
 const NO_KEYBOARD = matchMedia('(pointer: coarse)');
@@ -34,6 +37,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
   const thread = state.threads[channel.id];
   const messages = thread?.messages ?? [];
+  const title = titleOf(state, channel);
   const pending = state.pending.filter((message) => message.channel === channel.id);
 
   useEffect(() => live.send({ type: 'history', channel: channel.id }), [live, channel.id, session]);
@@ -45,55 +49,61 @@ export function ChannelView({ live, state, channel, back }: Props) {
     <main className="channel">
       <header>
         {back !== null && <IconButton icon="back" label="Back to channels" onClick={() => go(back)} />}
-        <h1><span aria-hidden="true" className="hash">#</span> {channel.name}</h1>
+        <h1>{!channel.game && <span aria-hidden="true" className="hash"># </span>}{title}</h1>
       </header>
-      <div className="scroller">
-        <div className="thread">
-          {thread?.more && (
-            <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
-          )}
-          {thread && messages.length + pending.length === 0 && <p className="quiet empty">Nothing here yet. Say hello.</p>}
-          <ol role="log" aria-label={`Messages in ${channel.name}`}>
-            {messages.map((message, index) => {
-              const previous = messages[index - 1];
-              const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
-              const follows = !newDay && previous.member === message.member && message.at - previous.at < SAME_BREATH;
-              const mine = message.member === state.you;
-              return (
-                <MessageRow
-                  key={message.id}
-                  message={message}
-                  state={state}
-                  follows={follows}
-                  day={newDay ? dayOf(message.at) : null}
-                  onTap={mine ? () => setSelected(selected === message.id ? null : message.id) : undefined}
-                >
-                  {selected === message.id && (
-                    <button type="button" className="small" onClick={() => live.send({ type: 'delete', message: message.id })}>Delete</button>
-                  )}
-                </MessageRow>
-              );
-            })}
-            {pending.map(({ text, nonce, refused }) => (
-              <li key={nonce} className="message waiting">
-                <div className="body">
-                  <p>{text}</p>
-                  {refused === undefined ? (
-                    <span className="quiet">Sending</span>
-                  ) : (
-                    <span className="problem">
-                      {refused}{' '}
-                      <button type="button" className="small" onClick={() => live.say(channel.id, text, nonce)}>Try again</button>{' '}
-                      <button type="button" className="small" onClick={() => live.apply({ type: 'discard', nonce })}>Remove</button>
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
+      <div className="table">
+        {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} />}
+        <div className="talk">
+          <div className="scroller">
+            <div className="thread">
+              {thread?.more && (
+                <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
+              )}
+              {thread && messages.length + pending.length === 0 && <p className="quiet empty">Nothing here yet. Say hello.</p>}
+              <ol role="log" aria-label={`Messages in ${title}`}>
+                {messages.map((message, index) => {
+                  const previous = messages[index - 1];
+                  const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
+                  const follows = !newDay && previous.member === message.member && message.at - previous.at < SAME_BREATH;
+                  const mine = message.member === state.you;
+                  return (
+                    <MessageRow
+                      key={message.id}
+                      message={message}
+                      state={state}
+                      follows={follows}
+                      day={newDay ? dayOf(message.at) : null}
+                      onTap={mine ? () => setSelected(selected === message.id ? null : message.id) : undefined}
+                    >
+                      {selected === message.id && (
+                        <button type="button" className="small" onClick={() => live.send({ type: 'delete', message: message.id })}>Delete</button>
+                      )}
+                    </MessageRow>
+                  );
+                })}
+                {pending.map(({ text, nonce, refused }) => (
+                  <li key={nonce} className="message waiting">
+                    <div className="body">
+                      <p>{text}</p>
+                      {refused === undefined ? (
+                        <span className="quiet">Sending</span>
+                      ) : (
+                        <span className="problem">
+                          {refused}{' '}
+                          <button type="button" className="small" onClick={() => live.say(channel.id, text, nonce)}>Try again</button>{' '}
+                          <button type="button" className="small" onClick={() => live.apply({ type: 'discard', nonce })}>Remove</button>
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              {state.claudeWriting.includes(channel.id) && <p className="quiet writing" role="status">Claude is writing</p>}
+            </div>
+          </div>
+          <Composer name={channel.game ? 'Say something' : `Message ${title}`} onSay={(text) => live.say(channel.id, text)} />
         </div>
       </div>
-      <Composer channel={channel} onSay={(text) => live.say(channel.id, text)} />
     </main>
   );
 }
@@ -108,7 +118,7 @@ interface RowProps {
 }
 
 function MessageRow({ message, state, follows, day, onTap, children }: RowProps) {
-  const author = state.members.find(({ id }) => id === message.member);
+  const author = memberWith(state, message.member);
   const time = new Date(message.at);
   return (
     <>
@@ -117,7 +127,7 @@ function MessageRow({ message, state, follows, day, onTap, children }: RowProps)
         {!follows && <Avatar member={author} />}
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
-            <strong>{nameOf(author)}</strong> <time dateTime={time.toISOString()}>{time.toLocaleTimeString([], { timeStyle: 'short' })}</time>
+            <strong>{message.member === state.you ? author?.name : nameFor(state, message.member)}</strong> <time dateTime={time.toISOString()}>{time.toLocaleTimeString([], { timeStyle: 'short' })}</time>
           </div>
           <p onClick={onTap}>{withLinks(message.text)}</p>
           {onTap && <button type="button" className="visually-hidden" onClick={onTap}>Options for your message</button>}
@@ -128,7 +138,7 @@ function MessageRow({ message, state, follows, day, onTap, children }: RowProps)
   );
 }
 
-function Composer({ channel, onSay }: { channel: Channel; onSay: (text: string) => void }) {
+function Composer({ name, onSay }: { name: string; onSay: (text: string) => void }) {
   const [text, setText] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const send = (): void => {
@@ -151,8 +161,8 @@ function Composer({ channel, onSay }: { channel: Channel; onSay: (text: string) 
           rows={1}
           value={text}
           maxLength={LIMITS.text}
-          aria-label={`Message ${channel.name}`}
-          placeholder={`Message ${channel.name}`}
+          aria-label={name}
+          placeholder={name}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             // On a phone, return makes a new line; there is a send button right next to it.
