@@ -21,9 +21,14 @@ export const opponentOf = (game: Game, member: number): number => (game.white ==
 
 /** Whose turn it is, or null when the game is over. */
 export function turnOf(game: Game): number | null {
-  if (game.ended) return null;
-  return game.moves.length % 2 === 0 ? game.white : game.black;
+  return game.ended ? null : playerOf(game, game.moves.length);
 }
+
+/** Who plays this move, counted from 0. */
+export const playerOf = (game: Game, move: number): number => (move % 2 === 0 ? game.white : game.black);
+
+/** The number a move has in the log. White and Black share one. */
+export const roundOf = (move: number): number => Math.floor(move / 2) + 1;
 
 export function positionAfter(moves: readonly string[]): Chess {
   const position = new Chess();

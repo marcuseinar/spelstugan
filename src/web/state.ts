@@ -148,7 +148,8 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
   next = { ...next, writing: withoutWriter(next, message) };
   const unread = state.channels.find(({ id }) => id === message.channel)?.unread ?? 0;
-  return withChannel(next, message.channel, { last: message, ...(mine ? { unread: 0, read: message.id } : { unread: unread + 1 }) });
+  const reading = !mine ? { unread: unread + 1 } : unread === 0 ? { read: message.id } : {};
+  return withChannel(next, message.channel, { last: message, ...reading });
 }
 
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);

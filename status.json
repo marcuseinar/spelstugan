@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Step through a game with the arrows, and comment on a move.",
-  "detail": "The tag in the text field, such as \"On Nxf7\", ties what you write to that move.",
+  "ask": "Try Chat, Moves and Both at the top of a game.",
+  "detail": "Moves lists the whole game. Both puts the moves between the messages.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

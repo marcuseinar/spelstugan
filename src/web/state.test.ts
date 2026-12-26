@@ -34,7 +34,8 @@ describe('what a phone shows', () => {
 
   it('counts unread messages from others, not your own', () => {
     expect(after(said(1), said(2)).channels[0]?.unread).toBe(2);
-    expect(after(said(1), said(2, 1)).channels[0]?.unread).toBe(0);
+    expect(after(said(1, 1)).channels[0]?.unread).toBe(0);
+    expect(after(said(1), said(2, 1)).channels[0]?.unread).toBe(1); // Yours doesn't count, and doesn't mean you saw the first.
     expect(after(said(1), { type: 'read', channel: 1 }).channels[0]?.unread).toBe(0);
   });
 
@@ -69,7 +70,8 @@ describe('what a phone shows', () => {
     const read = (state: GroupState) => state.channels[0]?.read;
     expect(read(after(said(1), said(2)))).toBe(0);
     expect(read(after(said(1), said(2), { type: 'read', channel: 1 }, said(3)))).toBe(2);
-    expect(read(after(said(1), said(2, 1)))).toBe(2);
+    expect(read(after(said(1, 1)))).toBe(1);
+    expect(read(after(said(1), said(2, 1)))).toBe(0); // Written without looking at the first.
   });
 
   it('shows reactions, and drops a quote when what it quotes is deleted', () => {

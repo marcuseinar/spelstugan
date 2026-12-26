@@ -1,0 +1,41 @@
+/** A stretch of moves, counted from 0: the first one in it, and the first one after it. */
+export type Stretch = readonly [from: number, to: number];
+
+/**
+ * Which moves go above each message, and last those that came after them all.
+ * `plies` says how many had been played when each message was written; `more` that there are earlier messages, not loaded yet.
+ */
+export function movesBetween(plies: readonly number[], more: boolean, played: number): Stretch[] {
+  let shown = more ? (plies[0] ?? 0) : 0;
+  return [...plies, played].map((ply) => {
+    const from = shown;
+    shown = Math.max(shown, ply);
+    return [from, shown];
+  });
+}
+
+const FITS = 10;
+const KEPT = 4;
+
+/** The number of the round that a move, counted from 0, belongs to. Each game has its own idea of a round. */
+export type RoundOf = (move: number) => number;
+
+export const startsRound = (move: number, roundOf: RoundOf): boolean => move === 0 || roundOf(move - 1) !== roundOf(move);
+
+/** Where the part that stays in view begins, when a stretch is too long to show whole. */
+export function foldedUntil([from, to]: Stretch, roundOf: RoundOf): number {
+  if (to - from <= FITS) return from;
+  let kept = to - KEPT;
+  while (kept > from && !startsRound(kept, roundOf)) kept -= 1;
+  return kept;
+}
+
+/** The moves of a whole game, round by round. */
+export function roundsOf(played: number, roundOf: RoundOf): number[][] {
+  const rounds: number[][] = [];
+  for (let move = 0; move < played; move += 1) {
+    if (startsRound(move, roundOf)) rounds.push([]);
+    rounds.at(-1)!.push(move);
+  }
+  return rounds;
+}

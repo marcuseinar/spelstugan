@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Ending, Game } from '../shared/chess';
-import { isPlayer, opponentOf, positionAfter, turnOf } from '../shared/chess';
+import { isPlayer, opponentOf, playerOf, positionAfter, turnOf } from '../shared/chess';
 import { Board } from './Board';
 import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
@@ -88,11 +88,11 @@ export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
   );
 }
 
-function momentOf(state: GroupState, { white, black, moves }: Game, ply: number): string {
+function momentOf(state: GroupState, game: Game, ply: number): string {
   if (ply === 0) return 'The start';
-  const player = ply % 2 === 1 ? white : black;
+  const player = playerOf(game, ply - 1);
   const name = memberWith(state, player)?.name;
-  return `${player === state.you ? 'Your' : name ? `${name}'s` : 'Their'} ${moves[ply - 1]}`;
+  return `${player === state.you ? 'Your' : name ? `${name}'s` : 'Their'} ${game.moves[ply - 1]}`;
 }
 
 export function resultOf(state: GroupState, { ended }: Game): string {

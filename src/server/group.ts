@@ -210,6 +210,14 @@ export class Group extends DurableObject<Env> {
     if (before) return this.send(socket, { type: 'said', message: before, nonce });
     if (this.isFlooding(member)) return refuse('Slow down a little.');
 
+    // You can comment on a move without having the chat open, so writing doesn't mean you have read the rest.
+    const hasUnread = this.sql
+      .exec(
+        `SELECT 1 FROM messages WHERE channel = ? AND member != ?
+         AND id > coalesce((SELECT message FROM reads WHERE member = ? AND channel = ?), 0) LIMIT 1`,
+        channel, member, member, channel,
+      )
+      .toArray().length > 0;
     const played = this.games().get(channel)?.moves.length ?? null;
     const move = played === null || about === undefined || about > played ? null : about;
     const { id } = this.sql
@@ -219,7 +227,7 @@ export class Group extends DurableObject<Env> {
         channel, member, text, Date.now(), nonce, played, move, replyTo ?? null, channel,
       )
       .one();
-    this.setRead(member, channel, id);
+    if (!hasUnread) this.setRead(member, channel, id);
     this.broadcast({ type: 'said', message: this.messages('m.id = ?', id)[0]!, nonce });
   }
 
@@ -399,9 +407,9 @@ export class Group extends DurableObject<Env> {
     return this.sql
       .exec<{ id: number; name: string; read: number; unread: number }>(
         `WITH mine AS (SELECT id, name, coalesce((SELECT message FROM reads WHERE member = ? AND channel = channels.id), 0) AS read FROM channels)
-         SELECT id, name, read, (SELECT count(*) FROM (SELECT 1 FROM messages WHERE channel = mine.id AND id > mine.read LIMIT 100)) AS unread
+         SELECT id, name, read, (SELECT count(*) FROM (SELECT 1 FROM messages WHERE channel = mine.id AND id > mine.read AND member != ? LIMIT 100)) AS unread
          FROM mine ORDER BY id`,
-        member,
+        member, member,
       )
       .toArray()
       .map((channel) => ({ ...channel, game: games.get(channel.id) ?? null, last: lasts.get(channel.id) ?? null }));

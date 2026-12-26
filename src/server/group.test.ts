@@ -163,8 +163,12 @@ describe('talking', () => {
     await bo.say('Two');
     const unread = async () => (await (await Phone.open(id, cookie)).next('welcome')).channels[0]?.unread;
     expect(await unread()).toBe(2);
+    await anna.say('Written without looking');
+    expect(await unread()).toBe(2);
     anna.send({ type: 'read', channel: 1 });
     await anna.next('read');
+    expect(await unread()).toBe(0);
+    await anna.say('Written after reading');
     expect(await unread()).toBe(0);
   });
 

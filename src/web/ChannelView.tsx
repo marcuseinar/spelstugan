@@ -1,13 +1,17 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Game } from '../shared/chess';
+import { isPlayer, roundOf } from '../shared/chess';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { Face } from './art';
 import type { Moment } from './GamePanel';
 import { GamePanel } from './GamePanel';
 import type { LiveGroup } from './live';
+import { movesBetween } from './log';
 import { MenuButton, MessageMenu } from './MessageMenu';
+import type { View } from './Moves';
+import { MoveLine, MoveList, useView, ViewSwitch } from './Moves';
 import { TellOffer } from './TellMe';
 import { goBack } from './route';
 import type { GroupState } from './state';
@@ -29,9 +33,9 @@ function useVisible(): boolean {
   );
 }
 
-/** Marks a channel as read while you look at it. Returns the last message you had read when you began to look. */
-function useReading(live: LiveGroup, connected: boolean, { id, read, unread }: Channel): [number | null, () => void] {
-  const looking = useVisible() && connected;
+/** Marks a channel as read while you look at its messages. Returns the last message you had read when you began to look. */
+function useReading(live: LiveGroup, showing: boolean, { id, read, unread }: Channel): [number | null, () => void] {
+  const looking = useVisible() && showing;
   const began = useRef(false);
   const [line, setLine] = useState<number | null>(looking && unread > 0 ? read : null);
   useEffect(() => {
@@ -55,6 +59,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
   const [then, setThen] = useState<Moment | null>(null);
   /** The move your next message comments on. It stays the same when another move is played while you write. */
   const [about, setAbout] = useState<number | null>(null);
+  const [view, setView] = useView();
   const look = (moment: Moment | null): void => {
     setThen(moment);
     setAbout(moment?.ply || null); // Looking back is for talking about it. The start isn't a move.
@@ -64,11 +69,12 @@ export function ChannelView({ live, state, channel, back }: Props) {
       <header>
         {back !== null && <IconButton icon="back" label="Back" onClick={() => goBack(back)} />}
         <h1>{!channel.game && <span className="sign" aria-hidden="true">#</span>}{title}</h1>
-        <Here state={state} />
+        {channel.game && <ViewSwitch view={view} onView={setView} unseen={view === 'moves' && channel.unread > 0} />}
+        <Here state={state} game={channel.game} />
       </header>
       <div className="table">
         {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} then={then} onLook={look} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={look} about={about} onAbout={setAbout} />
+        <Talk live={live} state={state} channel={channel} title={title} then={then} onLook={look} about={about} onAbout={setAbout} view={channel.game ? view : 'chat'} onView={setView} />
       </div>
     </main>
   );
@@ -76,9 +82,9 @@ export function ChannelView({ live, state, channel, back }: Props) {
 
 const MOST_FACES = 4;
 
-/** Who else is around right now, at a glance. */
-function Here({ state }: { state: GroupState }) {
-  const others = othersHere(state);
+/** Who else is around right now, at a glance. In a game only the players, to leave room. */
+function Here({ state, game }: { state: GroupState; game: Game | null }) {
+  const others = othersHere(state).filter(({ id }) => !game || isPlayer(game, id));
   if (others.length === 0) return null;
   return (
     <span className="here" role="img" aria-label={`Here now: ${listOf(others.map(({ id }) => nameFor(state, id)))}`}>
@@ -98,9 +104,11 @@ interface TalkProps {
   readonly onLook: (moment: Moment | null) => void;
   readonly about: number | null;
   readonly onAbout: (ply: number | null) => void;
+  readonly view: View;
+  readonly onView: (view: View) => void;
 }
 
-function Talk({ live, state, channel, title, then, onLook, about, onAbout }: TalkProps) {
+function Talk({ live, state, channel, title, then, onLook, about, onAbout, view, onView }: TalkProps) {
   const { connected } = state;
   const { game } = channel;
   const scroller = useRef<HTMLDivElement>(null);
@@ -108,7 +116,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout }: Tal
   const closesKeyboard = useRef(false);
   const [answering, setAnswering] = useState<Message | null>(null);
   const [farUp, setFarUp] = useState(false);
-  const [line, clearLine] = useReading(live, connected, channel);
+  const [line, clearLine] = useReading(live, connected && view !== 'moves', channel);
   const thread = state.threads[channel.id];
   const messages = thread?.messages ?? [];
   const pending = state.pending.filter((message) => message.channel === channel.id);
@@ -122,7 +130,7 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout }: Tal
   const toLatest = (behavior: ScrollBehavior): void => scroller.current?.scrollTo({ top: 0, behavior });
   /** Starts you off where you stopped reading, when that is further up than fits. */
   const showLine = useCallback((row: HTMLElement | null) => {
-    const top = scroller.current?.getBoundingClientRect().top ?? 0;
+    const top = row?.closest('.scroller')?.getBoundingClientRect().top ?? 0;
     if (row && row.getBoundingClientRect().top < top) row.scrollIntoView({ block: 'start' });
   }, []);
   const say = (text: string): void => {
@@ -130,17 +138,27 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout }: Tal
     live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about });
     setAnswering(null);
     if (!then) onAbout(null);
+    if (view === 'moves' && about === null) onView('chat'); // Where you can see it. A comment shows beside its move.
     clearLine();
     toLatest('instant');
   };
 
-  // While you step through the moves, the chat follows along.
+  // While you step through the moves, the chat or the list follows along.
   useEffect(() => {
-    const rows = [...(scroller.current?.querySelectorAll('.message.chosen') ?? [])];
+    if (view === 'moves' && !then) {
+      toLatest('smooth');
+      return;
+    }
+    const rows = [...(scroller.current?.querySelectorAll('.chosen') ?? [])];
     const { top = 0, bottom = 0 } = scroller.current?.getBoundingClientRect() ?? {};
     const inView = rows.some((row) => row.getBoundingClientRect().top >= top && row.getBoundingClientRect().bottom <= bottom);
     if (!inView) rows[0]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [then?.ply]);
+  }, [then?.ply, view]);
+  useEffect(() => setFarUp((scroller.current?.scrollTop ?? 0) < -FAR_UP), [view]);
+
+  const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
+  const moves = { moves: game?.moves ?? [], roundOf, shown: then?.ply ?? game?.moves.length ?? 0, onMove: toMove };
+  const lines = game && view === 'both' && thread ? movesBetween(messages.map(({ ply }) => ply ?? 0), thread.more, game.moves.length) : [];
 
   /** Takes the board to the moment a message is about. A second tap leads back to now. */
   const look = ({ target }: MouseEvent, message: Message): void => {
@@ -155,62 +173,76 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout }: Tal
   return (
     <div className="talk">
       {game && <TellOffer live={live} state={state} game={game} />}
-      <div className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
-        <div className="thread">
-          {thread?.more && (
-            <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
-          )}
-          {thread && messages.length + pending.length === 0 && <p className="quiet empty">Nothing here yet. Say hello.</p>}
-          <MessageMenu live={live} you={state.you} messages={messages} onReply={setAnswering} composer={composer}>
-            {(chosen) => (
-              <ol
-                role="log"
-                aria-label={`Messages in ${title}`}
-                onPointerDown={() => (closesKeyboard.current = NO_KEYBOARD.matches && document.activeElement === composer.current)}
-              >
-                {messages.map((message, index) => {
-                  const previous = messages[index - 1];
-                  const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
-                  const isFirstNew = message.id === firstNew;
-                  const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
-                  return (
-                    <MessageRow
-                      key={message.id}
-                      live={live}
-                      state={state}
-                      game={game}
-                      message={message}
-                      follows={follows}
-                      chosen={message.id === chosen || (then !== null && momentOf(message) === then.ply)}
-                      onTap={(event) => chosen === null && look(event, message)}
-                    >
-                      {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
-                      {isFirstNew && <li className="new" ref={showLine}><span>New</span></li>}
-                    </MessageRow>
-                  );
-                })}
-                {pending.map((message) => (
-                  <li key={message.nonce} className="message waiting-to-send">
-                    <div className="body">
-                      {message.replyTo && <Quoted state={state} quote={message.replyTo} />}
-                      <p>{message.text}</p>
-                      {message.refused === undefined ? (
-                        <span className="quiet">Sending</span>
-                      ) : (
-                        <span className="problem">
-                          {message.refused}{' '}
-                          <button type="button" className="small" onClick={() => live.say(message)}>Try again</button>{' '}
-                          <button type="button" className="small" onClick={() => live.apply({ type: 'discard', nonce: message.nonce })}>Remove</button>
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+      <div key={view === 'moves' ? 'moves' : 'chat'} className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
+        {game && view === 'moves' ? (
+          <MoveList
+            {...moves}
+            comments={commentsOn(messages)}
+            onComments={(ply) => {
+              toMove(ply);
+              onView('chat');
+            }}
+          />
+        ) : (
+          <div className="thread">
+            {thread?.more && (
+              <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
             )}
-          </MessageMenu>
-          {writing !== null && <p className="writing">{writing}<Dots /></p>}
-        </div>
+            {thread && messages.length + pending.length === 0 && !(view === 'both' && game?.moves.length) && <p className="quiet empty">Nothing here yet. Say hello.</p>}
+            <MessageMenu live={live} you={state.you} messages={messages} onReply={setAnswering} composer={composer}>
+              {(chosen) => (
+                <ol
+                  role="log"
+                  aria-label={`Messages in ${title}`}
+                  onPointerDown={() => (closesKeyboard.current = NO_KEYBOARD.matches && document.activeElement === composer.current)}
+                >
+                  {messages.map((message, index) => {
+                    const previous = messages[index - 1];
+                    const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
+                    const isFirstNew = message.id === firstNew;
+                    const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
+                    return (
+                      <MessageRow
+                        key={message.id}
+                        live={live}
+                        state={state}
+                        game={game}
+                        message={message}
+                        movesShown={view === 'both'}
+                        follows={follows}
+                        chosen={message.id === chosen || (then !== null && momentOf(message) === then.ply)}
+                        onTap={(event) => chosen === null && look(event, message)}
+                      >
+                        {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
+                        {game && lines[index] && <MoveLine {...moves} stretch={lines[index]} />}
+                        {isFirstNew && <li className="new" ref={showLine}><span>New</span></li>}
+                      </MessageRow>
+                    );
+                  })}
+                  {pending.map((message) => (
+                    <li key={message.nonce} className="message waiting-to-send">
+                      <div className="body">
+                        {message.replyTo && <Quoted state={state} quote={message.replyTo} />}
+                        <p>{message.text}</p>
+                        {message.refused === undefined ? (
+                          <span className="quiet">Sending</span>
+                        ) : (
+                          <span className="problem">
+                            {message.refused}{' '}
+                            <button type="button" className="small" onClick={() => live.say(message)}>Try again</button>{' '}
+                            <button type="button" className="small" onClick={() => live.apply({ type: 'discard', nonce: message.nonce })}>Remove</button>
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                  {game && lines.length > 0 && <MoveLine {...moves} stretch={lines.at(-1)!} />}
+                </ol>
+              )}
+            </MessageMenu>
+            {writing !== null && <p className="writing">{writing}<Dots /></p>}
+          </div>
+        )}
       </div>
       {farUp && (
         <div className="to-latest">
@@ -237,6 +269,12 @@ function Talk({ live, state, channel, title, then, onLook, about, onAbout }: Tal
 
 /** The moment in the game that a message belongs to. */
 const momentOf = ({ about, ply }: Message): number | null => about ?? ply;
+
+function commentsOn(messages: readonly Message[]): ReadonlyMap<number, number> {
+  const counts = new Map<number, number>();
+  for (const { about } of messages) if (about !== null) counts.set(about, (counts.get(about) ?? 0) + 1);
+  return counts;
+}
 
 /** Makes your message a comment on the move on the board, or ordinary chat again. */
 function AboutTag({ game, shown, about, onAbout }: { game: Game; shown: number; about: number | null; onAbout: (ply: number | null) => void }) {
@@ -280,12 +318,14 @@ interface RowProps {
   readonly message: Message;
   readonly follows: boolean;
   readonly chosen: boolean;
+  /** Whether the moves stand between the messages. Then only a comment needs to say which one it is about. */
+  readonly movesShown: boolean;
   readonly onTap: (event: MouseEvent) => void;
   /** What stands above the message in the list. */
   readonly children: ReactNode;
 }
 
-function MessageRow({ live, state, game, message, follows, chosen, onTap, children }: RowProps) {
+function MessageRow({ live, state, game, message, follows, chosen, movesShown, onTap, children }: RowProps) {
   const { id, member, text, at, about, replyTo, reactions } = message;
   const moment = momentOf(message);
   const isPast = game !== null && moment !== null && moment < game.moves.length;
@@ -299,7 +339,7 @@ function MessageRow({ live, state, game, message, follows, chosen, onTap, childr
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-            {game && !follows && (about !== null || isPast) && <When move={game.moves[moment! - 1]} comment={about !== null} />}
+            {game && !follows && (about !== null || (isPast && !movesShown)) && <When move={game.moves[moment! - 1]} comment={about !== null} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
