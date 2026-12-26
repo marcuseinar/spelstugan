@@ -375,9 +375,9 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
   .table:has(textarea:focus) :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
 }
 .composer .icon-button { width: 46px; min-height: 46px; background: var(--pine); color: var(--on-pine); }
-.field { flex: 1; min-width: 0; display: flex; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
-.field:has(textarea:focus-visible) { outline: 2px solid var(--pine); outline-offset: -1px; }
-.field textarea:focus-visible { outline: none; }
+.composer .field { flex: 1; min-width: 0; display: flex; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
+.composer .field:has(textarea:focus-visible) { outline: 2px solid var(--pine); outline-offset: -1px; }
+.composer .field textarea:focus-visible { outline: none; }
 .about { position: relative; flex: none; max-width: 45%; min-height: 28px; margin: 8px 0 0 9px; padding: 0 9px; border: 1.5px dashed var(--edge); border-radius: 999px; background: none; color: var(--quiet); font-size: 14px; white-space: nowrap; }
 .about::before { content: ''; position: absolute; inset: -10px -6px -10px -11px; } /* Easier to hit than it looks. */
 .about[aria-pressed='true'] { border: 0; background: var(--pine); color: var(--on-pine); }
