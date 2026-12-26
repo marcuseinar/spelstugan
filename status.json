@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Rename a group you started, or pick who can help run it.",
-  "detail": "Tap the name of the group, then Edit group.",
+  "ask": "Open a chess game you have going, and tap an old message.",
+  "detail": "The board should jump to that moment. Next up is the climbing game.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
