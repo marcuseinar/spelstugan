@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spelstugan-next",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-08-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "GROUPS", "class_name": "Group" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Group"] }],
+  // Data stays in the EU. That only exists on Cloudflare itself, so local runs turn it off.
+  "vars": { "JURISDICTION": "eu" },
+  // Off on purpose: request logs are personal data we don't need.
+  "observability": { "enabled": false }
+}

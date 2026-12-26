@@ -1,0 +1,117 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ChannelView } from './ChannelView';
+import { AddChannelDialog, InviteDialog, YouDialog } from './dialogs';
+import { DeadEnd } from './entry';
+import type { LiveGroup } from './live';
+import { useLiveGroup } from './live';
+import { go } from './route';
+import type { GroupState } from './state';
+import { Avatar, IconButton } from './ui';
+
+const WIDE = matchMedia('(min-width: 700px)');
+
+function useWide(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      WIDE.addEventListener('change', changed);
+      return () => WIDE.removeEventListener('change', changed);
+    },
+    () => WIDE.matches,
+  );
+}
+
+export function GroupScreen({ id, channel: chosen }: { id: string; channel: number | null }) {
+  const [live, state] = useLiveGroup(id);
+  const wide = useWide();
+  const unread = state.channels.reduce((sum, channel) => sum + channel.unread, 0);
+
+  useEffect(() => {
+    document.title = `${unread > 0 ? `(${unread}) ` : ''}${state.name || 'Spelstugan'}`;
+    return () => void (document.title = 'Spelstugan');
+  }, [unread, state.name]);
+  useEffect(() => {
+    if (state.ended === 'left') go('/', { replace: true });
+  }, [state.ended]);
+
+  if (state.ended === 'not-signed-in') {
+    return <DeadEnd reason="You're not signed in to this group here. Open your invite link, or use the link from “Use on another device” where you are signed in." />;
+  }
+  if (state.ended === 'no-group') return <DeadEnd reason="This group doesn't exist any more." />;
+  if (state.session === 0) return <main className="page"><p className="quiet">Opening your group.</p></main>;
+
+  const open = state.channels.find((channel) => channel.id === chosen) ?? (wide ? state.channels[0] : undefined);
+  return (
+    <div className="group">
+      {(wide || !open) && <Sidebar live={live} state={state} open={open?.id} />}
+      {open && <ChannelView key={open.id} live={live} state={state} channel={open} back={wide ? null : `/g/${id}`} />}
+      <Notice live={live} state={state} />
+    </div>
+  );
+}
+
+type Open = 'invite' | 'channel' | 'you' | null;
+
+function Sidebar({ live, state, open }: { live: LiveGroup; state: GroupState; open: number | undefined }) {
+  const [dialog, setDialog] = useState<Open>(null);
+  const close = (): void => setDialog(null);
+  const you = state.members.find(({ id }) => id === state.you);
+  const people = state.members.filter(({ name }) => name !== null);
+  const props = { live, state, onClose: close };
+
+  return (
+    <nav className="sidebar" aria-label={state.name}>
+      <header>
+        <h1>{state.name}</h1>
+        <button type="button" onClick={() => setDialog('invite')}>Invite</button>
+      </header>
+      <section>
+        <div className="heading">
+          <h2>Channels</h2>
+          <IconButton icon="add" label="New channel" onClick={() => setDialog('channel')} />
+        </div>
+        <ul>
+          {state.channels.map(({ id, name, unread }) => (
+            <li key={id}>
+              <button type="button" className={unread > 0 ? 'row unread' : 'row'} aria-current={id === open ? 'page' : undefined} onClick={() => go(`/g/${live.id}/${id}`)}>
+                <span aria-hidden="true" className="hash">#</span>
+                <span className="grow">{name}</span>
+                {unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <div className="heading"><h2>People</h2></div>
+        <ul>
+          {people.map((member) => (
+            <li key={member.id} className="row">
+              <Avatar member={member} />
+              <span className="grow">{member.name}{member.id === state.you && <span className="quiet"> (you)</span>}</span>
+              {state.online.includes(member.id) && <span className="here">Here now</span>}
+            </li>
+          ))}
+        </ul>
+        {people.length === 1 && <p className="quiet hint">It's just you so far. Invite someone to talk to.</p>}
+      </section>
+      <footer>
+        <button type="button" className="row" onClick={() => setDialog('you')}>
+          <Avatar member={you} />
+          <span className="grow">You and this device</span>
+        </button>
+      </footer>
+      {dialog === 'invite' && <InviteDialog {...props} />}
+      {dialog === 'channel' && <AddChannelDialog {...props} />}
+      {dialog === 'you' && <YouDialog {...props} />}
+    </nav>
+  );
+}
+
+function Notice({ live, state }: { live: LiveGroup; state: GroupState }) {
+  useEffect(() => {
+    if (state.notice === null) return;
+    const timer = setTimeout(() => live.apply({ type: 'notice', text: null }), 6000);
+    return () => clearTimeout(timer);
+  }, [live, state.notice]);
+  return <div className="notice" role="status">{state.notice ?? (state.connected ? null : 'Reconnecting')}</div>;
+}

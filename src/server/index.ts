@@ -1,0 +1,108 @@
+import { LIMITS } from '../shared/protocol';
+import type { Entry, Group } from './group';
+import { cleanLine } from './input';
+import { randomCode } from './secrets';
+
+export { Group } from './group';
+
+export interface Env {
+  readonly GROUPS: DurableObjectNamespace<Group>;
+  readonly JURISDICTION: string;
+}
+
+const GROUP_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/(invite|join|device|live)$/;
+const LOGIN_COOKIE = /(?:^|;\s*)__Host-login-([a-z0-9]{12})=([a-z0-9]{32})(?=;|$)/g;
+const LOGIN_LIFETIME = 400 * 24 * 60 * 60; // the longest a browser will keep a cookie
+const LARGEST_BODY = 2000;
+const MOST_GROUPS = 40; // a free Worker may ask 50 others per request
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    // Everything here changes something or opens a live connection, so only our own pages may ask.
+    if (request.headers.get('origin') !== url.origin) return problem(403, 'Open the app itself to do that.');
+
+    if (url.pathname === '/api/groups' && request.method === 'POST') return startGroup(request, env);
+
+    if (url.pathname === '/api/groups/mine' && request.method === 'POST') return myGroups(request, env);
+
+    const [, id, action] = GROUP_ROUTE.exec(url.pathname) ?? [];
+    if (id === undefined) return problem(404, 'There is nothing here.');
+    const group = groupWith(env, id);
+
+    if (action === 'live') {
+      if (request.headers.get('upgrade') !== 'websocket') return problem(426, 'This address is for live connections.');
+      return group.fetch(new Request(request, { headers: { upgrade: 'websocket', 'x-login': loginsOf(request).get(id) ?? '' } }));
+    }
+
+    if (request.method !== 'POST') return problem(405, 'That is not possible here.');
+    const body = await readBody(request);
+    const code = typeof body?.code === 'string' ? body.code : '';
+
+    if (action === 'invite') {
+      const preview = await group.preview(code, loginsOf(request).get(id) ?? '');
+      return preview === null ? problem(404, 'This invite no longer works. Ask for a new link.') : Response.json(preview);
+    }
+    if (action === 'device') return signedIn(id, await group.addDevice(code));
+
+    const name = cleanLine(body?.name, LIMITS.name);
+    if (name === null) return problem(400, `Pick a name of up to ${LIMITS.name} characters.`);
+    return signedIn(id, await group.join(code, name));
+  },
+} satisfies ExportedHandler<Env>;
+
+async function startGroup(request: Request, env: Env): Promise<Response> {
+  const body = await readBody(request);
+  const groupName = cleanLine(body?.group, LIMITS.groupName);
+  const name = cleanLine(body?.name, LIMITS.name);
+  if (groupName === null || name === null) return problem(400, 'Give the group a name, and yourself one too.');
+  const id = randomCode(12);
+  return signedIn(id, await groupWith(env, id).create(groupName, name));
+}
+
+/** The groups this browser is signed in to. Logins that no longer work are cleared away. */
+async function myGroups(request: Request, env: Env): Promise<Response> {
+  const headers = new Headers();
+  const groups = await Promise.all(
+    [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => {
+      const name = await groupWith(env, id).nameFor(login);
+      if (name === null) headers.append('set-cookie', loginCookie(id, '', 0));
+      return { id, name };
+    }),
+  );
+  return Response.json(groups.filter((group) => group.name !== null), { headers });
+}
+
+function groupWith(env: Env, id: string): DurableObjectStub<Group> {
+  // Local tools can't pin data to a region, so only the deployed app asks for it.
+  const groups = env.JURISDICTION ? env.GROUPS.jurisdiction(env.JURISDICTION as DurableObjectJurisdiction) : env.GROUPS;
+  return groups.get(groups.idFromName(id));
+}
+
+function signedIn(id: string, entry: Entry): Response {
+  if ('refused' in entry) return problem(409, entry.refused);
+  return Response.json({ id }, { headers: { 'set-cookie': loginCookie(id, entry.token, LOGIN_LIFETIME) } });
+}
+
+function loginCookie(id: string, login: string, lifetime: number): string {
+  return `__Host-login-${id}=${login}; Path=/; Max-Age=${lifetime}; HttpOnly; Secure; SameSite=Strict`;
+}
+
+/** Group id to login, for every group this browser is signed in to. */
+function loginsOf(request: Request): Map<string, string> {
+  const cookies = request.headers.get('cookie') ?? '';
+  return new Map(Array.from(cookies.matchAll(LOGIN_COOKIE), ([, id, login]) => [id as string, login as string]));
+}
+
+async function readBody(request: Request): Promise<Record<string, unknown> | null> {
+  const raw = await request.text();
+  if (raw.length > LARGEST_BODY) return null;
+  try {
+    const body: unknown = JSON.parse(raw);
+    return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const problem = (status: number, reason: string): Response => Response.json({ reason }, { status });
