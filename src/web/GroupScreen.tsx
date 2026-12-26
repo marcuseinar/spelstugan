@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChannelView } from './ChannelView';
 import { DeadEnd } from './entry';
 import { GroupHome } from './GroupHome';
@@ -37,7 +37,7 @@ export function GroupScreen({ id, channel: chosen }: { id: string; channel: numb
     return <DeadEnd reason="You're not signed in to this group here. Open your invite link, or use the link from “Use on another device” where you are signed in." />;
   }
   if (state.ended === 'no-group') return <DeadEnd reason="This group doesn't exist any more." />;
-  if (state.session === 0) return <Opening />;
+  if (state.you === 0) return <Opening />;
 
   const open = state.channels.find((channel) => channel.id === chosen) ?? (wide ? state.channels.find(({ game }) => !game) : undefined);
   return (
@@ -60,11 +60,19 @@ function Opening() {
   );
 }
 
+const WORTH_TELLING = 2_000;
+
 function Notice({ live, state }: { live: LiveGroup; state: GroupState }) {
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    if (state.connected) return setLost(false);
+    const timer = setTimeout(() => setLost(true), WORTH_TELLING);
+    return () => clearTimeout(timer);
+  }, [state.connected]);
   useEffect(() => {
     if (state.notice === null) return;
     const timer = setTimeout(() => live.apply({ type: 'notice', text: null }), 6000);
     return () => clearTimeout(timer);
   }, [live, state.notice]);
-  return <div className="notice" role="status">{state.notice ?? (state.connected ? null : 'Reconnecting')}</div>;
+  return <div className="notice" role="status">{state.notice ?? (lost ? 'Reconnecting' : null)}</div>;
 }

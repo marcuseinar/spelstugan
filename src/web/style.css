@@ -70,6 +70,7 @@ input { scroll-margin-block: 16px 84px; } /* Above a keyboard, room for the butt
 /* Windows: lit while someone is here */
 .face { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font: 700 17px/1 var(--display); background: var(--face); color: #fff; }
 .face.small { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; }
+.face.tiny { width: 19px; height: 19px; border-radius: 6px; font-size: 10px; }
 .face.large { width: 50px; height: 50px; border-radius: 15px; font-size: 20px; }
 .face.dark { background: color-mix(in oklab, var(--face) 16%, var(--unlit)); color: light-dark(color-mix(in oklab, var(--face) 85%, #000), color-mix(in oklab, var(--face) 35%, #fff)); }
 .face.lit { box-shadow: 0 0 0 2px var(--behind, var(--ground)), 0 0 0 4.5px var(--lamp), 0 0 14px 4px #ffd36b55; }
@@ -131,6 +132,7 @@ li + li > .conversation::before { content: ''; position: absolute; inset: 0 8px 
 .conversation[aria-current]::before, li:has([aria-current]) + li > .conversation::before { display: none; }
 .conversation strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .latest { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); font-size: 15px; }
+.latest em { color: var(--pine); font-style: normal; font-weight: 600; }
 .unread .latest { color: var(--ink); }
 .unread strong, .unread b { font-weight: 750; }
 .tile, .conversation .mini-board { flex: none; width: 50px; height: 50px; border-radius: 14px; }
@@ -168,13 +170,55 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .empty { padding: 32px 0; }
 .day { padding: 20px 0 4px; text-align: center; color: var(--quiet); }
 .day h2 { font: 600 13px/1.4 'Figtree Variable', system-ui, sans-serif; }
-.message { padding-top: 14px; display: flex; gap: 12px; }
-.message.follows, .message.waiting-to-send { padding: 4px 0 0 50px; }
+.message { position: relative; margin-top: 14px; border-radius: 12px; display: flex; gap: 12px; }
+.message.follows, .message.waiting-to-send { margin-top: 4px; padding-left: 50px; }
 .body { flex: 1; min-width: 0; }
 .who { color: var(--quiet); font-size: 14px; }
 .who strong { color: var(--ink); font-size: 15px; }
 .body p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .waiting-to-send p { opacity: 0.6; }
+.message.chosen { background: var(--soft); box-shadow: 0 0 0 6px var(--soft); }
+.new { padding: 16px 0 0; display: flex; align-items: center; gap: 10px; color: var(--pine); font: 700 13px/1.4 var(--display); }
+.new::before, .new::after { content: ''; flex: 1; border-top: 1.5px solid currentColor; opacity: 0.5; }
+.new + .message { margin-top: 8px; }
+.quoted { display: block; min-width: 0; padding-left: 10px; border-left: 3px solid var(--pine); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--quiet); font-size: 15px; font-weight: 400; text-align: left; }
+.quoted b { color: var(--ink); }
+.to-quoted { max-width: 100%; min-height: 30px; margin: 2px 0; padding: 0; border-radius: 4px; background: none; }
+.to-quoted:disabled { opacity: 1; }
+.reactions { padding: 5px 0 2px; display: flex; flex-wrap: wrap; gap: 6px; }
+.reactions button { min-height: 32px; padding: 0 8px; gap: 5px; border: 1.5px solid transparent; border-radius: 11px; font-size: 16px; }
+.reactions button[aria-pressed='true'] { border-color: var(--pine); }
+.reactions span:last-child:not(.face) { font-size: 13px; }
+.writing { justify-self: start; display: flex; align-items: center; gap: 8px; color: var(--quiet); font-size: 15px; animation: appear 0.25s var(--glide); }
+.dots { display: flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: breathe 0.6s infinite alternate ease-in-out; }
+.dots i:nth-child(2) { animation-delay: 0.2s; }
+.dots i:nth-child(3) { animation-delay: 0.4s; }
+.to-latest { position: relative; flex: none; height: 0; }
+.to-latest button { position: absolute; z-index: 1; right: 14px; bottom: 12px; width: 44px; padding: 0; border-radius: 50%; background: var(--surface); box-shadow: var(--raised); animation: appear 0.2s var(--glide); }
+.answering { flex: none; padding: 8px 14px 0 16px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.answering .quoted { flex: 1; }
+.answering .icon-button { margin: -4px 0; }
+
+/* What you can do with a message */
+.options { position: absolute; top: 0; right: 0; width: 40px; min-height: 32px; padding: 0; border-radius: 10px; background: var(--surface); color: var(--quiet); box-shadow: var(--raised); opacity: 0; }
+.options:focus-visible { opacity: 1; }
+@media (hover: hover) { .message:hover .options { opacity: 1; } }
+@media (pointer: coarse) {
+  .options { pointer-events: none; }
+  .message { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+}
+.menu-place { z-index: 3; }
+.menu-backdrop { position: fixed; z-index: 2; inset: 0; background: #0b141040; transition: opacity 0.15s; }
+.menu { width: 292px; padding: 8px; border: 1px solid light-dark(#0000, var(--line)); border-radius: 22px; background: var(--surface); box-shadow: 0 10px 40px #0005; outline: 0; transform-origin: var(--transform-origin); transition: scale 0.18s var(--glide), opacity 0.15s; }
+.menu[data-starting-style], .menu[data-ending-style] { scale: 0.92; opacity: 0; }
+.menu-backdrop[data-starting-style], .menu-backdrop[data-ending-style] { opacity: 0; }
+.picks { padding-bottom: 6px; display: flex; }
+.pick { flex: 1; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; line-height: 1; cursor: pointer; }
+.choice { min-height: 48px; padding: 0 14px; border-radius: 14px; display: flex; align-items: center; gap: 14px; font-weight: 550; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.choice .icon { color: var(--quiet); }
+.choice.bad, .choice.bad .icon { color: var(--bad); }
+.pick[data-highlighted], .choice[data-highlighted], .pick.yours { background: var(--soft); outline: 0; }
 
 /* A game: the board above its chat, or beside it when there is room */
 .table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -221,7 +265,8 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
   .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); }
   .table:has(textarea:focus) .game { --board: min(45cqw, 100cqh - 122px - env(safe-area-inset-top)); border: 0; }
   .table:has(textarea:focus) .talk { display: contents; }
-  .table:has(textarea:focus) .composer { grid-column: 1 / -1; }
+  .table:has(textarea:focus):has(.answering) .game { --board: min(45cqw, 100cqh - 164px - env(safe-area-inset-top)); }
+  .table:has(textarea:focus) :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
 }
 .composer .icon-button { width: 46px; min-height: 46px; background: var(--pine); color: var(--on-pine); }
 /* The hidden copy of the text gives the field its height, in every browser. */
@@ -231,7 +276,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .grows::after, .grows textarea { grid-area: 1 / 1; min-height: 46px; max-height: 30dvh; padding: 10px 16px; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
 .grows::after { overflow: hidden; }
 
-.notice { position: absolute; z-index: 1; bottom: calc(84px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 16px; background: var(--ink); color: var(--ground); font-size: 15px; animation: appear 0.25s var(--glide); }
+.notice { position: absolute; z-index: 2; top: calc(8px + env(safe-area-inset-top)); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 16px; background: var(--ink); color: var(--ground); font-size: 15px; animation: appear 0.25s var(--glide); }
 .notice:empty { display: none; }
 
 /* Dialogs: a sheet within reach of a thumb on a phone, resting on the keyboard when there is one */

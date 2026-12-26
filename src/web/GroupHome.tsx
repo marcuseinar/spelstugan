@@ -11,7 +11,7 @@ import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { go } from './route';
 import type { GroupState } from './state';
-import { isYourTurn, lastActive, nameFor, titleOf } from './state';
+import { isYourTurn, lastActive, nameFor, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { shortly } from './words';
 
@@ -137,6 +137,8 @@ function Conversation({ state, channel, current, onOpen }: { state: GroupState; 
 /** The one line that says most: something new to read, else how the game stands. */
 function latestIn(state: GroupState, channel: Channel): ReactNode {
   const { game, last, unread } = channel;
+  const writing = writingIn(state, channel.id);
+  if (writing !== null) return <em>{writing}</em>;
   // Against Bo, what Bo says needs no name.
   const known = game && isPlayer(game, state.you) && last?.member === opponentOf(game, state.you);
   const message = last && <>{!known && <b>{nameFor(state, last.member)} </b>}{last.text}</>;

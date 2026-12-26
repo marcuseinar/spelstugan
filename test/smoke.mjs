@@ -51,6 +51,12 @@ anna.send({ type: 'say', channel: 1, text: 'Hello Bo', nonce: 'smoke' });
 const { message } = await step('Bo hears Anna', bo.next('said'));
 if (message.text !== 'Hello Bo') throw new Error(`Bo heard "${message.text}".`);
 
+bo.send({ type: 'react', message: message.id, emoji: '👍' });
+await step('Anna sees his reaction', anna.next('reacted'));
+bo.send({ type: 'say', channel: 1, text: 'Hello Anna', nonce: 'smoke', replyTo: message.id });
+const { message: answer } = await step('Anna gets his reply', anna.next('said'));
+if (answer.replyTo?.text !== 'Hello Bo') throw new Error('The reply lost what it answers.');
+
 anna.send({ type: 'new-game', against: 2 });
 const { channel } = await step('Anna starts a game against Bo', bo.next('channel'));
 const [white, other] = channel.game.white === 1 ? [anna, bo] : [bo, anna];

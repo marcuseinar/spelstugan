@@ -1,5 +1,5 @@
 import type { Command } from '../shared/protocol';
-import { LIMITS } from '../shared/protocol';
+import { LIMITS, REACTIONS } from '../shared/protocol';
 
 /** One line of visible text of a sensible length, or null. */
 export function cleanLine(value: unknown, max: number): string | null {
@@ -33,8 +33,16 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
     case 'say': {
       const text = cleanText(input.text);
       const usable = isId(channel) && text !== null && typeof nonce === 'string' && nonce.length > 0 && nonce.length <= 40;
-      return usable ? { type, channel, text, nonce } : null;
+      if (!usable) return null;
+      return isId(input.replyTo) ? { type, channel, text, nonce, replyTo: input.replyTo } : { type, channel, text, nonce };
     }
+    case 'react': {
+      const { emoji } = input;
+      const known = emoji === null || (typeof emoji === 'string' && REACTIONS.includes(emoji));
+      return isId(message) && known ? { type, message, emoji } : null;
+    }
+    case 'typing':
+      return isId(channel) ? { type, channel } : null;
     case 'delete':
       return isId(message) ? { type, message } : null;
     case 'history':

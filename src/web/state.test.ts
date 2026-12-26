@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { newGame, play } from '../shared/chess';
 import type { GroupEvent, Message } from '../shared/protocol';
 import type { GroupState, LocalEvent } from './state';
-import { EMPTY, isYourTurn, reduce, titleOf } from './state';
+import { pack, unpack } from './kept';
+import { EMPTY, isYourTurn, reduce, titleOf, writingIn } from './state';
 
-const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id });
+const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id, replyTo: null, reactions: [] });
 const said = (id: number, member = 2, nonce = `n${id}`): GroupEvent => ({ type: 'said', message: message(id, member), nonce });
 const page = (ids: number[], before?: number): GroupEvent => ({
   type: 'history', channel: 1, more: true, messages: ids.map((id) => message(id)), ...(before === undefined ? {} : { before }),
@@ -14,8 +15,8 @@ const welcome: GroupEvent = {
   type: 'welcome', you: 1, name: 'Friday games', invite: 'abc', online: [1],
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
   channels: [
-    { id: 1, name: 'general', unread: 0, game: null, last: null },
-    { id: 2, name: '', unread: 0, game: newGame(2, 1), last: null },
+    { id: 1, name: 'general', unread: 0, read: 0, game: null, last: null },
+    { id: 2, name: '', unread: 0, read: 0, game: newGame(2, 1), last: null },
   ],
 };
 
@@ -38,7 +39,7 @@ describe('what a phone shows', () => {
   });
 
   it('keeps what you wrote until the server has it, also across a lost connection', () => {
-    const waiting = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x' } }, { type: 'disconnected' }, welcome);
+    const waiting = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null } }, { type: 'disconnected' }, welcome);
     expect(waiting.pending).toHaveLength(1);
     // Someone else's message can't confirm yours, even with the same nonce.
     expect(reduce(waiting, said(1, 2, 'x')).pending).toHaveLength(1);
@@ -46,7 +47,7 @@ describe('what a phone shows', () => {
   });
 
   it('marks a refused message instead of losing it', () => {
-    const state = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x' } }, { type: 'refused', reason: 'Slow down', nonce: 'x' });
+    const state = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null } }, { type: 'refused', reason: 'Slow down', nonce: 'x' });
     expect(state.pending[0]?.refused).toBe('Slow down');
     expect(state.notice).toBeNull();
   });
@@ -62,5 +63,41 @@ describe('what a phone shows', () => {
     const state = after(page([1, 2]), { type: 'deleted', channel: 1, messages: [1], last: null }, { type: 'member', member: { id: 2, name: null } });
     expect(shown(state)).toEqual([2]);
     expect(state.members.find(({ id }) => id === 2)?.name).toBeNull();
+  });
+
+  it('remembers how far you had read', () => {
+    const read = (state: GroupState) => state.channels[0]?.read;
+    expect(read(after(said(1), said(2)))).toBe(0);
+    expect(read(after(said(1), said(2), { type: 'read', channel: 1 }, said(3)))).toBe(2);
+    expect(read(after(said(1), said(2, 1)))).toBe(2);
+  });
+
+  it('shows reactions, and drops a quote when what it quotes is deleted', () => {
+    const answer: GroupEvent = { type: 'said', nonce: 'a', message: { ...message(3), replyTo: { id: 1, member: 2, text: 'Message 1' } } };
+    const state = after(page([1, 2]), answer, { type: 'reacted', channel: 1, message: 2, reactions: [{ member: 1, emoji: '🔥' }] });
+    expect(state.threads[1]?.messages.map(({ reactions }) => reactions.length)).toEqual([0, 1, 0]);
+    expect(state.threads[1]?.messages[2]?.replyTo?.id).toBe(1);
+    const gone = reduce(state, { type: 'deleted', channel: 1, messages: [1], last: null });
+    expect(gone.threads[1]?.messages[1]?.replyTo).toBeNull();
+  });
+
+  it('says who is writing until they are done', () => {
+    const typing: GroupEvent = { type: 'typing', channel: 1, member: 2 };
+    expect(writingIn(after(typing, typing), 1)).toBe('Bo is writing');
+    expect(writingIn(after(typing), 2)).toBeNull();
+    expect(writingIn(after(typing, said(1)), 1)).toBeNull();
+    expect(writingIn(after(typing, { type: 'stopped-typing', channel: 1, member: 2 }), 1)).toBeNull();
+    expect(writingIn(after(typing, { type: 'disconnected' }), 1)).toBeNull();
+  });
+
+  it('opens with the latest it saw and what you had not sent yet, but no sign-in code', () => {
+    const many = Array.from({ length: 60 }, (_, index) => index + 1);
+    const state = after(page(many), { type: 'device-code', code: 'secret' }, { type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null } });
+    const kept = pack(state);
+    expect(kept).not.toContain('secret');
+    const opened = unpack(kept);
+    expect(shown(opened)).toEqual(many.slice(10));
+    expect(opened).toMatchObject({ you: 1, connected: false, name: 'Friday games', pending: [{ text: 'Hi' }] });
+    expect([unpack(null), unpack('nonsense'), unpack('{"version":0,"you":1}')]).toEqual([EMPTY, EMPTY, EMPTY]);
   });
 });

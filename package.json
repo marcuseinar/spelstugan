@@ -11,6 +11,7 @@
     "smoke": "node test/smoke.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.10.0",
     "@fontsource-variable/familjen-grotesk": "^6.0.0",
     "@fontsource-variable/figtree": "^6.0.0",
     "chess.js": "^1.4.0",

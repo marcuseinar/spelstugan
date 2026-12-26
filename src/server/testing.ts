@@ -50,8 +50,8 @@ export class Phone {
     }
   }
 
-  async say(text: string, channel = 1, nonce: string = crypto.randomUUID()): Promise<Of<'said'>['message']> {
-    this.send({ type: 'say', channel, text, nonce });
+  async say(text: string, channel = 1, nonce: string = crypto.randomUUID(), replyTo?: number): Promise<Of<'said'>['message']> {
+    this.send({ type: 'say', channel, text, nonce, replyTo });
     for (;;) {
       const said = await this.next('said');
       if (said.nonce === nonce) return said.message;

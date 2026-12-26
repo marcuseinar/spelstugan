@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { Command, GroupEvent } from '../shared/protocol';
 import { CLOSED } from '../shared/protocol';
-import type { Ended, GroupState, LocalEvent } from './state';
-import { EMPTY, reduce } from './state';
+import { forget, keep, recall } from './kept';
+import type { Ended, GroupState, LocalEvent, Pending, Writer } from './state';
+import { reduce } from './state';
 
 const HEARTBEAT = 25_000;
 const PATIENCE = 6_000;
 const LONGEST_WAIT = 15_000;
+const KEEP_AFTER = 1_000;
+const TYPING_LASTS = 5_000;
 const ENDINGS: Readonly<Record<number, Ended>> = {
   [CLOSED.notSignedIn]: 'not-signed-in',
   [CLOSED.noGroup]: 'no-group',
@@ -15,14 +18,19 @@ const ENDINGS: Readonly<Record<number, Ended>> = {
 
 /** A group as this device knows it, kept up to date over a connection that comes and goes. */
 export class LiveGroup {
-  private state = EMPTY;
+  private state: GroupState;
   private socket: WebSocket | null = null;
   private attempts = 0;
   private retry = 0;
   private doubt = 0;
+  private keeping = 0;
+  private readonly typists = new Map<string, number>();
   private readonly listeners = new Set<() => void>();
 
-  constructor(readonly id: string) {}
+  /** Starts from what this device last saw, so there is something to look at right away. */
+  constructor(readonly id: string) {
+    this.state = recall(id);
+  }
 
   readonly current = (): GroupState => this.state;
 
@@ -35,6 +43,7 @@ export class LiveGroup {
   readonly run = (): (() => void) => {
     const checkNow = (): void => {
       if (document.visibilityState === 'visible') this.check();
+      else this.keepNow();
     };
     const heartbeat = setInterval(checkNow, HEARTBEAT);
     document.addEventListener('visibilitychange', checkNow);
@@ -44,6 +53,7 @@ export class LiveGroup {
       clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', checkNow);
       removeEventListener('online', checkNow);
+      this.keepNow();
       this.drop();
     };
   };
@@ -53,14 +63,38 @@ export class LiveGroup {
     else this.apply({ type: 'notice', text: "You're offline right now. Try again in a moment." });
   }
 
-  say(channel: number, text: string, nonce: string = crypto.randomUUID()): void {
-    this.apply({ type: 'saying', pending: { channel, text, nonce } });
-    if (this.state.connected) this.send({ type: 'say', channel, text, nonce });
+  say({ channel, text, nonce, replyTo }: Pending): void {
+    this.apply({ type: 'saying', pending: { channel, text, nonce, replyTo } });
+    if (this.state.connected) this.send({ type: 'say', channel, text, nonce, replyTo: replyTo?.id });
+  }
+
+  react(message: number, emoji: string | null): void {
+    this.send({ type: 'react', message, emoji });
+  }
+
+  /** Not worth a complaint when offline. */
+  typing(channel: number): void {
+    if (this.state.connected) this.send({ type: 'typing', channel });
   }
 
   readonly apply = (event: GroupEvent | LocalEvent): void => {
     this.state = reduce(this.state, event);
+    if (event.type === 'typing') this.expectMoreFrom(event);
+    this.keeping ||= window.setTimeout(this.keepNow, KEEP_AFTER);
     for (const listener of this.listeners) listener();
+  };
+
+  private expectMoreFrom({ channel, member }: Writer): void {
+    const writer = `${channel} ${member}`;
+    clearTimeout(this.typists.get(writer));
+    this.typists.set(writer, window.setTimeout(() => this.apply({ type: 'stopped-typing', channel, member }), TYPING_LASTS));
+  }
+
+  private readonly keepNow = (): void => {
+    clearTimeout(this.keeping);
+    this.keeping = 0;
+    if (this.state.ended) forget(this.id);
+    else if (this.state.you !== 0) keep(this.id, this.state);
   };
 
   private connect(): void {
@@ -73,7 +107,7 @@ export class LiveGroup {
       if (data === 'pong') return;
       const event = JSON.parse(data as string) as GroupEvent;
       this.apply(event);
-      if (event.type === 'welcome') this.sendWaiting();
+      if (event.type === 'welcome') this.catchUp();
     };
     socket.onclose = ({ code }) => {
       const why = ENDINGS[code];
@@ -83,11 +117,11 @@ export class LiveGroup {
     };
   }
 
-  private sendWaiting(): void {
+  private catchUp(): void {
     this.attempts = 0;
-    for (const { channel, text, nonce, refused } of this.state.pending) {
-      if (refused === undefined) this.send({ type: 'say', channel, text, nonce });
-    }
+    // Every conversation we hold, also the ones not on screen: what a friend deleted must not live on here.
+    for (const channel of Object.keys(this.state.threads)) this.send({ type: 'history', channel: Number(channel) });
+    for (const message of this.state.pending) if (message.refused === undefined) this.say(message);
   }
 
   /** Phones drop connections without saying so. Ask for a sign of life, and start over if none comes. */

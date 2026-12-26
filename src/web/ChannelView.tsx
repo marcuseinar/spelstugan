@@ -1,18 +1,19 @@
-import type { ReactNode } from 'react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { Channel, Message } from '../shared/protocol';
+import type { ReactNode, RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
+import { Face } from './art';
 import { GamePanel } from './GamePanel';
 import type { LiveGroup } from './live';
-import { Face } from './art';
+import { MenuButton, MessageMenu } from './MessageMenu';
 import { goBack } from './route';
 import type { GroupState } from './state';
-import { memberWith, nameFor, titleOf } from './state';
-import { IconButton } from './ui';
+import { memberWith, nameFor, titleOf, writingIn } from './state';
+import { Icon, IconButton } from './ui';
 import { dayOf, listOf, timeOf } from './words';
 
-
 const SAME_BREATH = 5 * 60_000;
+const TELL_TYPING_EVERY = 3_000;
 const NO_KEYBOARD = matchMedia('(pointer: coarse)');
 
 function useVisible(): boolean {
@@ -25,6 +26,19 @@ function useVisible(): boolean {
   );
 }
 
+/** Marks a channel as read while you look at it. Returns the last message you had read when you began to look. */
+function useReading(live: LiveGroup, connected: boolean, { id, read, unread }: Channel): [number | null, () => void] {
+  const looking = useVisible() && connected;
+  const began = useRef(false);
+  const [line, setLine] = useState<number | null>(looking && unread > 0 ? read : null);
+  useEffect(() => {
+    if (looking && !began.current) setLine(unread > 0 ? read : null);
+    began.current = looking;
+    if (looking && unread > 0) live.send({ type: 'read', channel: id });
+  }, [live, looking, id, unread]);
+  return [line, () => setLine(null)];
+}
+
 interface Props {
   readonly live: LiveGroup;
   readonly state: GroupState;
@@ -34,19 +48,7 @@ interface Props {
 }
 
 export function ChannelView({ live, state, channel, back }: Props) {
-  const { session, connected } = state;
-  const visible = useVisible();
-  const [selected, setSelected] = useState<number | null>(null);
-  const thread = state.threads[channel.id];
-  const messages = thread?.messages ?? [];
   const title = titleOf(state, channel);
-  const pending = state.pending.filter((message) => message.channel === channel.id);
-
-  useEffect(() => live.send({ type: 'history', channel: channel.id }), [live, channel.id, session]);
-  useEffect(() => {
-    if (visible && connected && channel.unread > 0) live.send({ type: 'read', channel: channel.id });
-  }, [live, visible, connected, channel.id, channel.unread]);
-
   return (
     <main className="channel">
       <header>
@@ -56,55 +58,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
       </header>
       <div className="table">
         {channel.game && <GamePanel live={live} state={state} channel={channel.id} game={channel.game} />}
-        <div className="talk">
-          <div className="scroller">
-            <div className="thread">
-              {thread?.more && (
-                <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
-              )}
-              {thread && messages.length + pending.length === 0 && <p className="quiet empty">Nothing here yet. Say hello.</p>}
-              <ol role="log" aria-label={`Messages in ${title}`}>
-                {messages.map((message, index) => {
-                  const previous = messages[index - 1];
-                  const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
-                  const follows = !newDay && previous.member === message.member && message.at - previous.at < SAME_BREATH;
-                  const mine = message.member === state.you;
-                  return (
-                    <MessageRow
-                      key={message.id}
-                      message={message}
-                      state={state}
-                      follows={follows}
-                      day={newDay ? dayOf(message.at) : null}
-                      onTap={mine ? () => setSelected(selected === message.id ? null : message.id) : undefined}
-                    >
-                      {selected === message.id && (
-                        <button type="button" className="small" onClick={() => live.send({ type: 'delete', message: message.id })}>Delete</button>
-                      )}
-                    </MessageRow>
-                  );
-                })}
-                {pending.map(({ text, nonce, refused }) => (
-                  <li key={nonce} className="message waiting-to-send">
-                    <div className="body">
-                      <p>{text}</p>
-                      {refused === undefined ? (
-                        <span className="quiet">Sending</span>
-                      ) : (
-                        <span className="problem">
-                          {refused}{' '}
-                          <button type="button" className="small" onClick={() => live.say(channel.id, text, nonce)}>Try again</button>{' '}
-                          <button type="button" className="small" onClick={() => live.apply({ type: 'discard', nonce })}>Remove</button>
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
-          <Composer name={channel.game ? 'Say something' : `Message ${title}`} onSay={(text) => live.say(channel.id, text)} />
-        </div>
+        <Talk live={live} state={state} channel={channel} title={title} />
       </div>
     </main>
   );
@@ -123,44 +77,201 @@ function Here({ state }: { state: GroupState }) {
   );
 }
 
+const FAR_UP = 240;
+
+function Talk({ live, state, channel, title }: { live: LiveGroup; state: GroupState; channel: Channel; title: string }) {
+  const { connected } = state;
+  const scroller = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const [answering, setAnswering] = useState<Message | null>(null);
+  const [farUp, setFarUp] = useState(false);
+  const [line, clearLine] = useReading(live, connected, channel);
+  const thread = state.threads[channel.id];
+  const messages = thread?.messages ?? [];
+  const pending = state.pending.filter((message) => message.channel === channel.id);
+  const writing = writingIn(state, channel.id);
+  const firstNew = line === null ? undefined : messages.find(({ id, member }) => id > line && member !== state.you)?.id;
+
+  useEffect(() => {
+    if (connected && !thread) live.send({ type: 'history', channel: channel.id });
+  }, [live, connected, channel.id, thread === undefined]);
+
+  const toLatest = (behavior: ScrollBehavior): void => scroller.current?.scrollTo({ top: 0, behavior });
+  /** Starts you off where you stopped reading, when that is further up than fits. */
+  const showLine = useCallback((row: HTMLElement | null) => {
+    const top = scroller.current?.getBoundingClientRect().top ?? 0;
+    if (row && row.getBoundingClientRect().top < top) row.scrollIntoView({ block: 'start' });
+  }, []);
+  const say = (text: string): void => {
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo: answering && { id: answering.id, member: answering.member, text: answering.text } });
+    setAnswering(null);
+    clearLine();
+    toLatest('instant');
+  };
+
+  return (
+    <div className="talk">
+      <div className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
+        <div className="thread">
+          {thread?.more && (
+            <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
+          )}
+          {thread && messages.length + pending.length === 0 && <p className="quiet empty">Nothing here yet. Say hello.</p>}
+          <MessageMenu live={live} you={state.you} messages={messages} onReply={setAnswering} composer={composer}>
+            {(chosen) => (
+              <ol role="log" aria-label={`Messages in ${title}`}>
+                {messages.map((message, index) => {
+                  const previous = messages[index - 1];
+                  const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
+                  const isFirstNew = message.id === firstNew;
+                  const follows = !newDay && !isFirstNew && !message.replyTo && previous.member === message.member && message.at - previous.at < SAME_BREATH;
+                  return (
+                    <MessageRow key={message.id} live={live} state={state} message={message} follows={follows} chosen={message.id === chosen}>
+                      {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
+                      {isFirstNew && <li className="new" ref={showLine}><span>New</span></li>}
+                    </MessageRow>
+                  );
+                })}
+                {pending.map((message) => (
+                  <li key={message.nonce} className="message waiting-to-send">
+                    <div className="body">
+                      {message.replyTo && <Quoted state={state} quote={message.replyTo} />}
+                      <p>{message.text}</p>
+                      {message.refused === undefined ? (
+                        <span className="quiet">Sending</span>
+                      ) : (
+                        <span className="problem">
+                          {message.refused}{' '}
+                          <button type="button" className="small" onClick={() => live.say(message)}>Try again</button>{' '}
+                          <button type="button" className="small" onClick={() => live.apply({ type: 'discard', nonce: message.nonce })}>Remove</button>
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </MessageMenu>
+          {writing !== null && <p className="writing">{writing}<Dots /></p>}
+        </div>
+      </div>
+      {farUp && (
+        <div className="to-latest">
+          <button type="button" aria-label="To the latest message" onClick={() => toLatest('smooth')}><Icon of="down" /></button>
+        </div>
+      )}
+      {answering && (
+        <div className="answering">
+          <Quoted state={state} quote={answering} />
+          <IconButton icon="close" label="Don't reply to this" onClick={() => setAnswering(null)} />
+        </div>
+      )}
+      <Composer
+        name={channel.game ? 'Say something' : `Message ${title}`}
+        input={composer}
+        onSay={say}
+        onTyping={() => live.typing(channel.id)}
+        onEscape={() => setAnswering(null)}
+      />
+    </div>
+  );
+}
+
+const Dots = () => <span className="dots" aria-hidden="true"><i /><i /><i /></span>;
+
+function Quoted({ state, quote }: { state: GroupState; quote: Quote }) {
+  return (
+    <span className="quoted">
+      <b>{nameFor(state, quote.member)}</b> {quote.text}
+    </span>
+  );
+}
+
+function showMessage(id: number): void {
+  const row = document.querySelector(`[data-message="${id}"]`);
+  row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row?.animate([{ backgroundColor: 'var(--soft)' }, { backgroundColor: 'var(--soft)', offset: 0.6 }, {}], 1800);
+}
+
 interface RowProps {
-  readonly message: Message;
+  readonly live: LiveGroup;
   readonly state: GroupState;
+  readonly message: Message;
   readonly follows: boolean;
-  readonly day: string | null;
-  readonly onTap: (() => void) | undefined;
+  readonly chosen: boolean;
+  /** What stands above the message in the list. */
   readonly children: ReactNode;
 }
 
-function MessageRow({ message, state, follows, day, onTap, children }: RowProps) {
-  const author = memberWith(state, message.member);
-  const time = new Date(message.at);
+function MessageRow({ live, state, message, follows, chosen, children }: RowProps) {
+  const { id, member, text, at, replyTo, reactions } = message;
+  const author = memberWith(state, member);
+  const quotedIsHere = replyTo !== null && (state.threads[message.channel]?.messages.some((other) => other.id === replyTo.id) ?? false);
   return (
     <>
-      {day !== null && <li className="day"><h2>{day}</h2></li>}
-      <li className={follows ? 'message follows' : 'message'}>
+      {children}
+      <li className={`message${follows ? ' follows' : ''}${chosen ? ' chosen' : ''}`} data-message={id}>
         {!follows && <Face member={author} />}
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
-            <strong>{message.member === state.you ? author?.name : nameFor(state, message.member)}</strong> <time dateTime={time.toISOString()}>{timeOf(message.at)}</time>
+            <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
           </div>
-          <p onClick={onTap}>{withLinks(message.text)}</p>
-          {onTap && <button type="button" className="visually-hidden" onClick={onTap}>Options for your message</button>}
-          {children}
+          {replyTo && (
+            <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
+              <Quoted state={state} quote={replyTo} />
+            </button>
+          )}
+          <p>{withLinks(text)}</p>
+          {reactions.length > 0 && <Reactions state={state} reactions={reactions} onPick={(emoji) => live.react(id, emoji)} />}
         </div>
+        <MenuButton />
       </li>
     </>
   );
 }
 
-function Composer({ name, onSay }: { name: string; onSay: (text: string) => void }) {
+/** Among friends it matters who, so each reaction shows the faces behind it. Tap one to join in, or to take yours back. */
+function Reactions({ state, reactions, onPick }: { state: GroupState; reactions: readonly Reaction[]; onPick: (emoji: string | null) => void }) {
+  return (
+    <div className="reactions">
+      {[...Map.groupBy(reactions, ({ emoji }) => emoji)].map(([emoji, given]) => {
+        const yours = given.some(({ member }) => member === state.you);
+        const from = `${emoji} from ${listOf(given.map(({ member }) => nameFor(state, member)))}`;
+        return (
+          <button key={emoji} type="button" aria-pressed={yours} aria-label={from} title={from} onClick={() => onPick(yours ? null : emoji)}>
+            {emoji}
+            {given.slice(0, MOST_FACES).map(({ member }) => <Face key={member} member={memberWith(state, member)} size="tiny" />)}
+            {given.length > MOST_FACES && <span>+{given.length - MOST_FACES}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+interface ComposerProps {
+  readonly name: string;
+  readonly input: RefObject<HTMLTextAreaElement | null>;
+  readonly onSay: (text: string) => void;
+  readonly onTyping: () => void;
+  readonly onEscape: () => void;
+}
+
+function Composer({ name, input, onSay, onTyping, onEscape }: ComposerProps) {
   const [text, setText] = useState('');
-  const input = useRef<HTMLTextAreaElement>(null);
+  const told = useRef(0);
   const send = (): void => {
     if (text.trim() === '') return;
     onSay(text.trim());
     setText('');
+    told.current = 0;
     input.current?.focus();
+  };
+  const write = (next: string): void => {
+    setText(next);
+    if (next.trim() === '' || Date.now() - told.current < TELL_TYPING_EVERY) return;
+    told.current = Date.now();
+    onTyping();
   };
   return (
     <form
@@ -178,8 +289,9 @@ function Composer({ name, onSay }: { name: string; onSay: (text: string) => void
           maxLength={LIMITS.text}
           aria-label={name}
           placeholder={name}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => write(event.target.value)}
           onKeyDown={(event) => {
+            if (event.key === 'Escape') onEscape();
             // On a phone, return makes a new line; there is a send button right next to it.
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || NO_KEYBOARD.matches) return;
             event.preventDefault();

@@ -13,6 +13,8 @@ export interface Channel {
   /** Empty for a game, which is known by its players. */
   readonly name: string;
   readonly unread: number;
+  /** The newest message you had read, or 0. */
+  readonly read: number;
   readonly game: Game | null;
   readonly last: Last | null;
 }
@@ -26,7 +28,18 @@ export interface Message {
   readonly member: number;
   readonly text: string;
   readonly at: number;
+  /** What it answers, cut short. Null also when that has been deleted. */
+  readonly replyTo: Quote | null;
+  readonly reactions: readonly Reaction[];
 }
+
+export type Quote = Pick<Message, 'id' | 'member' | 'text'>;
+
+export interface Reaction {
+  readonly member: number;
+  readonly emoji: string;
+}
+export const REACTIONS: readonly string[] = ['👍', '❤️', '😂', '😮', '👏', '🔥'];
 
 /** A group seen from outside: who is in it, and who is here now. */
 export interface Glance {
@@ -49,7 +62,11 @@ export interface Mine extends Glance {
 }
 
 export type Command =
-  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string }
+  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined }
+  /** One each per message. Null takes yours back. */
+  | { readonly type: 'react'; readonly message: number; readonly emoji: string | null }
+  /** Sent now and then while someone writes. Never stored. */
+  | { readonly type: 'typing'; readonly channel: number }
   | { readonly type: 'delete'; readonly message: number }
   | { readonly type: 'history'; readonly channel: number; readonly before?: number }
   | { readonly type: 'read'; readonly channel: number }
@@ -83,6 +100,8 @@ export type GroupEvent =
     }
   | { readonly type: 'said'; readonly message: Message; readonly nonce: string }
   | { readonly type: 'deleted'; readonly channel: number; readonly messages: readonly number[]; readonly last: Last | null }
+  | { readonly type: 'reacted'; readonly channel: number; readonly message: number; readonly reactions: readonly Reaction[] }
+  | { readonly type: 'typing'; readonly channel: number; readonly member: number }
   | { readonly type: 'read'; readonly channel: number }
   | { readonly type: 'channel'; readonly channel: Channel }
   | { readonly type: 'game'; readonly channel: number; readonly game: Game }

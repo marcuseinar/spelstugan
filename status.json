@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "How does the new look feel on your phone?",
-  "detail": "The cottage with lit windows is online: start page, joining and your group. Next: reactions, replies and \"is writing\" in the chat.",
+  "ask": "Try the chat: hold a message, then react or reply.",
+  "detail": "Reactions, replies, \"is writing\" and a line for new messages are online. The app also opens right away with what you last saw.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

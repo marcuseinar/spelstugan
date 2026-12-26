@@ -5,7 +5,7 @@ import { annasGroup, cookieOf, Phone, post } from './testing';
 describe('getting in', () => {
   it('starts a group with one channel and its founder in it', async () => {
     const { welcome } = await annasGroup();
-    expect(welcome).toMatchObject({ name: 'Friday games', you: 1, members: [{ id: 1, name: 'Anna' }], channels: [{ id: 1, name: 'general', unread: 0, game: null, last: null }] });
+    expect(welcome).toMatchObject({ name: 'Friday games', you: 1, members: [{ id: 1, name: 'Anna' }], channels: [{ id: 1, name: 'general', unread: 0, read: 0, game: null, last: null }] });
   });
 
   it('lets a friend in by link, and tells those already there', async () => {
@@ -87,6 +87,49 @@ describe('getting in', () => {
 });
 
 describe('talking', () => {
+  it('answers a message in the same channel, until that message is deleted', async () => {
+    const { anna, arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    const question = await anna.say('Friday at eight?');
+    expect((await bo.say('Yes!', 1, 'a', question.id)).replyTo).toEqual({ id: question.id, member: 1, text: 'Friday at eight?' });
+
+    anna.send({ type: 'add-channel', name: 'food' });
+    const { channel } = await anna.next('channel');
+    expect((await anna.say('Elsewhere', channel.id, 'b', question.id)).replyTo).toBeNull();
+
+    anna.send({ type: 'delete', message: question.id });
+    anna.send({ type: 'history', channel: 1 });
+    expect((await anna.next('history')).messages).toMatchObject([{ text: 'Yes!', replyTo: null }]);
+  });
+
+  it('holds one reaction from each person, which they can change or take back', async () => {
+    const { anna, arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    const { id } = await anna.say('I won');
+    const react = async (phone: Phone, emoji: string | null) => {
+      phone.send({ type: 'react', message: id, emoji });
+      return (await phone.next('reacted')).reactions;
+    };
+    await react(anna, '🔥');
+    await bo.next('reacted');
+    expect(await react(bo, '👍')).toEqual([{ member: 1, emoji: '🔥' }, { member: 2, emoji: '👍' }]);
+    expect(await react(bo, '😂')).toEqual([{ member: 1, emoji: '🔥' }, { member: 2, emoji: '😂' }]);
+    expect(await react(bo, null)).toEqual([{ member: 1, emoji: '🔥' }]);
+    bo.send({ type: 'history', channel: 1 });
+    expect((await bo.next('history')).messages[0]?.reactions).toEqual([{ member: 1, emoji: '🔥' }]);
+    bo.sendRaw(JSON.stringify({ type: 'react', message: id, emoji: '<b>' }));
+    await bo.next('refused');
+  });
+
+  it('tells the others that you are writing, but not yourself', async () => {
+    const { anna, arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    bo.send({ type: 'typing', channel: 1 });
+    expect(await anna.next('typing')).toEqual({ type: 'typing', channel: 1, member: 2 });
+    anna.send({ type: 'typing', channel: 1 });
+    expect((await bo.next('typing')).member).toBe(1);
+  });
+
   it('remembers the latest message in a channel, also after it is deleted', async () => {
     const { anna, arrive } = await annasGroup();
     await anna.say('First');

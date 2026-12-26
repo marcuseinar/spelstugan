@@ -1,5 +1,5 @@
 import { isPlayer, opponentOf, turnOf } from '../shared/chess';
-import type { Channel, GroupEvent, Member, Message } from '../shared/protocol';
+import type { Channel, GroupEvent, Member, Message, Quote } from '../shared/protocol';
 
 export interface Thread {
   readonly messages: readonly Message[];
@@ -12,7 +12,13 @@ export interface Pending {
   readonly channel: number;
   readonly text: string;
   readonly nonce: string;
+  readonly replyTo: Quote | null;
   readonly refused?: string;
+}
+
+export interface Writer {
+  readonly channel: number;
+  readonly member: number;
 }
 
 export type Ended = 'not-signed-in' | 'no-group' | 'left';
@@ -30,6 +36,7 @@ export interface GroupState {
   readonly online: readonly number[];
   readonly threads: Readonly<Record<number, Thread>>;
   readonly pending: readonly Pending[];
+  readonly writing: readonly Writer[];
   readonly deviceCode: string | null;
   readonly notice: string | null;
 }
@@ -38,6 +45,7 @@ export type LocalEvent =
   | { readonly type: 'disconnected' }
   | { readonly type: 'ended'; readonly why: Ended }
   | { readonly type: 'saying'; readonly pending: Pending }
+  | ({ readonly type: 'stopped-typing' } & Writer)
   | { readonly type: 'discard'; readonly nonce: string }
   | { readonly type: 'notice'; readonly text: string | null }
   | { readonly type: 'forget-device-code' };
@@ -54,6 +62,7 @@ export const EMPTY: GroupState = {
   online: [],
   threads: {},
   pending: [],
+  writing: [],
   deviceCode: null,
   notice: null,
 };
@@ -75,11 +84,24 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       const next = withChannel(state, event.channel, { last: event.last });
       const thread = state.threads[event.channel];
       if (!thread) return next;
-      const messages = thread.messages.filter((message) => !event.messages.includes(message.id));
+      const isGone = (id: number | undefined): boolean => id !== undefined && event.messages.includes(id);
+      const messages = thread.messages
+        .filter(({ id }) => !isGone(id))
+        .map((message) => (isGone(message.replyTo?.id) ? { ...message, replyTo: null } : message));
       return withThread(next, event.channel, { ...thread, messages });
     }
-    case 'read':
-      return withChannel(state, event.channel, { unread: 0 });
+    case 'reacted': {
+      const thread = state.threads[event.channel];
+      if (!thread) return state;
+      const messages = thread.messages.map((message) => (message.id === event.message ? { ...message, reactions: event.reactions } : message));
+      return withThread(state, event.channel, { ...thread, messages });
+    }
+    case 'typing':
+      return { ...state, writing: [...withoutWriter(state, event), { channel: event.channel, member: event.member }] };
+    case 'read': {
+      const newest = state.channels.find(({ id }) => id === event.channel)?.last?.id ?? 0;
+      return withChannel(state, event.channel, { unread: 0, read: newest });
+    }
     case 'channel':
       return { ...state, channels: [...state.channels, event.channel] };
     case 'game':
@@ -99,17 +121,21 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
     }
 
     case 'disconnected':
-      return { ...state, connected: false, online: [] };
+      return { ...state, connected: false, online: [], writing: [] };
     case 'ended':
       return { ...state, connected: false, ended: event.why };
     case 'saying':
       return { ...state, pending: [...withoutPending(state, event.pending.nonce), event.pending] };
+    case 'stopped-typing':
+      return { ...state, writing: withoutWriter(state, event) };
     case 'discard':
       return { ...state, pending: withoutPending(state, event.nonce) };
     case 'notice':
       return { ...state, notice: event.text };
     case 'forget-device-code':
       return { ...state, deviceCode: null };
+    default:
+      return state; // From a newer server than this page knows.
   }
 }
 
@@ -119,11 +145,15 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   const isNew = !thread || message.id > (thread.messages.at(-1)?.id ?? 0);
   let next = mine ? { ...state, pending: withoutPending(state, nonce) } : state;
   if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
+  next = { ...next, writing: withoutWriter(next, message) };
   const unread = state.channels.find(({ id }) => id === message.channel)?.unread ?? 0;
-  return withChannel(next, message.channel, { unread: mine ? 0 : unread + 1, last: message });
+  return withChannel(next, message.channel, { last: message, ...(mine ? { unread: 0, read: message.id } : { unread: unread + 1 }) });
 }
 
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);
+
+const withoutWriter = (state: GroupState, { channel, member }: Writer): Writer[] =>
+  state.writing.filter((writer) => writer.channel !== channel || writer.member !== member);
 
 function withThread(state: GroupState, channel: number, thread: Thread): GroupState {
   return { ...state, threads: { ...state.threads, [channel]: thread } };
@@ -139,6 +169,14 @@ export function memberWith(state: GroupState, id: number): Member | undefined {
 
 export function nameFor(state: GroupState, id: number): string {
   return id === state.you ? 'You' : (memberWith(state, id)?.name ?? 'Someone who left');
+}
+
+/** "Bo is writing", or null when nobody is. */
+export function writingIn(state: GroupState, channel: number): string | null {
+  const names = state.writing.filter((writer) => writer.channel === channel).map(({ member }) => nameFor(state, member));
+  if (names.length === 0) return null;
+  if (names.length > 2) return 'Several people are writing';
+  return `${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} writing`;
 }
 
 /** What a channel is called: its name, or for a game who you play against. */

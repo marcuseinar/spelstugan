@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/chess';
 import { giveUp, newGame, opponentOf, play, turnOf } from '../shared/chess';
-import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine } from '../shared/protocol';
+import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction } from '../shared/protocol';
 import { CLOSED, LIMITS } from '../shared/protocol';
 import type { Env } from './index';
 import { parseCommand } from './input';
@@ -32,6 +32,8 @@ const MIGRATIONS = [
   `UPDATE games SET game = json_set(game, '$.ended', json_object('how', 'left', 'winner',
      iif(json_extract(game, '$.white') = 0, json_extract(game, '$.black'), json_extract(game, '$.white'))))
    WHERE json_extract(game, '$.ended') IS NULL AND 0 IN (json_extract(game, '$.white'), json_extract(game, '$.black'));`,
+  `ALTER TABLE messages ADD COLUMN reply INTEGER;
+   CREATE TABLE reactions (message INTEGER NOT NULL, member INTEGER NOT NULL, emoji TEXT NOT NULL, PRIMARY KEY (message, member)) WITHOUT ROWID;`,
 ];
 
 export type Entry = { readonly token: string } | { readonly refused: string };
@@ -141,6 +143,10 @@ export class Group extends DurableObject<Env> {
     switch (command.type) {
       case 'say':
         return this.say(command, member, socket);
+      case 'react':
+        return this.react(command.message, command.emoji, member);
+      case 'typing':
+        return this.broadcast({ type: 'typing', channel: command.channel, member }, member);
       case 'delete':
         return this.delete(command.message, member);
       case 'history':
@@ -166,41 +172,65 @@ export class Group extends DurableObject<Env> {
   }
 
   private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): void {
-    const { channel, text, nonce } = command;
+    const { channel, text, nonce, replyTo } = command;
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason, nonce });
     if (!this.hasChannel(channel)) return refuse('That channel is gone.');
 
     // A phone that lost its connection resends what it isn't sure arrived.
-    const [before] = this.sql
-      .exec<Row>('SELECT id, channel, member, text, at FROM messages WHERE member = ? AND nonce = ?', member, nonce)
-      .toArray();
+    const [before] = this.messages('m.member = ? AND m.nonce = ?', member, nonce);
     if (before) return this.send(socket, { type: 'said', message: before, nonce });
     if (this.isFlooding(member)) return refuse('Slow down a little.');
 
-    const message = this.sql
-      .exec<Row>(
-        'INSERT INTO messages (channel, member, text, at, nonce, ply) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, channel, member, text, at',
-        channel, member, text, Date.now(), nonce, this.games().get(channel)?.moves.length ?? null,
+    const { id } = this.sql
+      .exec<{ id: number }>(
+        `INSERT INTO messages (channel, member, text, at, nonce, ply, reply)
+         VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
+        channel, member, text, Date.now(), nonce, this.games().get(channel)?.moves.length ?? null, replyTo ?? null, channel,
       )
       .one();
-    this.setRead(member, channel, message.id);
-    this.broadcast({ type: 'said', message, nonce });
+    this.setRead(member, channel, id);
+    this.broadcast({ type: 'said', message: this.messages('m.id = ?', id)[0]!, nonce });
+  }
+
+  private react(id: number, emoji: string | null, member: number): void {
+    if (this.messages('m.id = ?', id).length === 0) return;
+    if (emoji === null) this.sql.exec('DELETE FROM reactions WHERE message = ? AND member = ?', id, member);
+    else this.sql.exec('INSERT OR REPLACE INTO reactions (message, member, emoji) VALUES (?, ?, ?)', id, member, emoji);
+    this.showReactions(id);
+  }
+
+  private showReactions(id: number): void {
+    for (const { channel, reactions } of this.messages('m.id = ?', id)) this.broadcast({ type: 'reacted', channel, message: id, reactions });
+  }
+
+  /** Messages as everyone sees them: with what they answer and the reactions to them. */
+  private messages(where: string, ...values: SqlStorageValue[]): Message[] {
+    return this.sql
+      .exec<Row>(
+        `SELECT m.id, m.channel, m.member, m.text, m.at, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
+           (SELECT json_group_array(json_object('member', member, 'emoji', emoji)) FROM reactions WHERE message = m.id) AS reactions
+         FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE ${where}`,
+        ...values,
+      )
+      .toArray()
+      .map(({ quoted, quotedMember, quotedText, reactions, ...message }) => ({
+        ...message,
+        replyTo: quoted === null ? null : { id: quoted, member: quotedMember!, text: quotedText! },
+        reactions: JSON.parse(reactions) as Reaction[],
+      }));
   }
 
   private delete(id: number, member: number): void {
     const [gone] = this.sql
       .exec<{ channel: number }>('DELETE FROM messages WHERE id = ? AND member = ? RETURNING channel', id, member)
       .toArray();
-    if (gone) this.broadcast({ type: 'deleted', channel: gone.channel, messages: [id], last: this.lastIn(gone.channel) });
+    if (!gone) return;
+    this.sql.exec('DELETE FROM reactions WHERE message = ?', id);
+    this.broadcast({ type: 'deleted', channel: gone.channel, messages: [id], last: this.lastIn(gone.channel) });
   }
 
   private history(channel: number, before?: number): GroupEvent {
-    const rows = this.sql
-      .exec<Row>(
-        'SELECT id, channel, member, text, at FROM messages WHERE channel = ? AND id < ? ORDER BY id DESC LIMIT ?',
-        channel, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1,
-      )
-      .toArray();
+    const rows = this.messages('m.channel = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?', channel, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1);
     const page = { type: 'history', channel, messages: rows.slice(0, PAGE).reverse(), more: rows.length > PAGE } as const;
     return before === undefined ? page : { ...page, before };
   }
@@ -222,7 +252,7 @@ export class Group extends DurableObject<Env> {
     const { total } = this.sql.exec<{ total: number }>("SELECT count(*) AS total FROM channels WHERE name <> ''").one();
     if (total >= LIMITS.channels) return this.send(socket, { type: 'refused', reason: 'This group has all the channels it can hold.' });
     const { id } = this.sql.exec<{ id: number }>('INSERT INTO channels (name) VALUES (?) RETURNING id', name).one();
-    this.broadcast({ type: 'channel', channel: { id, name, unread: 0, game: null, last: null } });
+    this.broadcast({ type: 'channel', channel: { id, name, unread: 0, read: 0, game: null, last: null } });
   }
 
   // ---- Games --------------------------------------------------------------
@@ -237,7 +267,7 @@ export class Group extends DurableObject<Env> {
     const game: Game = { ...(Math.random() < 0.5 ? newGame(member, against) : newGame(against, member)), at: Date.now() };
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
-    this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, game, last: null } });
+    this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, read: 0, game, last: null } });
   }
 
   private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
@@ -279,9 +309,12 @@ export class Group extends DurableObject<Env> {
   }
 
   private eraseMessagesOf(member: number): void {
+    const reactedTo = this.sql.exec<{ message: number }>('DELETE FROM reactions WHERE member = ? RETURNING message', member).toArray();
+    for (const { message } of reactedTo) this.showReactions(message);
     const gone = this.sql
       .exec<{ id: number; channel: number }>('DELETE FROM messages WHERE member = ? RETURNING id, channel', member)
       .toArray();
+    this.sql.exec('DELETE FROM reactions WHERE message NOT IN (SELECT id FROM messages)');
     for (const [channel, messages] of Map.groupBy(gone, (message) => message.channel)) {
       this.broadcast({ type: 'deleted', channel, messages: messages.map((message) => message.id), last: this.lastIn(channel) });
     }
@@ -307,11 +340,10 @@ export class Group extends DurableObject<Env> {
       .toArray();
     const lasts = new Map(newest.map(({ channel, ...last }) => [channel, last]));
     return this.sql
-      .exec<{ id: number; name: string; unread: number }>(
-        `SELECT id, name, (SELECT count(*) FROM (
-           SELECT 1 FROM messages WHERE channel = channels.id AND id > coalesce(
-             (SELECT message FROM reads WHERE member = ? AND channel = channels.id), 0) LIMIT 100)) AS unread
-         FROM channels ORDER BY id`,
+      .exec<{ id: number; name: string; read: number; unread: number }>(
+        `WITH mine AS (SELECT id, name, coalesce((SELECT message FROM reads WHERE member = ? AND channel = channels.id), 0) AS read FROM channels)
+         SELECT id, name, read, (SELECT count(*) FROM (SELECT 1 FROM messages WHERE channel = mine.id AND id > mine.read LIMIT 100)) AS unread
+         FROM mine ORDER BY id`,
         member,
       )
       .toArray()
@@ -391,8 +423,10 @@ export class Group extends DurableObject<Env> {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
   }
 
-  private broadcast(event: GroupEvent): void {
-    for (const socket of this.ctx.getWebSockets()) this.send(socket, event);
+  private broadcast(event: GroupEvent, except?: number): void {
+    for (const socket of this.ctx.getWebSockets()) {
+      if (except === undefined || socket.deserializeAttachment() !== except) this.send(socket, event);
+    }
   }
 
   // ---- Storage --------------------------------------------------------------
@@ -411,5 +445,8 @@ export class Group extends DurableObject<Env> {
   }
 }
 
-type Row = Message & Record<string, SqlStorageValue>;
+type Row = {
+  id: number; channel: number; member: number; text: string; at: number;
+  quoted: number | null; quotedMember: number | null; quotedText: string | null; reactions: string;
+};
 type LastRow = Last & Record<string, SqlStorageValue>;
