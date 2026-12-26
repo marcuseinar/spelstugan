@@ -40,6 +40,9 @@ const saved = await step('the page to save on the Home Screen loads', fetch(`${B
 const manifest = await (await fetch(BASE + /rel="manifest" href="([^"]+)"/.exec(saved)[1])).json();
 if ('start_url' in manifest) throw new Error('An iPhone would not save the sign-in.');
 
+const { key } = await step('it can send notifications', post('/push-key', {}));
+if (!/^[\w-]{87}$/.test(key)) throw new Error('The key for notifications is not one.');
+
 const { id, cookie } = await step('Anna starts a group', post('', { group: 'Smoke test', name: 'Anna' }));
 const anna = connect(id, cookie);
 const { invite } = await step('Anna is connected', anna.next('welcome'));

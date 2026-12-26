@@ -5,6 +5,7 @@ import { Face } from './art';
 import type { LiveGroup } from './live';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
+import { TellSwitch } from './TellMe';
 import { Dialog, Field, ShareLink } from './ui';
 
 interface Props {
@@ -113,6 +114,7 @@ export function YouDialog({ live, state, onClose }: Props) {
   }
   return (
     <Dialog title="You and this device" onClose={onClose}>
+      <TellSwitch live={live} />
       <h3>Use on another device</h3>
       {state.deviceCode === null ? (
         <>

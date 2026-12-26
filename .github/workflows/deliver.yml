@@ -30,6 +30,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Signs our notifications. Made once and never shown: a new one would silence every device that asked to be told.
+      - name: Make sure there is a key for notifications
+        shell: bash
+        run: |
+          secrets=$(npx wrangler secret list)
+          grep -q PUSH_KEYS <<<"$secrets" || node tools/push-keys.mjs | npx wrangler secret put PUSH_KEYS
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # A brand-new address can take a little while to answer.
       - name: Try it out
         run: for i in 1 2 3 4 5; do npm run smoke && exit 0; sleep 10; done; exit 1

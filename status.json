@@ -1,12 +1,12 @@
 {
   "turn": "you",
-  "ask": "Try the chat: hold a message, then react or reply.",
-  "detail": "Reactions, replies, \"is writing\" and a line for new messages are online. The app also opens right away with what you last saw.",
+  "ask": "Move in a game, tap \"Tell me\", then lock your phone.",
+  "detail": "Your phone can now tell you when it's your turn. On an iPhone, open the app from its Home Screen icon first.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 2,
+  "done": 3,
   "steps": [
     {
       "name": "The group",
@@ -17,16 +17,16 @@
       "line": "Play a friend in its own channel"
     },
     {
+      "name": "Notifications",
+      "line": "Told when it's your turn"
+    },
+    {
       "name": "Rewind",
       "line": "Messages remember the board"
     },
     {
       "name": "Pointing",
       "line": "Live pointer and saved marks"
-    },
-    {
-      "name": "Notifications",
-      "line": "Your turn, messages to you"
     }
   ]
 }

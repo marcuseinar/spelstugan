@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { isPlayer, opponentOf, turnOf } from '../shared/chess';
+import { isPlayer, opponentOf, turnOf, wordsFor } from '../shared/chess';
 import type { Channel, Member } from '../shared/protocol';
 import { Face } from './art';
 import { MiniBoard } from './Board';
@@ -148,5 +148,5 @@ function latestIn(state: GroupState, channel: Channel): ReactNode {
   if (turn === null) return resultOf(state, game);
   if (turn !== state.you) return `${nameFor(state, turn)} to move`;
   const move = game.moves.at(-1);
-  return move === undefined ? 'You make the first move' : `${titleOf(state, channel)} ${move.startsWith('O-O') ? 'castled' : `played ${move}`}`;
+  return move === undefined ? 'You make the first move' : `${titleOf(state, channel)} ${wordsFor(move)}`;
 }

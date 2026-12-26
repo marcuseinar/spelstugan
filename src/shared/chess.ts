@@ -58,3 +58,6 @@ function endingOf(position: Chess): Ending | null {
   if (position.isDrawByFiftyMoves()) return 'fifty moves';
   return null;
 }
+
+/** "played Nf3", or "castled". */
+export const wordsFor = (move: string): string => (move.startsWith('O-O') ? 'castled' : `played ${move}`);

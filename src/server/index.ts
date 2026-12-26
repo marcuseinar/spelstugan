@@ -1,6 +1,7 @@
 import { LIMITS } from '../shared/protocol';
 import type { Entry, Group } from './group';
 import { cleanLine } from './input';
+import { parseAddress } from './push';
 import { randomCode } from './secrets';
 
 export { Group } from './group';
@@ -8,6 +9,8 @@ export { Group } from './group';
 export interface Env {
   readonly GROUPS: DurableObjectNamespace<Group>;
   readonly JURISDICTION: string;
+  /** Made by tools/push-keys.mjs. Without it there are no notifications. */
+  readonly PUSH_KEYS?: string;
 }
 
 const GROUP_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/(invite|join|device|live)$/;
@@ -27,6 +30,12 @@ export default {
     if (url.pathname === '/api/groups/mine' && request.method === 'POST') return myGroups(request, env);
 
     if (url.pathname === '/api/groups/mine/codes' && request.method === 'POST') return codesForMine(request, env);
+
+    if (url.pathname === '/api/groups/mine/push' && request.method === 'POST') return reachMe(request, env);
+
+    if (url.pathname === '/api/groups/push-key' && request.method === 'POST') {
+      return env.PUSH_KEYS ? Response.json({ key: env.PUSH_KEYS.split('.')[0] }) : problem(404, "Notifications don't work here yet.");
+    }
 
     const [, id, action] = GROUP_ROUTE.exec(url.pathname) ?? [];
     if (id === undefined) return problem(404, 'There is nothing here.');
@@ -81,6 +90,16 @@ async function codesForMine(request: Request, env: Env): Promise<Response> {
     [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => ({ group: id, code: await groupWith(env, id).codeFor(login) })),
   );
   return Response.json(codes.filter(({ code }) => code !== null));
+}
+
+/** Tells every group this browser is signed in to where it can be reached, or that it doesn't want to be. */
+async function reachMe(request: Request, env: Env): Promise<Response> {
+  const body = await readBody(request);
+  const address = parseAddress(body?.address);
+  if (address === null && body?.address !== null) return problem(400, "This browser's notifications don't work with this app.");
+  const { origin } = new URL(request.url);
+  await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => groupWith(env, id).reachAt(address, login, `${origin}/g/${id}`)));
+  return Response.json({});
 }
 
 function groupWith(env: Env, id: string): DurableObjectStub<Group> {

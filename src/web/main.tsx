@@ -2,6 +2,7 @@ import '@fontsource-variable/familjen-grotesk';
 import '@fontsource-variable/figtree';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { startTelling } from './telling';
 import './style.css';
 
 // Safari slides the page up behind the keyboard, so the app follows the part of the screen that can be seen.
@@ -17,4 +18,5 @@ if (visualViewport) {
   followVisibleArea(visible);
 }
 
+startTelling();
 createRoot(document.getElementById('root') as HTMLElement).render(<App />);

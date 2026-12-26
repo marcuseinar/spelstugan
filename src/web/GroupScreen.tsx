@@ -2,11 +2,13 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ChannelView } from './ChannelView';
 import { DeadEnd } from './entry';
 import { GroupHome } from './GroupHome';
+import { waitingElsewhere } from './kept';
 import type { LiveGroup } from './live';
 import { useLiveGroup } from './live';
 import { go } from './route';
 import type { GroupState } from './state';
 import { isYourTurn } from './state';
+import { showWaiting } from './telling';
 
 const WIDE = matchMedia('(min-width: 700px)');
 
@@ -23,12 +25,16 @@ function useWide(): boolean {
 export function GroupScreen({ id, channel: chosen }: { id: string; channel: number | null }) {
   const [live, state] = useLiveGroup(id);
   const wide = useWide();
-  const waiting = state.channels.reduce((sum, channel) => sum + channel.unread + (isYourTurn(state, channel) ? 1 : 0), 0);
+  const turns = state.channels.filter((channel) => isYourTurn(state, channel)).length;
+  const waiting = state.channels.reduce((sum, { unread }) => sum + unread, turns);
 
   useEffect(() => {
     document.title = `${waiting > 0 ? `(${waiting}) ` : ''}${state.name || 'Spelstugan'}`;
     return () => void (document.title = 'Spelstugan');
   }, [waiting, state.name]);
+  useEffect(() => {
+    if (state.connected) showWaiting(turns + waitingElsewhere(id));
+  }, [state.connected, turns, id]);
   useEffect(() => {
     if (state.ended === 'left') go('/', { replace: true });
   }, [state.ended]);

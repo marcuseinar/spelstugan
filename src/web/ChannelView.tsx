@@ -6,6 +6,7 @@ import { Face } from './art';
 import { GamePanel } from './GamePanel';
 import type { LiveGroup } from './live';
 import { MenuButton, MessageMenu } from './MessageMenu';
+import { TellOffer } from './TellMe';
 import { goBack } from './route';
 import type { GroupState } from './state';
 import { memberWith, nameFor, titleOf, writingIn } from './state';
@@ -111,6 +112,7 @@ function Talk({ live, state, channel, title }: { live: LiveGroup; state: GroupSt
 
   return (
     <div className="talk">
+      {channel.game && <TellOffer live={live} state={state} game={channel.game} />}
       <div className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
         <div className="thread">
           {thread?.more && (

@@ -16,6 +16,8 @@ const ENDINGS: Readonly<Record<number, Ended>> = {
   [CLOSED.left]: 'left',
 };
 
+const isLooking = (): boolean => document.visibilityState === 'visible';
+
 /** A group as this device knows it, kept up to date over a connection that comes and goes. */
 export class LiveGroup {
   private state: GroupState;
@@ -42,16 +44,20 @@ export class LiveGroup {
   /** Connects until the returned function is called. */
   readonly run = (): (() => void) => {
     const checkNow = (): void => {
-      if (document.visibilityState === 'visible') this.check();
+      if (isLooking()) this.check();
+    };
+    const look = (): void => {
+      this.sayWhetherHere();
+      if (isLooking()) this.check();
       else this.keepNow();
     };
     const heartbeat = setInterval(checkNow, HEARTBEAT);
-    document.addEventListener('visibilitychange', checkNow);
+    document.addEventListener('visibilitychange', look);
     addEventListener('online', checkNow);
     this.connect();
     return () => {
       clearInterval(heartbeat);
-      document.removeEventListener('visibilitychange', checkNow);
+      document.removeEventListener('visibilitychange', look);
       removeEventListener('online', checkNow);
       this.keepNow();
       this.drop();
@@ -119,9 +125,15 @@ export class LiveGroup {
 
   private catchUp(): void {
     this.attempts = 0;
+    if (!isLooking()) this.sayWhetherHere();
     // Every conversation we hold, also the ones not on screen: what a friend deleted must not live on here.
     for (const channel of Object.keys(this.state.threads)) this.send({ type: 'history', channel: Number(channel) });
     for (const message of this.state.pending) if (message.refused === undefined) this.say(message);
+  }
+
+  /** Lights your window for the others, or puts it out. */
+  private sayWhetherHere(): void {
+    if (this.state.connected) this.send({ type: 'here', here: isLooking() });
   }
 
   /** Phones drop connections without saying so. Ask for a sign of life, and start over if none comes. */

@@ -43,6 +43,8 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
     }
     case 'typing':
       return isId(channel) ? { type, channel } : null;
+    case 'here':
+      return typeof input.here === 'boolean' ? { type, here: input.here } : null;
     case 'delete':
       return isId(message) ? { type, message } : null;
     case 'history':

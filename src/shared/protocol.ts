@@ -67,6 +67,8 @@ export type Command =
   | { readonly type: 'react'; readonly message: number; readonly emoji: string | null }
   /** Sent now and then while someone writes. Never stored. */
   | { readonly type: 'typing'; readonly channel: number }
+  /** Whether someone is looking at the app on this device. A locked phone isn't. */
+  | { readonly type: 'here'; readonly here: boolean }
   | { readonly type: 'delete'; readonly message: number }
   | { readonly type: 'history'; readonly channel: number; readonly before?: number }
   | { readonly type: 'read'; readonly channel: number }

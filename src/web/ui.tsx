@@ -9,6 +9,7 @@ const ICONS = {
   close: 'M6 6l12 12M18 6L6 18',
   more: 'M4.5 12h1M11.5 12h1M18.5 12h1',
   link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 1.5H4zM10 21.5h4',
   reply: 'M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6',
   copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
   bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',

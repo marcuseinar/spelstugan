@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite build && wrangler dev --var JURISDICTION:",
+    "dev": "vite build && wrangler dev --var JURISDICTION: --var PUSH_KEYS:$(node tools/push-keys.mjs)",
     "build": "vite build",
     "typecheck": "tsc -p src/server && tsc -p src/web",
     "test": "vitest run",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@block65/webcrypto-web-push": "^2.0.0",
     "@fontsource-variable/familjen-grotesk": "^6.0.0",
     "@fontsource-variable/figtree": "^6.0.0",
     "chess.js": "^1.4.0",

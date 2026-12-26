@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
@@ -9,7 +10,7 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: './wrangler.jsonc' },
-            miniflare: { bindings: { JURISDICTION: '' } },
+            miniflare: { bindings: { JURISDICTION: '', PUSH_KEYS: execFileSync('node', ['tools/push-keys.mjs'], { encoding: 'utf8' }) } },
           }),
         ],
         test: { name: 'server', include: ['src/server/**/*.test.ts'] },

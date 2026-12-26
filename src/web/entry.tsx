@@ -7,6 +7,7 @@ import type { Someone } from './art';
 import { Cottage, Face, Logo } from './art';
 import { inApp, onIPhone } from './device';
 import { go, parseLink } from './route';
+import { renew, showWaiting } from './telling';
 import { Dialog, Field, Icon } from './ui';
 import { listOf } from './words';
 
@@ -19,7 +20,10 @@ function useEntry(path: string) {
   const enter = async (body: unknown): Promise<void> => {
     setBusy(true);
     const answer = await post<{ id: string }>(path, body);
-    if ('ok' in answer) return go(`/g/${answer.ok.id}`, { replace: true });
+    if ('ok' in answer) {
+      void renew();
+      return go(`/g/${answer.ok.id}`, { replace: true });
+    }
     setBusy(false);
     setProblem(answer.problem);
   };
@@ -62,6 +66,9 @@ function useMine(): readonly Mine[] | null {
 export function StartScreen() {
   const mine = useMine();
   const [dialog, setDialog] = useState<'start' | 'link' | null>(null);
+  useEffect(() => {
+    if (mine) showWaiting(mine.reduce((sum, { turns }) => sum + turns.length, 0));
+  }, [mine]);
   if (mine?.length === 0) return <FirstVisit />;
   return (
     <main className="page start">

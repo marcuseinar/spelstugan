@@ -1,16 +1,19 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/chess';
-import { giveUp, newGame, opponentOf, play, turnOf } from '../shared/chess';
+import { giveUp, newGame, opponentOf, play, turnOf, wordsFor } from '../shared/chess';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction } from '../shared/protocol';
 import { CLOSED, LIMITS } from '../shared/protocol';
 import type { Env } from './index';
 import { parseCommand } from './input';
+import type { Address } from './push';
+import { send } from './push';
 import { hash, randomCode } from './secrets';
 
 const PAGE = 50;
 const LAST = 'id, member, substr(text, 1, 120) AS text, at';
 const DEVICE_CODE_LIFETIME = 10 * 60_000;
 const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open a new icon at once
+const SIGN_OF_LIFE = 60_000; // an app that someone looks at sends one every 25 seconds (see live.ts)
 const BURST = { messages: 15, within: 10_000 };
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped. */
@@ -34,7 +37,16 @@ const MIGRATIONS = [
    WHERE json_extract(game, '$.ended') IS NULL AND 0 IN (json_extract(game, '$.white'), json_extract(game, '$.black'));`,
   `ALTER TABLE messages ADD COLUMN reply INTEGER;
    CREATE TABLE reactions (message INTEGER NOT NULL, member INTEGER NOT NULL, emoji TEXT NOT NULL, PRIMARY KEY (message, member)) WITHOUT ROWID;`,
+  // Devices that asked to be told when it is their turn. One browser has one login here.
+  `CREATE TABLE devices (endpoint TEXT PRIMARY KEY, login TEXT NOT NULL, member INTEGER NOT NULL, keys TEXT NOT NULL, home TEXT NOT NULL);`,
 ];
+
+/** Who is on a connection, and whether they were looking when we last heard. */
+interface Seat {
+  readonly member: number;
+  readonly here: boolean;
+  readonly since: number;
+}
 
 export type Entry = { readonly token: string } | { readonly refused: string };
 
@@ -111,6 +123,19 @@ export class Group extends DurableObject<Env> {
     return found ? { token: await this.logIn(found.member) } : refused;
   }
 
+  /** Remembers where to reach this device, or with null forgets it. `home` is the address of this group. */
+  async reachAt(address: Address | null, token: string, home: string): Promise<void> {
+    const member = await this.memberWith(token);
+    if (member === null) return;
+    const login = await hash(token);
+    this.sql.exec('DELETE FROM devices WHERE login = ?', login);
+    if (address === null) return;
+    this.sql.exec(
+      'INSERT OR REPLACE INTO devices (endpoint, login, member, keys, home) VALUES (?, ?, ?, ?, ?)',
+      address.endpoint, login, member, JSON.stringify(address.keys), home,
+    );
+  }
+
   // ---- Live connection --------------------------------------------------
 
   override async fetch(request: Request): Promise<Response> {
@@ -123,7 +148,7 @@ export class Group extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client });
     }
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment(member);
+    this.seat(server, { member, here: true, since: Date.now() });
     this.send(server, this.welcome(member));
     this.broadcast({ type: 'online', members: this.online() });
     return new Response(null, { status: 101, webSocket: client });
@@ -132,7 +157,7 @@ export class Group extends DurableObject<Env> {
   override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const command = parseCommand(raw);
     if (command === null) return this.send(socket, { type: 'refused', reason: "That didn't work. Try again." });
-    await this.handle(command, socket.deserializeAttachment() as number, socket);
+    await this.handle(command, this.memberOn(socket), socket);
   }
 
   override webSocketClose(socket: WebSocket): void {
@@ -147,6 +172,9 @@ export class Group extends DurableObject<Env> {
         return this.react(command.message, command.emoji, member);
       case 'typing':
         return this.broadcast({ type: 'typing', channel: command.channel, member }, member);
+      case 'here':
+        this.seat(socket, { member, here: command.here, since: Date.now() });
+        return this.broadcast({ type: 'online', members: this.online() });
       case 'delete':
         return this.delete(command.message, member);
       case 'history':
@@ -242,7 +270,7 @@ export class Group extends DurableObject<Env> {
     if (newest === null) return;
     this.setRead(member, channel, newest);
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket.deserializeAttachment() === member) this.send(socket, { type: 'read', channel });
+      if (this.memberOn(socket) === member) this.send(socket, { type: 'read', channel });
     }
   }
 
@@ -268,6 +296,7 @@ export class Group extends DurableObject<Env> {
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
     this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, read: 0, game, last: null } });
+    this.callToMove(id, game);
   }
 
   private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
@@ -276,6 +305,31 @@ export class Group extends DurableObject<Env> {
     const next = play(game, member, move);
     if (!next) return this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
     this.save(channel, next);
+    this.callToMove(channel, next);
+  }
+
+  /** Tells the player whose turn it is, unless they are looking at the app already. */
+  private callToMove(channel: number, game: Game): void {
+    const { PUSH_KEYS } = this.env;
+    const member = turnOf(game);
+    if (!PUSH_KEYS || member === null || this.online().includes(member)) return;
+    const { name: group } = this.about();
+    const opponent = this.present().find(({ id }) => id === opponentOf(game, member))?.name ?? 'Someone';
+    const last = game.moves.at(-1);
+    const [title, news] = last === undefined
+      ? [`${opponent} wants to play`, 'You make the first move']
+      : [`Your turn against ${opponent}`, `${opponent} ${wordsFor(last)}`];
+    const waiting = [...this.games().values()].filter((other) => turnOf(other) === member).length;
+
+    const devices = this.sql.exec<{ endpoint: string; keys: string; home: string }>('SELECT endpoint, keys, home FROM devices WHERE member = ?', member);
+    for (const { endpoint, keys, home } of devices.toArray()) {
+      const tag = `${home.split('/').at(-1)}-${channel}`;
+      const notice = { title, body: `${news} · ${group}`, navigate: `${home}/${channel}`, tag, app_badge: String(waiting) };
+      const sending = send(notice, { endpoint, keys: JSON.parse(keys) as Address['keys'] }, PUSH_KEYS).then((reached) => {
+        if (!reached) this.sql.exec('DELETE FROM devices WHERE endpoint = ?', endpoint);
+      });
+      this.ctx.waitUntil(sending.catch(() => {})); // The game itself shows whose turn it is, so one lost notice is no disaster.
+    }
   }
 
   private endGame(channel: number, member: number, how: 'resigned' | 'left'): void {
@@ -298,11 +352,11 @@ export class Group extends DurableObject<Env> {
   private async leave(member: number, erase: boolean): Promise<void> {
     for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
     this.sql.exec('UPDATE members SET name = NULL WHERE id = ?', member);
-    for (const table of ['logins', 'device_codes', 'reads']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
+    for (const table of ['logins', 'device_codes', 'reads', 'devices']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
     if (erase) this.eraseMessagesOf(member);
 
     for (const socket of this.ctx.getWebSockets()) {
-      if (socket.deserializeAttachment() === member) socket.close(CLOSED.left);
+      if (this.memberOn(socket) === member) socket.close(CLOSED.left);
     }
     if (this.present().length === 0) return this.ctx.storage.deleteAll();
     this.broadcast({ type: 'member', member: { id: member, name: null } });
@@ -414,9 +468,25 @@ export class Group extends DurableObject<Env> {
 
   // ---- Sending ------------------------------------------------------------
 
+  /** Everyone who is looking at the app right now. */
   private online(except?: WebSocket): number[] {
-    const sockets = this.ctx.getWebSockets().filter((socket) => socket !== except && socket.readyState === WebSocket.OPEN);
-    return [...new Set(sockets.map((socket) => socket.deserializeAttachment() as number))];
+    const sockets = this.ctx.getWebSockets().filter((socket) => socket !== except && this.isLooking(socket));
+    return [...new Set(sockets.map((socket) => this.memberOn(socket)))];
+  }
+
+  /** A phone that lost its network can leave a connection open without ever saying goodbye, so it also has to show signs of life. */
+  private isLooking(socket: WebSocket): boolean {
+    const { here, since } = socket.deserializeAttachment() as Seat;
+    const lastPing = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
+    return here && socket.readyState === WebSocket.OPEN && Math.max(since, lastPing) > Date.now() - SIGN_OF_LIFE;
+  }
+
+  private seat(socket: WebSocket, seat: Seat): void {
+    socket.serializeAttachment(seat);
+  }
+
+  private memberOn(socket: WebSocket): number {
+    return (socket.deserializeAttachment() as Seat).member;
   }
 
   private send(socket: WebSocket, event: GroupEvent): void {
@@ -425,7 +495,7 @@ export class Group extends DurableObject<Env> {
 
   private broadcast(event: GroupEvent, except?: number): void {
     for (const socket of this.ctx.getWebSockets()) {
-      if (except === undefined || socket.deserializeAttachment() !== except) this.send(socket, event);
+      if (except === undefined || this.memberOn(socket) !== except) this.send(socket, event);
     }
   }
 
