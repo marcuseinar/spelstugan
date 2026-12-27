@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Connect the error reports",
-  "detail": "Start a group for them, save its link in Cloudflare as the secret REPORTS, then open /oops to try it.",
+  "ask": "Try moves in a chess game",
+  "detail": "Tap any piece while you wait. Is it clear that it isn't real? Still open: a podcast with Sound on, pointing.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
