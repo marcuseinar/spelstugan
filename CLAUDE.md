@@ -1,7 +1,3 @@
-- Keep it small. Build the simplest thing that can be played, then play it.
-- Nothing here is permanent. Change anything that gets in the way.
-- No decision log, roadmap or glossary. If something is truly surprising, leave a comment in the code.
-- Test the game rules. Don't chase scores elsewhere.
-- What people will notice goes into What's new in the same delivery: a headline, a few lines and a picture (`src/web/news.ts`). Small fixes don't.
-- Commits are authored by marcuseinar, with no AI credits.
-- Every delivery ends with a playable link, on the last line of the message.
+# This branch is closed. `main` is live.
+
+Nothing on this branch reaches the friends any more. Start a branch of your own from the latest `main`, and read CLAUDE.md there: it says how a change reaches them now. If you have work that was meant for this branch, bring it along with `git rebase --onto origin/main` or `git cherry-pick`.
