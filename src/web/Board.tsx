@@ -78,7 +78,7 @@ export function Controls(props: BoardProps) {
 
 export function MiniBoard(props: MiniBoardProps) {
   const { Mini } = LOOKS[props.game.kind];
-  return <Safely on={props.game} instead={() => <span className="mini-board" />}><Mini {...props} /></Safely>;
+  return <Safely on={props.game} what="A small board in the list couldn't be shown" instead={() => <span className="mini-board" />}><Mini {...props} /></Safely>;
 }
 
 export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Beat | null => LOOKS[game.kind].motion?.beatAfter(game, at, until, behind) ?? null;

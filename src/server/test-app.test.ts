@@ -19,6 +19,12 @@ async function ciasGroup() {
   return { id, cia, cookie: cookieOf(created), welcome: await cia.next('welcome'), start, wait: () => runDurableObjectAlarm(groupWith(id)) };
 }
 
+it('tells your own group what goes wrong in a test app', async () => {
+  const { cia, cookie } = await ciasGroup();
+  await post('/api/groups/trouble', { what: 'Only a try' }, cookie);
+  expect((await cia.next('said')).message.text).toMatch(/^Only a try\n/);
+});
+
 describe('the pretend friends in a test app', () => {
   it('are in every group from the start, unless you have the same name', async () => {
     const { welcome } = await ciasGroup();

@@ -1,8 +1,10 @@
 import { LIMITS } from '../shared/protocol';
 import type { Entry, Group } from './group';
-import { cleanLine, parsePicture } from './input';
+import { groupWith } from './groups';
+import { cleanLine, parsePicture, parseTrouble } from './input';
 import { parseAddress } from './push';
 import { randomCode } from './secrets';
+import { deviceFrom, report, reportOurs } from './trouble';
 
 export { Group } from './group';
 
@@ -11,6 +13,8 @@ export interface Env {
   readonly JURISDICTION: string;
   /** Made by tools/push-keys.mjs. Without it there are no notifications. */
   readonly PUSH_KEYS?: string;
+  /** The group that hears what goes wrong in the app: its id, or any link to it. Secret, because everyone can read this code. Without it nobody hears. */
+  readonly REPORTS?: string;
 }
 
 const GROUP_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/(invite|join|device|live)$/;
@@ -23,53 +27,67 @@ const PICTURE_LIFETIME = 30 * 24 * 60 * 60; // on a friend's device. A new pictu
 const MOST_GROUPS = 40; // a free Worker may ask 50 others per request
 
 export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    // A page doesn't say where it comes from when it asks for a picture. The login does: a browser only sends that from our own pages.
-    const [, home] = PICTURE_ROUTE.exec(url.pathname) ?? [];
-    if (home !== undefined && request.method === 'GET') return showPicture(request, env, home, url.pathname);
-
-    // Everything else changes something or opens a live connection, so only our own pages may ask.
-    if (request.headers.get('origin') !== url.origin) return problem(403, 'Open the app itself to do that.');
-
-    if (url.pathname === '/api/groups' && request.method === 'POST') return startGroup(request, env);
-
-    if (url.pathname === '/api/groups/mine' && request.method === 'POST') return myGroups(request, env);
-
-    if (url.pathname === '/api/groups/mine/codes' && request.method === 'POST') return codesForMine(request, env);
-
-    if (url.pathname === '/api/groups/mine/push' && request.method === 'POST') return reachMe(request, env);
-
-    if (url.pathname === '/api/groups/mine/picture' && request.method === 'POST') return changePicture(request, env);
-
-    if (url.pathname === '/api/groups/push-key' && request.method === 'POST') {
-      return env.PUSH_KEYS ? Response.json({ key: env.PUSH_KEYS.split('.')[0] }) : problem(404, "Notifications don't work here yet.");
+  async fetch(request, env, ctx) {
+    try {
+      return await answer(request, env);
+    } catch (error) {
+      ctx.waitUntil(reportOurs(env, error));
+      return problem(500, 'Something went wrong. Try again.');
     }
-
-    const [, id, action] = GROUP_ROUTE.exec(url.pathname) ?? [];
-    if (id === undefined) return problem(404, 'There is nothing here.');
-    const group = groupWith(env, id);
-
-    if (action === 'live') {
-      if (request.headers.get('upgrade') !== 'websocket') return problem(426, 'This address is for live connections.');
-      return group.fetch(new Request(request, { headers: { upgrade: 'websocket', 'x-login': loginsOf(request).get(id) ?? '' } }));
-    }
-
-    if (request.method !== 'POST') return problem(405, 'That is not possible here.');
-    const body = await readBody(request);
-    const code = typeof body?.code === 'string' ? body.code : '';
-
-    if (action === 'invite') {
-      const preview = await group.preview(code, loginsOf(request).get(id) ?? '');
-      return preview === null ? problem(404, 'This invite no longer works. Ask for a new link.') : Response.json(preview);
-    }
-    if (action === 'device') return signedIn(id, await group.addDevice(code));
-
-    const name = cleanLine(body?.name, LIMITS.name);
-    if (name === null) return problem(400, `Pick a name of up to ${LIMITS.name} characters.`);
-    return arrive(request, env, id, await group.join(code, name));
   },
 } satisfies ExportedHandler<Env>;
+
+async function answer(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  // A page doesn't say where it comes from when it asks for a picture. The login does: a browser only sends that from our own pages.
+  const [, home] = PICTURE_ROUTE.exec(url.pathname) ?? [];
+  if (home !== undefined && request.method === 'GET') return showPicture(request, env, home, url.pathname);
+
+  // Everything else changes something or opens a live connection, so only our own pages may ask.
+  if (request.headers.get('origin') !== url.origin) return problem(403, 'Open the app itself to do that.');
+
+  if (url.pathname === '/api/groups' && request.method === 'POST') return startGroup(request, env);
+
+  if (url.pathname === '/api/groups/mine' && request.method === 'POST') return myGroups(request, env);
+
+  if (url.pathname === '/api/groups/mine/codes' && request.method === 'POST') return codesForMine(request, env);
+
+  if (url.pathname === '/api/groups/mine/push' && request.method === 'POST') return reachMe(request, env);
+
+  if (url.pathname === '/api/groups/mine/picture' && request.method === 'POST') return changePicture(request, env);
+
+  if (url.pathname === '/api/groups/trouble' && request.method === 'POST') {
+    const trouble = parseTrouble(await readBody(request));
+    return Response.json({ sent: trouble && (await report(env, trouble, deviceFrom(request.headers.get('user-agent') ?? ''))) });
+  }
+
+  if (url.pathname === '/api/groups/push-key' && request.method === 'POST') {
+    return env.PUSH_KEYS ? Response.json({ key: env.PUSH_KEYS.split('.')[0] }) : problem(404, "Notifications don't work here yet.");
+  }
+
+  const [, id, action] = GROUP_ROUTE.exec(url.pathname) ?? [];
+  if (id === undefined) return problem(404, 'There is nothing here.');
+  const group = groupWith(env, id);
+
+  if (action === 'live') {
+    if (request.headers.get('upgrade') !== 'websocket') return problem(426, 'This address is for live connections.');
+    return group.fetch(new Request(request, { headers: { upgrade: 'websocket', 'x-login': loginsOf(request).get(id) ?? '' } }));
+  }
+
+  if (request.method !== 'POST') return problem(405, 'That is not possible here.');
+  const body = await readBody(request);
+  const code = typeof body?.code === 'string' ? body.code : '';
+
+  if (action === 'invite') {
+    const preview = await group.preview(code, loginsOf(request).get(id) ?? '');
+    return preview === null ? problem(404, 'This invite no longer works. Ask for a new link.') : Response.json(preview);
+  }
+  if (action === 'device') return signedIn(id, await group.addDevice(code));
+
+  const name = cleanLine(body?.name, LIMITS.name);
+  if (name === null) return problem(400, `Pick a name of up to ${LIMITS.name} characters.`);
+  return arrive(request, env, id, await group.join(code, name));
+}
 
 async function startGroup(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request);
@@ -147,12 +165,6 @@ async function bringPicture(request: Request, env: Env, id: string, login: strin
 }
 
 const newAddressIn = (id: string): string => `/api/groups/${id}/pictures/${randomCode(16)}`;
-
-function groupWith(env: Env, id: string): DurableObjectStub<Group> {
-  // Local tools can't pin data to a region, so only the deployed app asks for it.
-  const groups = env.JURISDICTION ? env.GROUPS.jurisdiction(env.JURISDICTION as DurableObjectJurisdiction) : env.GROUPS;
-  return groups.get(groups.idFromName(id));
-}
 
 function signedIn(id: string, entry: Entry): Response {
   if ('refused' in entry) return problem(409, entry.refused);

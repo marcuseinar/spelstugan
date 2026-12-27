@@ -7,7 +7,7 @@ const server = (main: string) =>
   cloudflareTest({
     main,
     wrangler: { configPath: './wrangler.jsonc' },
-    miniflare: { bindings: { JURISDICTION: '', PUSH_KEYS: execFileSync('node', ['tools/push-keys.mjs'], { encoding: 'utf8' }) } },
+    miniflare: { bindings: { JURISDICTION: '', REPORTS: 'https://spelstugan.test/j/hearsoferror#any-code', PUSH_KEYS: execFileSync('node', ['tools/push-keys.mjs'], { encoding: 'utf8' }) } },
   });
 
 export default defineConfig({
