@@ -7,6 +7,7 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // That copy has made its own ce
 export default defineConfig({
   testDir: 'test',
   fullyParallel: true,
+  workers: 4, // each test in each browser at the same time
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: 1,

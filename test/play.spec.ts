@@ -41,7 +41,10 @@ test('two friends meet and play both games', async ({ page: anna, browser }) => 
   const errors: string[] = [];
   for (const phone of [anna, bo]) {
     phone.on('pageerror', (error) => errors.push(error.message));
-    phone.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    phone.on('console', (message) => {
+      // Safari doesn't know that word in index.html, says so, and goes on.
+      if (message.type() === 'error' && !message.text().includes('interactive-widget')) errors.push(message.text());
+    });
   }
 
   await anna.goto('/');
