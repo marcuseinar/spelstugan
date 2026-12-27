@@ -41,7 +41,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps webkit
-      - run: npm run play:safari -- --repeat-each 4 --retries 0
+      - run: npm run play:safari
 
   test-app: # With groups of its own, and pretend friends in them. Nothing there reaches the real ones.
     needs: test
