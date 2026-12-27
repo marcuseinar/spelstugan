@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'landing',
+    day: '2026-12-27',
+    icon: 'sound',
+    headline: 'Hear a chess piece land',
+    text: [
+      'When you or your friend moves while you have the game open, the piece lands with a low thump. Looking back in a game is silent.',
+      'To turn it off, tap your own letter at the bottom left and switch off Sound.',
+    ],
+    picture: 'The word Sound with a switch that is on.',
+  },
+  {
     id: 'captured',
     day: '2026-12-27',
     icon: 'pawn',

@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Open a chess game: captured pieces lie under the board.",
-  "detail": "Is the small number for who is ahead right? Also new: Light and Dark, under your own letter. Still open: the fall in Toppstugan, and holding to point.",
+  "ask": "Make a chess move with your phone off silent.",
+  "detail": "Is the low thump right, also when a friend moves? Still open: the number for who is ahead, the fall in Toppstugan, and holding to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

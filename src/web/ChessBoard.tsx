@@ -1,9 +1,10 @@
 import type { Color, Move, PieceSymbol, Square } from 'chess.js';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { capturesIn, positionAfter } from '../shared/chess';
 import type { Game } from '../shared/game';
 import type { BoardProps, MiniBoardProps } from './Board';
 import { PIECE_SIZE, PIECES } from './pieces';
+import { playLanding } from './sound';
 import { nameFor } from './state';
 
 const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
@@ -89,7 +90,17 @@ function inWords(types: readonly PieceSymbol[]): string {
   return kinds.length === 0 ? 'nothing' : kinds.map(([name, count]) => (count === 1 ? `a ${name}` : `${count} ${name}s`)).join(', ');
 }
 
+/** Pieces make a sound when the game goes on, and none when you look back in it. */
+function useLanding(played: number, past: boolean): void {
+  const before = useRef(played);
+  useEffect(() => {
+    if (played > before.current && !past) void playLanding();
+    before.current = played;
+  }, [played]);
+}
+
 export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove }: BoardProps) {
+  useLanding(game.moves.length, past);
   const flipped = isFlipped(game, you);
   const position = useMemo(() => positionAfter(game.moves.slice(0, ply)), [game.moves, ply]);
   const undone = useMemo(() => (tookBack ? positionAfter(game.moves.slice(0, ply + 1)).history({ verbose: true }).at(-1) : undefined), [game.moves, ply, tookBack]);

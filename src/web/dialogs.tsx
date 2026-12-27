@@ -10,6 +10,7 @@ import type { LiveGroup } from './live';
 import type { Look } from './look';
 import { choose, LOOKS, useLook } from './look';
 import { go, linkTo } from './route';
+import { turnSound, useSound } from './sound';
 import type { GroupState } from './state';
 import { nameFor } from './state';
 import { TellSwitches } from './TellMe';
@@ -132,6 +133,7 @@ export function YouDialog({ live, onClose }: Pick<Props, 'live' | 'onClose'>) {
   return (
     <Dialog title="You and this device" onClose={onClose}>
       <LookChoice />
+      <SoundSwitch />
       <TellSwitches live={live} />
       {onIPhone && !inApp && (
         <button type="button" className="soft" onClick={() => void moveToHomeScreen().then((text) => live.apply({ type: 'notice', text }))}>
@@ -185,6 +187,21 @@ function LookChoice() {
       <strong id="look">Look</strong>
       <div className="views wide" role="group" aria-labelledby="look">
         {(Object.keys(LOOKS) as Look[]).map((one) => <button key={one} type="button" aria-pressed={one === look} onClick={() => choose(one)}>{LOOKS[one]}</button>)}
+      </div>
+    </div>
+  );
+}
+
+function SoundSwitch() {
+  const on = useSound();
+  return (
+    <div className="tell sound">
+      <div>
+        <p className="grow">
+          <strong id="sound">Sound</strong>
+          <span className="quiet">When a chess piece lands.</span>
+        </p>
+        <button type="button" role="switch" className="switch" aria-labelledby="sound" aria-checked={on} onClick={() => turnSound(!on)} />
       </div>
     </div>
   );

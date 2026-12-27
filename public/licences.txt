@@ -39,3 +39,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The sound of a chess piece that lands
+-------------------------------------
+From Casino Audio by Kenney (https://kenney.nl), made shorter and softer. Public domain (CC0), so this is only to say thank you.

@@ -3,6 +3,7 @@ import '@fontsource-variable/figtree';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { showLook } from './look';
+import { startSound } from './sound';
 import { startTelling } from './telling';
 import './style.css';
 
@@ -24,4 +25,5 @@ if (visualViewport) {
 
 showLook();
 startTelling();
+startSound();
 createRoot(document.getElementById('root') as HTMLElement).render(<App />);
