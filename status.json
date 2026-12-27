@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Tap your own letter and choose a picture.",
-  "detail": "Does choosing and pinching feel right on your iPhone? Still open: Ask before I move in chess, does a podcast go on when Sound is on, are the rules clear to a beginner, the small number for who is ahead, and holding to point.",
+  "ask": "Choose your own picture",
+  "detail": "Does choosing and pinching feel right? Still open: a podcast while Sound is on, and holding to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
@@ -10,23 +10,23 @@
   "steps": [
     {
       "name": "Chess",
-      "line": "Play a friend at your own table"
+      "line": "Play a friend at a table"
     },
     {
       "name": "Rewind",
-      "line": "Messages remember the board"
+      "line": "See the board as it was"
     },
     {
       "name": "Pointing",
-      "line": "Live pointer and saved marks"
+      "line": "Live, and saved in words"
     },
     {
       "name": "Toppstugan",
-      "line": "Climb with two to four friends"
+      "line": "Climb with your friends"
     },
     {
       "name": "Art and motion",
-      "line": "Rolling dice and a real fall"
+      "line": "Rolling dice, real falls"
     }
   ]
 }
