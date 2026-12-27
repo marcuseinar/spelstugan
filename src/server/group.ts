@@ -355,7 +355,7 @@ export class Group extends DurableObject<Env> {
       .toArray();
     if (!gone) return;
     this.sql.exec('DELETE FROM reactions WHERE message = ?', id);
-    this.broadcast({ type: 'deleted', channel: gone.channel, messages: [id], last: this.lastIn(gone.channel) });
+    this.broadcast({ type: 'deleted', channel: gone.channel, member, messages: [id], last: this.lastIn(gone.channel) });
   }
 
   private history(channel: number, before?: number): GroupEvent {
@@ -368,8 +368,7 @@ export class Group extends DurableObject<Env> {
     const { newest } = this.sql
       .exec<{ newest: number | null }>('SELECT max(id) AS newest FROM messages WHERE channel = ?', channel)
       .one();
-    if (newest === null) return;
-    this.setRead(member, channel, newest);
+    if (newest !== null) this.setRead(member, channel, newest); // Everything that was new can also have been deleted.
     for (const socket of this.ctx.getWebSockets()) {
       if (this.memberOn(socket) === member) this.send(socket, { type: 'read', channel });
     }
@@ -446,8 +445,12 @@ export class Group extends DurableObject<Env> {
     const isDue = (at: number): boolean => at > before && at <= now;
     this.ctx.storage.kv.put('rang', now);
     for (const [channel, game] of this.games()) {
-      if (isDue(upAt(game))) this.timeIsUp(channel, game);
-      else if (isDue(remindAt(game))) this.remind(channel, game, now);
+      try {
+        if (isDue(upAt(game))) this.timeIsUp(channel, game);
+        else if (isDue(remindAt(game))) this.remind(channel, game, now);
+      } catch (error) {
+        this.ctx.waitUntil(reportOurs(this.env, error)); // The clocks of the other games go on.
+      }
     }
     this.setClock();
   }
@@ -522,7 +525,7 @@ export class Group extends DurableObject<Env> {
       .toArray();
     this.sql.exec('DELETE FROM reactions WHERE message NOT IN (SELECT id FROM messages)');
     for (const [channel, messages] of Map.groupBy(gone, (message) => message.channel)) {
-      this.broadcast({ type: 'deleted', channel, messages: messages.map((message) => message.id), last: this.lastIn(channel) });
+      this.broadcast({ type: 'deleted', channel, member, messages: messages.map((message) => message.id), last: this.lastIn(channel) });
     }
   }
 
@@ -731,7 +734,7 @@ export class Group extends DurableObject<Env> {
   protected addMember(name: string): number {
     const { id } = this.sql.exec<{ id: number }>('INSERT INTO members (name, joined) VALUES (?, ?) RETURNING id', name, Date.now()).one();
     // Someone new starts caught up instead of with a wall of unread messages.
-    this.sql.exec('INSERT INTO reads (member, channel, message) SELECT ?, channel, max(id) FROM messages GROUP BY channel', id);
+    this.sql.exec('INSERT INTO reads (member, channel, message) SELECT ?, id, coalesce((SELECT max(id) FROM messages WHERE channel = channels.id), 0) FROM channels', id);
     return id;
   }
 

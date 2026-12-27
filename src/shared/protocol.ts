@@ -141,7 +141,8 @@ export type GroupEvent =
       readonly before?: number;
     }
   | { readonly type: 'said'; readonly message: Message; readonly nonce: string }
-  | { readonly type: 'deleted'; readonly channel: number; readonly messages: readonly number[]; readonly last: Last | null }
+  /** Messages that `member` took back. */
+  | { readonly type: 'deleted'; readonly channel: number; readonly member: number; readonly messages: readonly number[]; readonly last: Last | null }
   | { readonly type: 'reacted'; readonly channel: number; readonly message: number; readonly reactions: readonly Reaction[] }
   | { readonly type: 'typing'; readonly channel: number; readonly member: number }
   | { readonly type: 'pointing'; readonly channel: number; readonly member: number; readonly ply: number; readonly spot: string | null }

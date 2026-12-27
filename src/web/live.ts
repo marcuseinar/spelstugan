@@ -110,6 +110,7 @@ export class LiveGroup {
 
   private connect(): void {
     this.drop();
+    if (this.state.connected) this.apply({ type: 'disconnected' }); // Nothing can be sent before the new one is open.
     const socket = new WebSocket(`${location.origin.replace('http', 'ws')}/api/groups/${this.id}/live`);
     this.socket = socket;
     this.expectAnswer();

@@ -1,3 +1,6 @@
+/** A link in what someone wrote, such as https://en.wikipedia.org/wiki/Set_(card_game), but without the end of the sentence around it. */
+export const LINK = /(https?:\/\/(?:[^\s<>"()]|\([^\s<>"()]*\))*(?:\([^\s<>"()]*\)|[^\s<>".,!?:;()'\]]))/;
+
 export const timeOf = (at: number): string => new Date(at).toLocaleTimeString([], { timeStyle: 'short' });
 
 export function dayOf(at: number): string {

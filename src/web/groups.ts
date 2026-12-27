@@ -14,6 +14,8 @@ export interface MyGroup {
   readonly paint: string;
 }
 
+const ASK_AGAIN = 5_000;
+
 interface Known {
   readonly groups: readonly MyGroup[];
   /** Whether we have asked the server. Until then there may be more groups than this device remembers. */
@@ -58,7 +60,8 @@ class MyGroups {
 
   private async ask(): Promise<void> {
     const answer = await post<readonly Mine[]>('/mine');
-    if ('ok' in answer) for (const { id } of answer.ok) this.add(id);
+    if (!('ok' in answer)) return void setTimeout(() => this.running && void this.ask(), ASK_AGAIN);
+    for (const { id } of answer.ok) this.add(id);
     this.change({ asked: true });
   }
 

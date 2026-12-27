@@ -21,7 +21,7 @@ export const chess: Rules = {
   play({ moves, start }, member, move) {
     const position = positionAfter(moves, start);
     try {
-      const { san } = position.move(move);
+      const san = moveIn(position, move);
       const how = endingOf(position);
       return { moves: [...moves, san], ended: how && { how, winner: how === 'checkmate' ? member : null } };
     } catch {
@@ -31,7 +31,7 @@ export const chess: Rules = {
   tryOut(before, moves) {
     const position = positionAfter(before);
     try {
-      return moves.map((move) => position.move(move).san);
+      return moves.map((move) => moveIn(position, move));
     } catch {
       return null;
     }
@@ -39,6 +39,7 @@ export const chess: Rules = {
   nameOf: (move) => move,
   wordsFor: (move) => (move.startsWith('O-O') ? 'castled' : `played ${move}`),
   remark: ({ moves }) => (moves.at(-1)?.endsWith('+') ? 'Check' : null),
+  canWin: ({ moves, players, start }, member) => positionAfter(moves, start).board().flat().some((piece) => piece && piece.type !== 'k' && players[piece.color === 'w' ? 0 : 1] === member),
   givingUp: 'Resign',
   endings: ENDINGS,
 };
@@ -47,6 +48,13 @@ export function positionAfter(moves: readonly string[], start?: string): Chess {
   const position = new Chess(start);
   for (const move of moves) position.move(move);
   return position;
+}
+
+/** Makes a move and gives its name. chess.js also takes "--", a turn without one, and nobody may do that here. */
+function moveIn(position: Chess, move: string): string {
+  const { san } = position.move(move);
+  if (san === '--') throw new Error('That is no move.');
+  return san;
 }
 
 /** What a piece counts for. A king is never taken. */

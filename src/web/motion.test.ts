@@ -3,7 +3,7 @@ import type { Climb } from '../shared/climb';
 import { climbAt } from '../shared/climb';
 import type { Game } from '../shared/game';
 import { play } from '../shared/game';
-import { aRoundAgo, beatAfter, frameAt, standing, tumbling } from './motion';
+import { aRoundAgo, beatAfter, buzzOf, frameAt, standing, tumbling } from './motion';
 import type { Beat, Place } from './show';
 
 const [ANNA, BO, CARIN] = [1, 2, 3];
@@ -27,6 +27,13 @@ describe('what the board shows', () => {
     const all = game('6 8/3324, 7 7/3434, anchored, 2 12/1166, fell/3344');
     expect(kinds(beatsOf(all, { ply: 0, thrown: false }))).toBe('roll climb roll climb anchor roll climb roll fall');
     expect(kinds(beatsOf(all, { ply: 4, thrown: false }))).toBe('roll fall');
+  });
+
+  it('leaves time to see that the first roll of a turn failed, when nobody climbs yet', () => {
+    const [, fall] = beatsOf(game('fell/3344'), { ply: 0, thrown: false });
+    expect(fall!.lasts).toBeGreaterThan(500);
+    expect(fall!.lasts).toBeLessThan(3_000);
+    expect(buzzOf(game('fell/3344'), fall!).every(Number.isFinite)).toBe(true);
   });
 
   it('throws dice that wait for a choice once', () => {

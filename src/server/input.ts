@@ -5,18 +5,19 @@ import { LIMITS, REACTIONS } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import { TIMES } from '../shared/time';
 import type { Trouble } from '../shared/trouble';
+import { oneLine } from '../shared/words';
 
 /** One line of visible text of a sensible length, or null. */
 export function cleanLine(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
-  const line = value.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+  const line = oneLine(value);
   return line.length > 0 && line.length <= max ? line : null;
 }
 
 function cleanText(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const text = value.trim();
-  return text.length > 0 && text.length <= LIMITS.text ? text : null;
+  return oneLine(text) !== '' && text.length <= LIMITS.text ? text : null;
 }
 
 /** A picture as the app sends it, or null if it isn't one. */

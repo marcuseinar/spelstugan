@@ -72,6 +72,8 @@ export interface Rules {
   readonly wordsFor: (move: string) => string;
   /** Something the players shouldn't miss right now, such as a check. */
   readonly remark: (game: Game) => string | null;
+  /** Whether someone could still win. If not, it is a draw when the other's time is up. Left out where everyone always can. */
+  readonly canWin?: (game: Game, member: number) => boolean;
   /** What whoever's turn it is has left to do, in a game where a turn has several parts. */
   readonly toDo?: (game: Game) => string;
   readonly givingUp: string;
@@ -107,6 +109,8 @@ export function turnOf(game: Game): number | null {
   return game.ended ? null : playerOf(game, game.moves.length);
 }
 
+export const canWin = (game: Game, member: number): boolean => GAMES[game.kind].canWin?.(game, member) ?? true;
+
 export const canTry = (game: Game): boolean => GAMES[game.kind].tryOut !== undefined;
 
 /** The game as it would be if those moves had been played, also when it went another way or is over. */
@@ -136,7 +140,7 @@ export function giveUp(game: Game, member: number, how: 'resigned' | 'left' | 't
   const playing = stillIn(game);
   if (game.ended || !playing.includes(member)) return null;
   const left = playing.filter((player) => player !== member);
-  if (left.length === 1) return { ...game, dice: undefined, ended: { how, winner: left[0]! } };
+  if (left.length === 1) return { ...game, dice: undefined, ended: { how, winner: how !== 'time' || canWin(game, left[0]!) ? left[0]! : null } };
   const dice = turnOf(game) === member ? undefined : game.dice;
   return settled({ ...game, dice, out: [...(game.out ?? []), { player: member, ply: game.moves.length }] });
 }

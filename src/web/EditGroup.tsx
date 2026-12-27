@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Member } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
+import { oneLine } from '../shared/words';
 import { Face } from './art';
 import type { Props } from './dialogs';
 import { nameFor } from './state';
@@ -49,7 +50,7 @@ export function EditGroupDialog({ live, state, onClose }: Props) {
 
 function RenameForm({ live, state }: Omit<Props, 'onClose'>) {
   const [name, setName] = useState(state.name);
-  const wanted = name.replace(/\s+/g, ' ').trim();
+  const wanted = oneLine(name);
   return (
     <form
       className="rename"

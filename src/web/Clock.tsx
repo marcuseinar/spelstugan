@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { Game } from '../shared/game';
-import { isPlayer, stillIn, turnOf } from '../shared/game';
+import { canWin, isPlayer, stillIn, turnOf } from '../shared/game';
 import { inWords, isClock, isLate, isStrict, leftFor } from '../shared/time';
 import type { LiveGroup } from './live';
 import type { GroupState } from './state';
@@ -85,7 +85,7 @@ export function TimeIsUp({ live, state, game, channel }: Props & { live: LiveGro
   return (
     <div className="time-up">
       <button type="button" className="small" onClick={() => live.send({ type: 'more-time', channel })}>Give more time</button>
-      <button type="button" className="small go-on" onClick={() => live.send({ type: 'time-out', channel })}>{playing.length > 2 ? `Go on without ${nameFor(state, late)}` : 'Take the win'}</button>
+      <button type="button" className="small go-on" onClick={() => live.send({ type: 'time-out', channel })}>{playing.length > 2 ? `Go on without ${nameFor(state, late)}` : canWin(game, state.you) ? 'Take the win' : 'Call it a draw'}</button>
     </div>
   );
 }

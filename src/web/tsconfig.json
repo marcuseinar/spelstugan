@@ -1,1 +1,2 @@
-{ "extends": "../../tsconfig.json", "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"], "jsx": "react-jsx", "types": ["vite/client"] }, "include": [".", "../shared"] }
+// ES2023 and nothing newer: that is what an iPhone that stops at iOS 16 has.
+{ "extends": "../../tsconfig.json", "compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"], "jsx": "react-jsx", "types": ["vite/client"] }, "include": [".", "../shared"] }

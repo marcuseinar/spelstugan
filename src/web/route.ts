@@ -41,11 +41,20 @@ export function parseRoute(url: URL): Route {
   return { at: kind === PATHS.join ? 'join' : 'device', group, code: url.hash.slice(1) };
 }
 
+/** What `URL.parse` does, but that came with iOS 18, and not every iPhone gets it. */
+export function urlOf(text: string): URL | null {
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
+}
+
 /** A pasted link, if it leads somewhere in this app. */
 export function parseLink(text: string): string | null {
-  const url = URL.parse(text.trim());
+  const url = urlOf(text.trim());
   if (url === null || url.origin !== location.origin || parseRoute(url).at === 'start') return null;
-  return url.pathname + url.hash;
+  return url.pathname + url.search + url.hash;
 }
 
 export function go(path: string, { replace = false } = {}): void {

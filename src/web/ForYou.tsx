@@ -4,7 +4,7 @@ import { Cottage, Face, SmallCottage } from './art';
 import { MiniBoard } from './Board';
 import { LeftInList } from './Clock';
 import { NewGameDialog } from './dialogs';
-import { Conversation, latestIn } from './GroupHome';
+import { Conversation, latestIn, Unread } from './GroupHome';
 import type { MyGroup } from './groups';
 import type { Story } from './news';
 import { go } from './route';
@@ -39,7 +39,7 @@ export function ForYou({ groups }: { groups: readonly MyGroup[] }) {
                       <span className="latest">{state.name}</span>
                       <span className="your-turn">Your turn{channel.game && <LeftInList state={state} game={channel.game} />}</span>
                     </span>
-                    {channel.unread > 0 && <span className="count" aria-label={`${channel.unread} unread`}>{channel.unread}</span>}
+                    <Unread channel={channel} />
                   </button>
                 </li>
               ))}

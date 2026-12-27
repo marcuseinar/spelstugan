@@ -3,7 +3,7 @@ import type { Wishes } from '../shared/protocol';
 import { post } from './api';
 import { inApp, onIPhone } from './device';
 import { trying } from './kept';
-import { go } from './route';
+import { go, urlOf } from './route';
 
 /** What this device tells you about, or why it can't. */
 export type Telling = Wishes | 'blocked' | 'home-screen-first' | 'impossible';
@@ -113,7 +113,7 @@ export function startTelling(): void {
   document.addEventListener('visibilitychange', () => void tidy());
   void tidy();
   navigator.serviceWorker.addEventListener('message', ({ data }) => {
-    const { pathname, hash } = URL.parse(data?.show) ?? location;
+    const { pathname, hash } = urlOf(String(data?.show)) ?? location;
     if (pathname + hash !== location.pathname) go(pathname + hash, { replace: pathname === location.pathname });
   });
   navigator.serviceWorker.startMessages();

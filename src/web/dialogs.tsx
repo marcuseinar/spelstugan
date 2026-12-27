@@ -4,7 +4,7 @@ import { GAMES, isPlayer, KINDS } from '../shared/game';
 import { canManage, LIMITS } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import { TIMES } from '../shared/time';
-import { listOf } from '../shared/words';
+import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
 import { inApp, onIPhone } from './device';
 import { moveToHomeScreen } from './home';
@@ -40,9 +40,22 @@ export function InviteDialog({ live, state, onClose }: Props) {
   );
 }
 
+const ANSWERS_WITHIN = 6_000;
+
+/** What you asked the server for, until it is refused or lost. Meanwhile a second tap is only impatience. */
+function useAsked<T>(): [T | null, (asked: T | null) => void] {
+  const [asked, setAsked] = useState<T | null>(null);
+  useEffect(() => {
+    if (asked === null) return;
+    const timer = setTimeout(() => setAsked(null), ANSWERS_WITHIN);
+    return () => clearTimeout(timer);
+  }, [asked]);
+  return [asked, setAsked];
+}
+
 /** Starts a game and opens it as soon as the server has made it. */
 export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (kind: Kind, against: readonly number[], time?: Time) => void {
-  const [asked, setAsked] = useState<{ kind: Kind; against: readonly number[]; after: number } | null>(null);
+  const [asked, setAsked] = useAsked<{ kind: Kind; against: readonly number[]; after: number }>();
   const isIt = (game: Game | null): boolean =>
     game?.kind === asked?.kind && game?.players.length === asked!.against.length + 1 && [state.you, ...asked!.against].every((member) => isPlayer(game!, member));
   const made = asked && state.channels.find(({ id, game }) => id > asked.after && game && isIt(game));
@@ -53,7 +66,8 @@ export function useStartGame(live: LiveGroup, state: GroupState, opened: () => v
     go(`/g/${live.id}/${made.id}`);
   }, [made]);
   return (kind, against, time) => {
-    setAsked({ kind, against, after: Math.max(0, ...state.channels.map(({ id }) => id)) });
+    if (asked?.kind === kind && asked.against.join() === against.join()) return;
+    if (state.connected) setAsked({ kind, against, after: Math.max(0, ...state.channels.map(({ id }) => id)) });
     live.send({ type: 'new-game', kind, against, time });
   };
 }
@@ -150,7 +164,7 @@ export function NewGameDialog({ live, state, onClose, against }: Props & { again
 }
 
 export function AddChannelDialog({ live, state, onClose }: Props) {
-  const [asked, setAsked] = useState<string | null>(null);
+  const [asked, setAsked] = useAsked<string>();
   useEffect(() => () => live.apply({ type: 'notice', text: null }), [live]);
   const made = state.channels.find(({ name }) => name === asked);
   useEffect(() => {
@@ -163,9 +177,10 @@ export function AddChannelDialog({ live, state, onClose }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          const name = String(new FormData(event.currentTarget).get('name')).replace(/\s+/g, ' ').trim();
+          const name = oneLine(String(new FormData(event.currentTarget).get('name')));
+          if (name === '' || name === asked) return;
           live.send({ type: 'add-channel', name });
-          setAsked(name);
+          if (state.connected) setAsked(name);
         }}
       >
         <Field label="What is it about?" name="name" maxLength={LIMITS.channelName} pattern=".*\S.*" autoFocus required />
