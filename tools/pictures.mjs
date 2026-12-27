@@ -57,6 +57,11 @@ const PICTURES = {
     const choices = await cut(page, { x: last.x - 12, y: first.y - 4, width: last.width + 24, height: last.y + last.height + 12 - first.y + 4 });
     return card(clocks, 'left: 24px; width: 352px; top: 26px; padding: 10px 0 0; border-radius: 18px; background: ' + (dark ? '#161d1a' : '#f4f5f1')) + card(choices, 'left: 24px; width: 352px; bottom: 22px; border-radius: 18px');
   },
+  landing: async (page) => {
+    await page.goto(`${BASE}/g/${id}`);
+    await page.getByRole('button', { name: 'You and this device' }).tap();
+    return card(await cut(page, page.locator('.sound')), 'left: 24px; width: 352px; top: 50%; translate: 0 -50%; border-radius: 18px');
+  },
   plan: async (page) => {
     for (const place of ['b1', 'c3', 'c6', 'e7', 'd2', 'd4', 'c7', 'c6']) await page.locator(`[data-place=${place}]`).tap();
     const [board, line] = [await page.locator('.pad').boundingBox(), await page.locator('.line').boundingBox()];

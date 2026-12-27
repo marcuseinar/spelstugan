@@ -14,5 +14,3 @@
 2. Open a pull request when there is something to show. You don't need to ask for that. GitHub tests it, with two pretend friends who play both games in a real browser. Then it gets a test app with groups of its own, at `https://pr-<number>-spelstugan-next.marcus-einar.workers.dev`. That is the playable link until it ships. Every group there has two pretend friends, Anna and Bo, who answer by themselves.
 3. Merge it only when the owner says "ship it" in the chat. Squash it into one commit, with a message of your own, and watch Deliver until it is live.
 4. Other chats work here too. If `main` has moved, merge it into your branch and let the tests run again first.
-
-`status.json` is what the widget on the owner's phone shows, once it is merged. `ask` and `detail` say what to try or answer then, and `turn` is "you" when it is their turn. The widget has room for 28 characters of `ask`, 110 of `detail` and 25 in the `line` of a step. Change it in the same pull request.

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Game } from '../shared/game';
 import { trying } from './kept';
 import landing from './landing.wav';
 
@@ -6,7 +7,7 @@ const KEPT_AS = 'sound';
 const LANDS_AFTER = 190; // ms. A piece slides for longer than that, but by then it looks as if it is there.
 const TOO_LATE = 400; // ms. A piece that landed that long ago had better stay silent.
 const listeners = new Set<() => void>();
-let on = trying(() => localStorage.getItem(KEPT_AS)) === 'on'; // Off until we know that it leaves a podcast alone on a real iPhone.
+let on = trying(() => localStorage.getItem(KEPT_AS)) !== 'off';
 let speaker: { readonly context: AudioContext; readonly landing: Promise<AudioBuffer> } | null = null;
 let playing = 0;
 
@@ -31,7 +32,7 @@ export function useSound(): boolean {
 export function startSound(): void {
   document.addEventListener('click', () => {
     if (speaker || !on) return;
-    // A podcast must go on. Safari mixes this with other apps, as long as it is ambient and no <audio> or <video> plays:
+    // A podcast must go on, and on a real iPhone it did. Safari mixes this with other apps, as long as it is ambient and no <audio> or <video> plays:
     // those take over the phone's sound. It is also silent when the phone is.
     const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
     if (audioSession) audioSession.type = 'ambient';
@@ -44,9 +45,9 @@ export function startSound(): void {
   }, { capture: true });
 }
 
-/** The sound of a piece that has just started to slide. */
-export async function playLanding(): Promise<void> {
-  if (!on || !speaker) return;
+/** The sound of a piece that has just started to slide. Only chess has one. */
+export async function playLanding({ kind }: Game): Promise<void> {
+  if (kind !== 'chess' || !on || !speaker) return;
   const started = performance.now();
   const { context } = speaker;
   playing++;
