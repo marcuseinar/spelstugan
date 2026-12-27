@@ -1,7 +1,7 @@
 {
   "turn": "you",
   "ask": "Try moves with Sound on",
-  "detail": "Does each piece you try land with a thump, and does a podcast keep playing?",
+  "detail": "Is it clear that they aren't real? Do they thump, and does a podcast go on? Still open: pointing.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

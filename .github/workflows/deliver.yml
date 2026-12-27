@@ -30,7 +30,7 @@ jobs:
       - run: npm run check
       - run: npm run play
 
-  test-app: # With groups of its own. Nothing there reaches the friends.
+  test-app: # With groups of its own, and pretend friends in them. Nothing there reaches the real ones.
     needs: test
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
