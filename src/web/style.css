@@ -408,6 +408,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .status { width: 100%; min-height: 52px; padding: 4px 16px; display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .status p:has(> .quiet) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 9px; line-height: 1.25; }
 .status p > .quiet { font-size: 14px; }
+.status .says { font-size: 15px; line-height: 1.3; }
 .steps { flex: none; margin-left: -10px; display: flex; }
 .steps .icon-button { width: 42px; }
 .steps .icon { width: 21px; }
@@ -497,6 +498,90 @@ p.line { font-size: 15px; }
 .fall strong { color: var(--ink); }
 .fall span { margin-left: 7px; }
 
+/* The train game: the map with the friends along its lower edge, the wagons on the table, and what only you have */
+.world { display: block; width: var(--board); height: auto; background: #c4e0ea; user-select: none; -webkit-user-select: none; }
+.world.past { background: #d5d8d3; }
+.world image { pointer-events: none; }
+.world text { font: 700 10.6px 'Figtree Variable', system-ui, sans-serif; fill: #1f2328; stroke: #fffffff0; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; text-anchor: middle; pointer-events: none; }
+.world .track { cursor: pointer; }
+.world .track:focus { outline: none; }
+.world path { fill: none; }
+.world .lanes { stroke: #ffffff80; stroke-width: 7.5; }
+.world .around { --rim: var(--turn); --band: #ffe9d3; --wide: 9.8px; }
+.world .around.picked { --band: var(--lamp); --wide: 15px; }
+.world .around:not(.payable) { --rim: none; --wide: 17.5px; }
+.world .around path { stroke: var(--rim); stroke-width: calc(var(--wide) + 3.8px); stroke-linecap: round; }
+.world .around path + path { stroke: var(--band); stroke-width: var(--wide); }
+.world .track { --thick: 5.6px; }
+.world.thin .track { --thick: 4.4px; } /* What you can't lay steps back. */
+.world.thin .payable { --thick: 6.4px; }
+.world .track path { stroke-width: var(--thick); stroke-linecap: round; transition: stroke-width 0.3s; }
+.world .track .edge { stroke: #23323b80; stroke-width: calc(var(--thick) + 1.2px); }
+.world :focus-visible .edge { stroke: #1d2623; stroke-width: calc(var(--thick) + 4px); }
+.world .laid path { stroke: currentColor; stroke-width: 7.6; stroke-linecap: butt; }
+.world .laid .bed { stroke: #fff; stroke-width: 11; }
+.world .whose circle { fill: currentColor; stroke: #fff; stroke-width: 1.5; }
+.world .whose text { font-size: 8px; fill: #fff; stroke: none; }
+.world .arrives path { stroke-dasharray: 1; animation: grow 0.8s var(--after) backwards; }
+.world .arrives .whose { animation: pop 0.3s calc(var(--after) + 0.5s) var(--glide) backwards; transform-box: fill-box; transform-origin: center; }
+@keyframes grow { from { stroke-dashoffset: 1; } }
+.world .city { fill: #fff; stroke: #1d2623; stroke-width: 2; }
+.world circle:is(.to-make, .made) { fill: var(--lamp); stroke: #1d2623; }
+.world circle.made { fill: #8fdcb2; }
+.world text:is(.to-make, .made) { stroke: var(--lamp); stroke-width: 5; }
+.world text.made { stroke: #8fdcb2; }
+.world .beats { transform-box: fill-box; transform-origin: center; animation: beat 0.7s 3; }
+@keyframes beat { 50% { transform: scale(1.4); } }
+.mini-board.world { background: #c4e0ea; }
+.mini-board.world path { fill: none; stroke-width: 13; stroke-linecap: round; }
+.mini-board.world .threads { stroke: #5b7a8588; stroke-width: 5; }
+
+.travellers { position: relative; z-index: 1; width: 100%; margin-top: calc(-0.045 * var(--board)); padding: 0 6px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; pointer-events: none; }
+.travellers button { width: 100%; min-height: 0; justify-content: stretch; padding: 5px 7px 4px; border-radius: 11px; background: var(--surface); color: var(--ink); box-shadow: var(--raised); display: grid; gap: 3px; text-align: left; font-weight: 500; pointer-events: auto; --behind: var(--surface); }
+.travellers button.turn { box-shadow: inset 0 0 0 2px var(--pine), var(--raised); }
+.travellers [aria-pressed='true'] { background: light-dark(#fff3cf, #3d3724); }
+.travellers .gone { opacity: 0.45; }
+.travellers strong { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 19px; }
+.travellers strong span:not(.face) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.travellers strong b { font: 700 17px/1 var(--display); }
+.travellers .face.lit { box-shadow: 0 0 0 1.5px var(--behind), 0 0 0 3px var(--lamp); }
+.travellers button > span { display: flex; justify-content: space-between; max-width: 130px; font-size: 13px; line-height: 15px; font-variant-numeric: tabular-nums; color: var(--quiet); }
+.travellers i { display: flex; align-items: center; gap: 2px; font-style: normal; }
+.travellers svg { width: 13px; height: 13px; fill: currentColor; }
+.travellers .rail { width: 15px; height: 6px; margin-right: 2px; }
+.travellers :is(.rail, .face:not(.lit)) { box-shadow: 0 0 0 1.5px light-dark(#fff0, #fff); } /* As on the map, or the deep colours would sink into the dark. */
+@container (max-width: 480px) {
+  .travellers:has(li:nth-child(4)) :is(.face, i:last-child) { display: none; } /* Their names and the colour of their tracks are enough. A tap tells the rest. */
+}
+.outline { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+
+.market, .offered { width: 100%; padding: 2px 12px 8px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.market button { min-height: 44px; padding: 0; border-radius: 12px; background: #dfeaee; box-shadow: 0 1.5px 0 #9db4bd; }
+.market button:disabled { opacity: 1; box-shadow: none; }
+.market:has(:enabled) :disabled { opacity: 0.4; }
+.market .wagon { width: 37px; height: 37px; }
+.market .pile svg { width: 24px; height: 24px; fill: currentColor; }
+.market .pile[aria-pressed='true'] { background: var(--lamp); color: #2b2206; }
+.market .pile { background: var(--wall); box-shadow: 0 1.5px 0 #0008; color: #fff; font: 700 22px/1 var(--display); }
+.kept { width: 100%; padding: 0 12px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.hand { flex: 1 0 100%; display: grid; grid-template-columns: repeat(7, 1fr); border-radius: 12px; background: #dfeaee; color: #1d2623; }
+.hand li { min-height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: 2px; font: 700 17px/1 var(--display); }
+.hand .wagon { width: 28px; height: 28px; }
+.hand .none { opacity: 0.3; }
+.hand .got { background: #fff; box-shadow: inset 0 0 0 2px var(--lamp); animation: pop 0.3s var(--glide); }
+.trips { flex: 1 1 0; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.trips button { flex: none; min-height: 34px; padding: 0 11px; gap: 7px; border-radius: 11px; color: var(--ink); font-size: 14px; font-weight: 550; }
+.trips button:disabled { opacity: 1; }
+.trips b, .offered b { font: 700 16px/1 var(--display); }
+.trips .icon { width: 15px; margin: 0 -2px; stroke-width: 2.6; }
+.trips .made { background: light-dark(#c9ecd9, #1d4a36); }
+.trips .missed { background: light-dark(#f3dcdb, #4c2a2c); }
+.trips [aria-pressed='true'], .offered [aria-pressed='true'] { background: var(--lamp); color: #2b2206; }
+.tally { flex: 1 0 100%; font-size: 15px; line-height: 1.3; }
+.offered button { padding: 5px 8px; justify-content: stretch; display: grid; gap: 2px; color: var(--ink); text-align: left; font-size: 14px; line-height: 1.15; }
+.offered b { display: flex; align-items: center; gap: 5px; }
+.offered svg { width: 13px; height: 13px; fill: currentColor; }
+
 .mini-board .light { fill: var(--pale); }
 .mini-board .dark { fill: var(--strong); }
 .mini-board .last { fill: #e3d489; }
@@ -515,11 +600,25 @@ p.line { font-size: 15px; }
 /* The mountain leaves room for the dice. */
 .game:has(.mountain) { --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 370px, 0.36 * var(--all))); }
 
+/* The names on the map have to stay readable, so there the chat gives way instead. If even that isn't enough, what's under the map scrolls. */
+.game:has(.world) { --board: min(100cqw, max((var(--all) - 330px) / 0.81, 300px)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
+.game:has(.world) + .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
+.game:has(.world) + .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
+@container (max-height: 700px) {
+  .game > .market.waits, .game > .offered + .kept { display: none; }
+  .game > .kept:has(.hand) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .game > .kept .hand { flex: none; width: 300px; }
+  .game > .kept .hand + .trips { flex: none; overflow: visible; }
+  .game:has(.world) + .talk .empty { display: none; }
+}
+
 /* On a phone lying down there is no height to share either. */
 @container (min-width: 760px) or ((min-width: 500px) and (max-height: 400px)) {
   .table { flex-direction: row; }
   .game { --board: min(58cqw, var(--all) - 154px); max-width: 58cqw; border: 0; }
   .game:has(.mountain) { --board: min(58cqw, var(--all) - 200px); }
+  .game:has(.world) { --board: min(58cqw, max((var(--all) - 256px) / 0.81, 330px)); }
+  .game > .kept .trips { flex-wrap: wrap; } /* A mouse can't swipe. */
   .trying { --board: min(58cqw, var(--all) - 190px); }
   .talk { border-left: 1px solid var(--line); }
 }
@@ -530,7 +629,8 @@ p.line { font-size: 15px; }
 }
 /* While a keyboard takes half the screen: no status line, and on the shortest screens the board goes beside the chat. */
 @container (max-height: 560px) {
-  .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer) { display: none; }
+  .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer, .travellers, .market, .offered, .kept) { display: none; }
+  .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 0.55 * var(--all)); }
   .composer:focus-within { padding-bottom: 10px; }
 }
 @container (max-height: 360px) or ((min-width: 440px) and (max-height: 420px)) {
@@ -547,7 +647,7 @@ p.line { font-size: 15px; }
 .about::before { content: ''; position: absolute; inset: -10px -6px -10px -11px; } /* Easier to hit than it looks. */
 .about[aria-pressed='true'] { border: 0; background: var(--pine); color: var(--on-pine); }
 .about span { overflow: hidden; text-overflow: ellipsis; }
-.about span + .icon { flex: none; }
+.about .icon { flex: none; }
 /* The hidden copy of the text gives the field its height, in every browser. */
 .grows { flex: 1; min-width: 0; display: grid; }
 .grows::after { content: attr(data-text) ' '; visibility: hidden; }
@@ -604,7 +704,10 @@ dialog:has(.demo) { overflow-x: clip; }
 .dialog:has(.demo) { display: flex; flex-direction: column; gap: 4px; padding-inline: calc(14px + env(safe-area-inset-left)) calc(14px + env(safe-area-inset-right)); }
 .dialog:has(.demo) header { margin: 0 -6px 0 8px; }
 .demo { --board: min(100vw - 28px, 35dvh, 380px); position: sticky; top: 0; z-index: 1; padding: 6px 0 10px; background: var(--surface); display: grid; justify-items: center; pointer-events: none; }
-.demo :is(.board, .mountain) { border-radius: 14px; overflow: hidden; }
+.demo :is(.board, .mountain, .world) { border-radius: 14px; overflow: hidden; }
+.demo:has(.world) { --board: min(100vw - 28px, 48dvh, 420px); }
+.demo-cards { width: min(100%, 420px); margin: 8px 0 -6px; }
+.demo-cards > * { padding-inline: 0; }
 .demo-dice { width: 100%; height: 82px; margin-bottom: -6px; display: grid; align-items: center; }
 .demo-dice .controls { min-height: 0; padding-block: 0; }
 .demo-dice .fall { padding: 0; justify-content: center; }

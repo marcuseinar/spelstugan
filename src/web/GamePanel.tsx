@@ -2,11 +2,11 @@ import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
 import { canTry, GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
-import { Board, Controls, Edge, questionIn } from './Board';
+import { aboutPick, Board, Controls, Edge, questionIn } from './Board';
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { useStartGame } from './dialogs';
 import { HowToDialog } from './HowTo';
-import { SettingsDialog } from './SettingsDialog';
+import { hasSettings, SettingsDialog } from './SettingsDialog';
 import { useSettings } from './settings';
 import type { Idea } from './line';
 import type { LiveGroup } from './live';
@@ -53,6 +53,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const [learning, setLearning] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [tried, setTried] = useState<Tried | null>(null);
+  const [pick, setPick] = useState<{ readonly what: string; readonly at: number | null } | null>(null);
   const { asks } = useSettings();
   const startGame = useStartGame(live, state);
   const opponents = opponentsOf(game, state.you);
@@ -64,7 +65,11 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const turn = beat && !then ? playerOf(game, beat.from) : turnOf(game);
   const yours = turn === state.you;
   const remark = turn === null ? null : GAMES[game.kind].remark(game);
-  const move = (name: string): void => live.send({ type: 'move', channel, ply: played, move: name });
+  const moment = game.ended ? null : ply; // What you pick belongs to it. Once the game is over you keep it, wherever you look.
+  const move = (name: string): void => {
+    setPick(null);
+    live.send({ type: 'move', channel, ply: played, move: name });
+  };
   const back = (): void => void (ply > 0 && onLook({ ply: ply - 1, undone: true }));
   const forward = (): void => void (then && onLook(ply + 1 < played ? { ply: ply + 1, undone: false } : null));
 
@@ -101,7 +106,11 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     onSkip: show.skip,
     onMove: tries ? tryMoves : canMove && !question ? tryOut : undefined,
     onOther: tries ? () => tryMoves() : undefined,
+    picked: pick?.at === moment ? pick.what : null,
+    onPick: (what: string | null) => setPick(what === null ? null : { what, at: moment }),
   };
+  const about = aboutPick(board);
+  const toDo = canMove && GAMES[game.kind].toDo?.(game);
   return (
     <section className="game" aria-label="Game">
       <Pointing state={state} game={game} {...pointing}>
@@ -114,6 +123,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
           <button type="button" className="small" onClick={() => setTried({ ...trying, undone: true })}>Undo</button>
           <button type="button" className="small go-on your-move" onClick={() => move(trying.move)}>Make the move</button>
         </div>
+      ) : about ? (
+        <div className="status">{about}</div>
       ) : (
         <div className="status">
           {played > 0 && (
@@ -124,14 +135,15 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
           )}
           <p className="grow" role="status">
             {then ? momentOf(state, game, ply) : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
-            {then === null && remark !== null && ` ${remark}`}
+            {then === null && remark !== null && `${yours ? '' : ' ·'} ${remark}`}
+            {toDo && <span className="quiet">{toDo}</span>}
             {then === null && !beat && <TimeLeft state={state} game={game} />}
           </p>
           {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
           {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
           {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents, game.time)}>Play again</button>}
           {then === null && !beat && plan && <button type="button" className="small" onClick={() => onTry({ ...plan, at: 0, by: null })}>Your plan</button>}
-          {then === null && !show.behind && <GameMenu onTry={canTry(game) ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={() => setChoosing(true)} onGiveUp={() => setResigning(true)} />}
+          {then === null && !show.behind && <GameMenu onTry={canTry(game) ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={hasSettings(game.kind) ? () => setChoosing(true) : null} onGiveUp={() => setResigning(true)} />}
         </div>
       )}
       <Clocks state={state} game={game} />
@@ -159,7 +171,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
 }
 
 /** What you seldom need in a game. */
-function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; givingUp: string | null; onLearn: () => void; onChoose: () => void; onGiveUp: () => void }) {
+function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; givingUp: string | null; onLearn: () => void; onChoose: (() => void) | null; onGiveUp: () => void }) {
   return (
     <Menu.Root>
       <Menu.Trigger className="icon-button" aria-label="More"><Icon of="more" /></Menu.Trigger>
@@ -169,7 +181,7 @@ function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (()
           <Menu.Popup className="menu short">
             {onTry && <Menu.Item className="choice" onClick={onTry}><Icon of="branch" />Try moves</Menu.Item>}
             <Menu.Item className="choice" onClick={onLearn}><Icon of="rules" />How to play</Menu.Item>
-            <Menu.Item className="choice" onClick={onChoose}><Icon of="settings" />Settings</Menu.Item>
+            {onChoose && <Menu.Item className="choice" onClick={onChoose}><Icon of="settings" />Settings</Menu.Item>}
             {givingUp !== null && <Menu.Item className="choice bad" onClick={onGiveUp}><Icon of="leave" />{givingUp}</Menu.Item>}
           </Menu.Popup>
         </Menu.Positioner>
@@ -178,28 +190,30 @@ function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (()
   );
 }
 
-/** The last move at a moment: "Bo's Nf3", or "Bo fell" when what happened has no name of its own. */
+/** The last move at a moment: "Bo's Nf3", or "Bo fell" when it has no name of its own. */
 export function momentOf(state: GroupState, game: Game, ply: number): string {
   if (ply === 0) return 'The start';
   const player = playerOf(game, ply - 1);
   const name = memberWith(state, player)?.name;
-  if (hasNoName(game, ply)) return `${nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
+  if (!hasName(game, ply)) return `${nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
   return `${player === state.you ? 'Your' : name ? `${name}'s` : 'Their'} ${nameOf(game, ply - 1)}`;
 }
 
 /** What a comment is about: "On Nf3", or "After Bo fell". */
-export const commentOn = (state: GroupState, game: Game, ply: number): string => `${hasNoName(game, ply) ? 'After' : 'On'} ${whatHappened(state, game, ply)}`;
+export const commentOn = (state: GroupState, game: Game, ply: number): string => `${hasName(game, ply) ? 'On' : 'After'} ${whatHappened(state, game, ply)}`;
 
 /** What friends point at when that isn't the board you see: "the board after Nf3". */
 export const earlierBoard = (state: GroupState, game: Game, ply: number): string => (ply === 0 ? 'the start' : `the board after ${whatHappened(state, game, ply)}`);
 
-function whatHappened(state: GroupState, game: Game, ply: number): string {
-  if (!hasNoName(game, ply)) return nameOf(game, ply - 1);
+/** "Nf3", or "Bo fell". */
+export function whatHappened(state: GroupState, game: Game, ply: number): string {
+  if (hasName(game, ply)) return nameOf(game, ply - 1);
   const player = playerOf(game, ply - 1);
   return `${player === state.you ? 'you' : nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
 }
 
-const hasNoName = (game: Game, ply: number): boolean => nameOf(game, ply - 1) === wordsFor(game, ply - 1);
+/** Whether its name is all there is to say about a move: "played Nf3", but not "fell" or "took a red card". */
+const hasName = (game: Game, ply: number): boolean => wordsFor(game, ply - 1).split(' ').slice(1).join(' ') === nameOf(game, ply - 1);
 
 export function resultOf(state: GroupState, game: Game): string {
   const { ended } = game;

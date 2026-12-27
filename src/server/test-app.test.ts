@@ -1,4 +1,4 @@
-import { runDurableObjectAlarm } from 'cloudflare:test';
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
 import type { Kind } from '../shared/game';
 import { turnOf } from '../shared/game';
@@ -82,6 +82,32 @@ describe('the pretend friends in a test app', () => {
     ({ game } = await cia.next('game'));
     while (await wait()) ({ game } = await cia.next('game'));
     expect(game.ended?.how).toBe('summits');
+  });
+
+  it('play Tågluff by the rules, to the end', async () => {
+    const { cia, start, wait } = await ciasGroup();
+    let { channel, game } = await start('rails', [ANNA, BO]);
+    cia.send({ type: 'resign', channel });
+    ({ game } = await cia.next('game'));
+    while (await wait()) ({ game } = await cia.next('game'));
+    expect(game.ended?.how).toBe('points');
+  });
+
+  it('give up a game they can make no sense of, and answer in the others', async () => {
+    const { id, cia, start, wait } = await ciasGroup();
+    const { channel: broken, game: before } = await start('chess', [BO]);
+    const moves = JSON.stringify(turnOf(before) === BO ? ['e9', 'e9'] : ['e9']);
+    await runInDurableObject(groupWith(id), (_, { storage }) => void storage.sql.exec("UPDATE games SET game = json_set(game, '$.moves', json(?)) WHERE channel = ?", moves, broken));
+    const { channel, game } = await start('chess', [ANNA]);
+    if (turnOf(game) === CIA) {
+      cia.send({ type: 'move', channel, ply: 0, move: 'e4' });
+      await cia.next('game');
+    }
+    expect(await wait()).toBe(true);
+    expect(await cia.next('game')).toMatchObject({ channel: broken, game: { ended: { how: 'resigned', winner: CIA } } });
+    const answer = await cia.next('game');
+    expect([answer.channel, turnOf(answer.game)]).toEqual([channel, CIA]);
+    expect(await wait()).toBe(false);
   });
 
   it('are gone with the last person', async () => {

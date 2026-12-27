@@ -18,8 +18,8 @@ interface Lessons {
   /** The game's name in the middle of a sentence. */
   readonly name: string;
   readonly rules: readonly Lesson[];
-  /** An ordinary turn, to see your settings on. */
-  readonly example: Lesson;
+  /** An ordinary turn, to see your settings on, if there are any. */
+  readonly example?: Lesson;
   /** How each piece moves, if there are pieces. */
   readonly pieces?: Readonly<Record<PieceName, Lesson>>;
 }
@@ -27,6 +27,13 @@ interface Lessons {
 const CLIMBED = ['6 8/2435', 'anchored', '7 7/3434', 'anchored', '6 8/2435', '7/3412', 'anchored', '8 8/4435', 'anchored'];
 const HALFWAY = ['6 6/3333', '8 8/4444', '8 8/4435', 'anchored', '7 7/3434', '7 7/3434', 'anchored', '6 6/3333', '6 6/3333', '8 8/4444', 'anchored', '6 7/2434', 'anchored', '5 5/2323', '7 7/3434', 'anchored', '6 8/2435', 'anchored'];
 const NEARLY_UP = [...Array<string>(4).fill('7 7/3434'), '4 7/1334', '4 4/2222', 'anchored', '6 6/3333', 'anchored', '4 4/2222'];
+
+// A made-up game where the reader has just the cards that it takes to go from San Francisco to Honolulu the long way.
+const HANDS = '/green green green engine white white white yellow yellow yellow yellow yellow yellow yellow red red black black:19 11 14/black black black black green green green green green white blue blue blue red:10 28 2';
+const TICKETS = `green red blue white yellow${HANDS}`;
+const SET_OUT = ['kept 2/19 11', '37/3 1', 'kept 2/10 28', '38/4 0'];
+const IN_BEIJING = [...SET_OUT, '23/3 0', '36/4 0', '2/1 0', '1/1 0'];
+const IN_TOKYO = [...IN_BEIJING, '5/1 0', '4/1 0'];
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
 
@@ -59,6 +66,53 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         text: 'Anchor at the top, and that trail is yours. Nobody else can climb it.',
         before: NEARLY_UP,
         then: ['4 4/2222', 'anchored'],
+      },
+    ],
+  },
+  rails: {
+    name: 'Tågluff',
+    rules: [
+      {
+        title: 'One thing a turn',
+        text: 'Take two cards, lay one track, or ask for new trips. A card is an open one, or comes from the pile where nobody else sees it. An open engine counts as both.',
+        start: TICKETS,
+        before: SET_OUT,
+        then: ['red 1/green', 'pile/white'],
+      },
+      {
+        title: 'Lay a track',
+        text: 'It costs as many cards as it has spaces, in its colour, and an engine goes with any colour. On your turn, an orange line shows what you can pay for. One to five spaces give 1, 2, 4, 7 and 10 points.',
+        start: TICKETS,
+        before: SET_OUT.slice(0, 1),
+        then: SET_OUT.slice(1, 2),
+      },
+      {
+        title: 'Make your trips',
+        text: 'Only you know your trips. If your tracks link the two cities when the game is over, you get the points. If they don’t, you lose as many. Of three new trips, you keep at least one.',
+        start: TICKETS,
+        before: IN_BEIJING,
+        then: ['5/1 0'],
+      },
+      {
+        title: 'The longest path',
+        text: 'Whoever can go the longest way along their own tracks when the game is over gets 10 more points. No track counts twice.',
+        start: TICKETS,
+        before: IN_TOKYO,
+        then: ['19/2 0'],
+      },
+      {
+        title: 'Three engines',
+        text: 'When three of the open cards are engines, all five make way for new ones.',
+        start: `green engine blue engine yellow${HANDS}`,
+        before: SET_OUT,
+        then: ['blue 2/engine red white green yellow black', 'white 1/blue'],
+      },
+      {
+        title: 'The last round',
+        text: 'Once someone has two pieces of track left, or fewer, everyone gets one more turn. Then all trips are opened, and the most points win.',
+        start: TICKETS,
+        before: [...IN_TOKYO, '19/2 0', 'green 0/red', 'pile/blue', '31/4 0', 'blue 2/black', 'pile/white'],
+        then: ['8/1 0'],
       },
     ],
   },

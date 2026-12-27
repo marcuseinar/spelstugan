@@ -9,6 +9,18 @@ export const initial = (name: string | null | undefined): string => Array.from(n
 
 export const colorOf = (member: Member | undefined): string => (member?.name ? COLORS[member.id % COLORS.length]! : '#6B7076');
 
+/** Hands out the colours of a game: to each player the one nearest to their own that the others leave free. `nearest` has one for each of our own colours. */
+export const handingOut = (colors: readonly string[], nearest: readonly string[]) => (players: readonly number[], player: number): string | undefined => {
+  const free = new Set(colors);
+  for (const one of players.toSorted((a, b) => a - b)) {
+    const wanted = nearest[one % COLORS.length]!;
+    const color = free.has(wanted) ? wanted : [...free][0];
+    if (one === player) return color;
+    free.delete(color!);
+  }
+  return undefined;
+};
+
 interface FaceProps {
   readonly member: Member | undefined;
   readonly look?: 'lit' | 'dark' | 'plain';

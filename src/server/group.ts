@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/game';
-import { GAMES, giveUp, isPlayer, makesSense, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import { GAMES, giveUp, isPlayer, makesSense, newGame, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import { inWords, isLate, isStrict, remindAt, tick, upAt, withMoreTime, withTime } from '../shared/time';
@@ -420,7 +420,7 @@ export class Group extends DurableObject<Env> {
     return true;
   }
 
-  private endGame(channel: number, member: number, how: 'resigned' | 'left' | 'time'): void {
+  protected endGame(channel: number, member: number, how: 'resigned' | 'left' | 'time'): void {
     const game = this.games().get(channel);
     const next = game && giveUp(game, member, how);
     if (!next) return;
@@ -800,8 +800,9 @@ export class Group extends DurableObject<Env> {
     return (socket.deserializeAttachment() as Seat).member;
   }
 
+  /** Everything that a phone is told goes through here, so nothing that only another player may know can get out. */
   private send(socket: WebSocket, event: GroupEvent): void {
-    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
+    if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(asToldTo(this.memberOn(socket), event)));
   }
 
   private broadcast(event: GroupEvent, except?: number): void {
@@ -823,6 +824,21 @@ export class Group extends DurableObject<Env> {
       for (const migration of MIGRATIONS.slice(done)) this.sql.exec(migration);
       this.ctx.storage.kv.put('schema', MIGRATIONS.length);
     });
+  }
+}
+
+/** An event as one member may hear it. A game can hold cards that they are not to see. */
+function asToldTo(member: number, event: GroupEvent): GroupEvent {
+  const hiding = (channel: Channel): Channel => ({ ...channel, game: channel.game && seenBy(channel.game, member) });
+  switch (event.type) {
+    case 'game':
+      return { ...event, game: seenBy(event.game, member) };
+    case 'channel':
+      return { ...event, channel: hiding(event.channel) };
+    case 'welcome':
+      return { ...event, channels: event.channels.map(hiding) };
+    default:
+      return event;
   }
 }
 

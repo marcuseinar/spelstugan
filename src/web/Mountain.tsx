@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { Climb } from '../shared/climb';
 import { climbAt, SUMMITS, summitsOf, TRAILS } from '../shared/climb';
-import { initial } from './art';
+import { handingOut, initial } from './art';
 import type { BoardProps, MiniBoardProps } from './Board';
 import { Climber } from './fluent';
 import type { Frame } from './motion';
@@ -14,20 +14,8 @@ import { memberWith, nameFor } from './state';
 // They stand out against the trails and from each other, and none looks like the orange of your turn.
 const [PLUM, BLUE, GOLD, SLATE] = ['#A3247A', '#1C5FC4', '#8A6500', '#23323B'] as const;
 const ROPES = [PLUM, BLUE, GOLD, SLATE];
-/** The rope nearest to each colour that people have in a group, in the order of `COLORS` in art.tsx. */
-const NEAREST = [SLATE, PLUM, BLUE, GOLD, GOLD, PLUM, BLUE, SLATE];
-
-/** The colour of someone's rope: as near to their own as the others leave free. */
-export function ropeOf(players: readonly number[], player: number): string | undefined {
-  const free = new Set<string>(ROPES);
-  for (const one of players.toSorted((a, b) => a - b)) {
-    const nearest = NEAREST[one % NEAREST.length]!;
-    const rope = free.has(nearest) ? nearest : [...free][0];
-    if (one === player) return rope;
-    free.delete(rope!);
-  }
-  return undefined;
-}
+/** The colour of someone's rope. */
+export const ropeOf = handingOut(ROPES, [SLATE, PLUM, BLUE, GOLD, GOLD, PLUM, BLUE, SLATE]);
 
 const NUMBERS = Object.keys(TRAILS).map(Number);
 const ledgesOn = (trail: number, steps: number): string => Array.from({ length: steps }, (_, step) => `M${middleOf(trail) - 15} ${GROUND - (step + 1) * STEP}h30`).join('');

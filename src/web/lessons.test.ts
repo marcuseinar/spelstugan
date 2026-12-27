@@ -1,11 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { diceOf } from '../shared/climb';
-import type { Game } from '../shared/game';
-import { KINDS, newGame, play, turnOf } from '../shared/game';
+import type { Game, Kind } from '../shared/game';
+import { GAMES, KINDS, newGame, play, turnOf } from '../shared/game';
+import type { Card } from '../shared/rails';
+import { isMade, longestOf, pileIn, railsAt, trackOf } from '../shared/rails';
 import { LESSONS, momentsOf } from './lessons';
+
+/** Asks for a move of the train game again, and lets chance give the same cards. */
+function railsAgain(game: Game, move: string): Game | null {
+  const [what, by = ''] = move.split('/') as [string, string?];
+  const [name, place] = what.split(' ');
+  const now = railsAt(game, game.moves.length);
+  const { player, seats } = now;
+  const asked =
+    trackOf(move) !== null ? `lay ${trackOf(move)}`
+    : name === 'kept' ? `keep ${by.split(' ').map((trip) => seats[player]!.offered!.indexOf(Number(trip))).join(' ')}`
+    : name === 'pile' ? 'take' : `take ${place}`;
+  const [pile, came] = [pileIn(now), by.split(' ') as Card[]];
+  return play(game, player, asked, () => {
+    const at = pile.indexOf(came.shift()!);
+    pile.splice(at, 1);
+    return at + 1;
+  });
+}
 
 /** Plays a move from the log again, with the same dice. */
 function again(game: Game, move: string): Game | null {
+  if (game.kind === 'rails') return railsAgain(game, move);
   if (move === 'anchored') return play(game, turnOf(game)!, 'anchor');
   const dice = game.kind === 'climb' ? diceOf(move) : [];
   if (dice.length === 0) return play(game, turnOf(game)!, move);
@@ -16,7 +37,7 @@ function again(game: Game, move: string): Game | null {
 
 describe.each(KINDS)('how to play %s', (kind) => {
   const { rules, pieces, example } = LESSONS[kind];
-  const lessons = [example, ...rules, ...Object.values(pieces ?? {})];
+  const lessons = [...(example ? [example] : []), ...rules, ...Object.values(pieces ?? {})];
 
   it('only shows moves that the game allows', () => {
     for (const { start, before, then } of lessons) {
@@ -38,12 +59,16 @@ describe.each(KINDS)('how to play %s', (kind) => {
   });
 });
 
-it('shows the win, the summit and the draw that it talks about', () => {
-  const last = (kind: 'chess' | 'climb', title: string): Game => {
+it('shows the win, the summit, the draw and the tracks that it talks about', () => {
+  const last = (kind: Kind, title: string): Game => {
     const { start, before, then } = LESSONS[kind].rules.find((rule) => rule.title === title)!;
     return [...before, ...then].reduce<Game>((game, move) => again(game, move)!, { ...newGame(kind, [1, 2]), ...(start && { start }) });
   };
   expect(last('chess', 'Mate wins').ended).toEqual({ how: 'checkmate', winner: 1 });
   expect(last('chess', 'A draw').ended).toEqual({ how: 'stalemate', winner: null });
   expect(last('climb', 'Three summits win').moves.at(-1)).toBe('anchored');
+  const [trips, longest, end] = ['Make your trips', 'The longest path', 'The last round'].map((title) => last('rails', title));
+  expect(isMade(railsAt(trips!, trips!.moves.length), 1, 19)).toBe(true);
+  expect([longest!.moves.length - 1, longest!.moves.length].map((ply) => [1, 2].map((player) => longestOf(railsAt(longest!, ply), player)))).toEqual([[9, 10], [11, 10]]);
+  expect(GAMES.rails.remark(end!)).toBe('Last round');
 });
