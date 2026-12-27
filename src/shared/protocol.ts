@@ -3,7 +3,7 @@ import type { Game, Kind } from './game';
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says. It then fetches the new one by itself. */
-export const VERSION = 3;
+export const VERSION = 4;
 
 export interface Member {
   readonly id: number;
