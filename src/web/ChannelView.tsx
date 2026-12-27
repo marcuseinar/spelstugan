@@ -480,7 +480,8 @@ function When({ state, game, ply, comment, spot }: { state: GroupState; game: Ga
 function Reactions({ state, reactions, onPick }: { state: GroupState; reactions: readonly Reaction[]; onPick: (emoji: string | null) => void }) {
   return (
     <div className="reactions">
-      {[...Map.groupBy(reactions, ({ emoji }) => emoji)].map(([emoji, given]) => {
+      {[...new Set(reactions.map(({ emoji }) => emoji))].map((emoji) => {
+        const given = reactions.filter((reaction) => reaction.emoji === emoji);
         const yours = given.some(({ member }) => member === state.you);
         const from = `${emoji} from ${listOf(given.map(({ member }) => nameFor(state, member)))}`;
         return (

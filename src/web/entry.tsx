@@ -147,7 +147,8 @@ export function JoinScreen({ group, code }: { group: string; code: string }) {
 }
 
 function whoIsIn(people: readonly Someone[]): string {
-  const { true: here = [], false: away = [] } = Object.groupBy(people, (someone) => String(someone.here) as 'true' | 'false');
+  const here = people.filter((someone) => someone.here);
+  const away = people.filter((someone) => !someone.here);
   const say = (some: readonly Someone[], one: string, many: string): string => `${listOf(some.map(({ name }) => name))} ${some.length === 1 ? one : many}`;
   if (here.length === 0) return `${say(away, 'is', 'are')} in this group.`;
   const now = `${say(here, 'is', 'are')} here now.`;
