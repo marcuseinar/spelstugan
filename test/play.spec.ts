@@ -150,7 +150,7 @@ test('a table that breaks takes nothing else with it', async ({ page, context })
   await page.getByText('What was sent').tap();
   await reads(page, 'All that we were told');
   expect(reports.at(-1)).toEqual({ what: 'The whole app stopped', error: expect.stringMatching(/^TypeError: /), where: expect.stringMatching(/^\d+:\d+, /), version: expect.stringMatching(/^\w{7,}: ./) });
-  expect(JSON.stringify(reports)).not.toMatch(/e9|Bo|see the board/);
+  expect(JSON.stringify(reports, (key, value) => (key === 'version' ? '' : value))).not.toMatch(/e9|Bo|see the board/); // A version can have an e9 of its own.
 
   // Once that is mended, nothing the phone has kept is in the way.
   damage = ['', ''];
