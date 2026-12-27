@@ -1,6 +1,6 @@
 name: Deliver
 
-# A pull request is tested: the rules, the server, and two pretend friends who play both games in Chrome and in the engine of Safari. Then it gets a test app.
+# A pull request is tested: the rules, the server, and two pretend friends who play both games, in Chrome and in the engine of Safari. Then it gets a test app.
 # What is merged into main is tested once more, put online, and tried out there.
 on:
   pull_request:
@@ -27,11 +27,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps webkit # The engine of Safari. Chrome is here already.
       - run: npm run check
       - run: npm run play
 
-  compare-mac: # Only for a moment, to see which is faster.
+  safari: # The same two friends, on a Mac: closest to an iPhone, and Linux takes half a minute longer to get ready. Free for as long as the repository is public.
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
@@ -42,8 +41,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install webkit
-      - run: npm run check
-      - run: npm run play
+      - run: npm run play:safari
 
   test-app: # With groups of its own, and pretend friends in them. Nothing there reaches the real ones.
     needs: test
@@ -70,7 +68,7 @@ jobs:
           BASE: https://pr-${{ github.event.number }}-spelstugan-next.marcus-einar.workers.dev
 
   deliver:
-    needs: test
+    needs: [test, safari]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -7,7 +7,7 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // That copy has made its own ce
 export default defineConfig({
   testDir: 'test',
   fullyParallel: true,
-  workers: 4, // each test in each browser at the same time
+  workers: 2,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: 1,
@@ -15,8 +15,7 @@ export default defineConfig({
   use: { ...devices['iPhone 15'], baseURL: process.env.BASE, ignoreHTTPSErrors: true },
   projects: [
     { name: 'Chrome', use: { browserName: 'chromium', launchOptions: { ...BROWSER, args: ['--ignore-certificate-errors'] } } }, // The service worker needs the argument too.
-    // The engine that Safari runs on. Only GitHub has it (see deliver.yml), so other machines leave it out.
-    ...(process.env.CI ? [{ name: 'Safari', use: { browserName: 'webkit' as const } }] : []),
+    { name: 'Safari', use: { browserName: 'webkit' } }, // Its engine. That has to be fetched first, see deliver.yml.
   ],
   webServer: { command: 'npm run dev -- --local-protocol https', url: process.env.BASE, ignoreHTTPSErrors: true },
 });
