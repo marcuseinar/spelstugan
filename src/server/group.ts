@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/game';
-import { giveUp, isPlayer, makesSense, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import { GAMES, giveUp, isPlayer, makesSense, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import { listOf } from '../shared/words';
@@ -52,6 +52,7 @@ const MIGRATIONS = [
    WHERE json_extract(game, '$.players') IS NULL;`,
   `ALTER TABLE messages ADD COLUMN spot TEXT;`,
   `CREATE TABLE pictures (member INTEGER PRIMARY KEY, address TEXT NOT NULL, jpeg BLOB NOT NULL);`,
+  `ALTER TABLE messages ADD COLUMN line TEXT;`,
 ];
 
 /** What a table is called while this version can't follow its game. Its chat goes on. */
@@ -271,7 +272,7 @@ export class Group extends DurableObject<Env> {
   }
 
   private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): void {
-    const { channel, text, nonce, replyTo, about, spot } = command;
+    const { channel, text, nonce, replyTo, about, spot, line } = command;
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason, nonce });
     if (!this.hasChannel(channel)) return refuse('That channel is gone.');
 
@@ -284,12 +285,15 @@ export class Group extends DurableObject<Env> {
     const hasUnread = this.hasUnread(member, channel);
     const game = this.games().get(channel);
     const played = game?.moves.length ?? null;
-    const move = played === null || about === undefined || about > played ? null : about;
+    const moment = played === null || about === undefined || about > played ? null : about;
+    const tried = (moment !== null && line && GAMES[game!.kind].tryOut?.(game!.moves.slice(0, moment), line)) || null;
+    const mark = moment === null ? null : (spot ?? null);
+    const move = moment === 0 && !mark && !tried ? null : moment; // Nobody played the start, but you can point at it, or try something from there.
     const { id } = this.sql
       .exec<{ id: number }>(
-        `INSERT INTO messages (channel, member, text, at, nonce, ply, about, spot, reply)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
-        channel, member, text, Date.now(), nonce, played, move, move === null ? null : (spot ?? null), replyTo ?? null, channel,
+        `INSERT INTO messages (channel, member, text, at, nonce, ply, about, spot, line, reply)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
+        channel, member, text, Date.now(), nonce, played, move, mark, tried && JSON.stringify(tried), replyTo ?? null, channel,
       )
       .one();
     if (!hasUnread) this.setRead(member, channel, id);
@@ -313,14 +317,15 @@ export class Group extends DurableObject<Env> {
   private messages(where: string, ...values: SqlStorageValue[]): Message[] {
     return this.sql
       .exec<Row>(
-        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, m.spot, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
+        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, m.spot, m.line, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
            (SELECT json_group_array(json_object('member', member, 'emoji', emoji)) FROM reactions WHERE message = m.id) AS reactions
          FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE ${where}`,
         ...values,
       )
       .toArray()
-      .map(({ quoted, quotedMember, quotedText, reactions, ...message }) => ({
+      .map(({ line, quoted, quotedMember, quotedText, reactions, ...message }) => ({
         ...message,
+        line: line === null ? null : (JSON.parse(line) as string[]),
         replyTo: quoted === null ? null : { id: quoted, member: quotedMember!, text: quotedText! },
         reactions: JSON.parse(reactions) as Reaction[],
       }));
@@ -705,7 +710,7 @@ const shorten = (text: string): string => {
 };
 
 type Row = {
-  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null; spot: string | null;
+  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null; spot: string | null; line: string | null;
   quoted: number | null; quotedMember: number | null; quotedText: string | null; reactions: string;
 };
 type LastRow = Last & Record<string, SqlStorageValue>;

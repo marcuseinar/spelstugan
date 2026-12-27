@@ -70,9 +70,9 @@ export class LiveGroup {
     else this.apply({ type: 'notice', text: "You're offline right now. Try again in a moment." });
   }
 
-  say({ channel, text, nonce, replyTo, about, spot }: Pending): void {
-    this.apply({ type: 'saying', pending: { channel, text, nonce, replyTo, about, spot } });
-    if (this.state.connected) this.send({ type: 'say', channel, text, nonce, replyTo: replyTo?.id, about: about ?? undefined, spot: spot ?? undefined });
+  say({ channel, text, nonce, replyTo, about, spot, line }: Pending): void {
+    this.apply({ type: 'saying', pending: { channel, text, nonce, replyTo, about, spot, line } });
+    if (this.state.connected) this.send({ type: 'say', channel, text, nonce, replyTo: replyTo?.id, about: about ?? undefined, spot: spot ?? undefined, line: line ?? undefined });
   }
 
   react(message: number, emoji: string | null): void {

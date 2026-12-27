@@ -108,7 +108,7 @@ function inWords(types: readonly PieceSymbol[]): string {
   return kinds.length === 0 ? 'nothing' : kinds.map(([name, count]) => (count === 1 ? `a ${name}` : `${count} ${name}s`)).join(', ');
 }
 
-export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove, from }: BoardProps) {
+export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove, onOther, from }: BoardProps) {
   const { board, dots } = useSettings();
   const flipped = isFlipped(game, you);
   const position = useMemo(() => positionAfter(game.moves.slice(0, ply), game.start), [game.moves, ply]);
@@ -129,8 +129,10 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
   const tap = (square: Square): void => {
     const [move, ...alternatives] = moves.filter(({ to }) => to === square);
     if (!move) {
+      const color = position.get(square)?.color;
       setPromoting(null);
-      setPicked(square !== picked && position.get(square)?.color === turn ? square : null);
+      setPicked(square !== picked && color === turn ? square : null);
+      if (!picked && color && color !== turn) onOther?.();
     } else if (alternatives.length > 0) {
       setPromoting(square);
     } else {

@@ -27,6 +27,12 @@ export interface Ended {
   readonly winner: number | null;
 }
 
+/** Moves that nobody has played, from a moment in a game: how many moves had been played by then. */
+export interface Line {
+  readonly ply: number;
+  readonly moves: readonly string[];
+}
+
 /** What each game decides for itself. Moves are counted from 0. */
 export interface Rules {
   readonly title: string;
@@ -41,6 +47,8 @@ export interface Rules {
   readonly roundOf: (game: Game, move: number) => number;
   /** What a move changes, or null if it isn't allowed. */
   readonly play: (game: Game, member: number, move: string, throwDie: () => number) => Partial<Pick<Game, 'moves' | 'dice' | 'ended'>> | null;
+  /** Moves to try after others, as they are written in the log, or null if they aren't allowed. Left out where the dice decide: there is nothing to plan. */
+  readonly tryOut?: (before: readonly string[], moves: readonly string[]) => readonly string[] | null;
   /** What a move is called in the log: "Nf3". */
   readonly nameOf: (move: string) => string;
   /** What happened, after a name: "played Nf3". */
@@ -71,6 +79,11 @@ export const wordsFor = (game: Game, move: number): string => GAMES[game.kind].w
 export function turnOf(game: Game): number | null {
   return game.ended ? null : playerOf(game, game.moves.length);
 }
+
+export const canTry = (game: Game): boolean => GAMES[game.kind].tryOut !== undefined;
+
+/** The game as it would be if those moves had been played, also when it went another way or is over. */
+export const withLine = (game: Game, { ply, moves }: Line): Game => ({ ...game, moves: [...game.moves.slice(0, ply), ...moves], ended: null });
 
 /** Whether this version can follow it. After a delivery is undone, there may still be games and moves that only that one knew. */
 export function makesSense(game: Game): boolean {

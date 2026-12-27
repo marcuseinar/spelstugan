@@ -17,10 +17,14 @@ async function write(page: Page, text: string): Promise<void> {
   await tap(page, 'Send');
 }
 
-async function movePiece(page: Page, from: string, to: string): Promise<void> {
-  await reads(page, 'Your turn');
+async function slide(page: Page, from: string, to: string): Promise<void> {
   await page.locator(`[data-place=${from}]`).tap();
   await page.locator(`[data-place=${to}]`).tap();
+}
+
+async function movePiece(page: Page, from: string, to: string): Promise<void> {
+  await reads(page, 'Your turn');
+  await slide(page, from, to);
   await expect(page.getByText('Your turn')).toBeHidden();
 }
 
@@ -65,12 +69,34 @@ test('two friends meet and play both games', async ({ page: anna, browser }) => 
   const [white, black] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
   await movePiece(white, 'f2', 'f3');
   await movePiece(black, 'e7', 'e5');
+
+  // Black plans while waiting, and White plays right into it.
+  await slide(black, 'g2', 'g4');
+  await slide(black, 'd8', 'h4');
+  await reads(black, 'Checkmate');
+  await tap(black, 'Done');
+  await expect(white.locator('[data-place=g4] .piece')).toHaveCount(0);
   await movePiece(white, 'g2', 'g4');
+  await black.reload();
+  await tap(black, 'Your plan');
+  await expect(black.locator('.line')).toHaveText(/2…Qh4#/);
+  await tap(black, 'Make your move');
   await movePiece(black, 'd8', 'h4');
   await reads(black, 'You won by checkmate');
   await reads(white, /(Anna|Bo) won by checkmate/);
   await write(white, 'That was quick');
   await reads(black, 'That was quick');
+
+  for (let i = 0; i < 2; i++) await tap(white, 'Back one move');
+  await slide(white, 'e2', 'e4');
+  await tap(white, 'Show friends');
+  await white.getByPlaceholder('What is your idea?').fill('This was safer');
+  await tap(white, 'Send');
+  await reads(white, /(Anna|Bo) won by checkmate/);
+  await black.getByRole('button', { name: 'What if, after e5' }).tap();
+  await reads(black, /(Anna|Bo)'s idea/);
+  await expect(black.locator('[data-place=e4] .piece')).toBeVisible();
+  await tap(black, 'Done');
 
   await tap(bo, 'Back');
   await startTable(bo, 'Toppstugan', 'Anna');

@@ -46,6 +46,13 @@ describe('a game of chess', () => {
     for (const move of ['e5', 'Ke2', 'nonsense', '']) expect(play(newGame('chess', [ANNA, BO]), ANNA, move)).toBeNull();
   });
 
+  it('lets you try moves for both sides, from any moment, as long as they are chess', () => {
+    const tryOut = (before: string[], moves: string[]) => GAMES.chess.tryOut!(before, moves);
+    expect(tryOut(['e4', 'e5'], ['Ng1-f3', 'Nc6', 'Bb5'])).toEqual(['Nf3', 'Nc6', 'Bb5']);
+    expect(tryOut([], ['f3', 'e5', 'g4', 'Qh4#'])).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    for (const moves of [['Nf6'], ['Nf3', 'Nf6', 'Ke3'], ['nonsense'], ['']]) expect(tryOut(['e4', 'e5'], moves)).toBeNull();
+  });
+
   it('ends at checkmate, with a winner and no more moves', () => {
     const game = after('f3 e5 g4 Qh4#');
     expect(game.ended).toEqual({ how: 'checkmate', winner: BO });

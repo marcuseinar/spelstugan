@@ -30,6 +30,8 @@ const ICONS = {
   settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   rules: 'M12 6.5C10 5 7.5 4.5 4 4.5v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-14c-3.5 0-6 .5-8 2ZM12 6.5v14',
   person: 'M12 11.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20.5c0-4 3.3-6.5 7.5-6.5s7.5 2.5 7.5 6.5',
+  play: 'M8 5.5v13l10.5-6.5Z',
+  branch: 'M6 4v16M6 14c0-5 11-2 11-8M13.5 8.5L17 5l3.5 3.5',
   bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
 } as const;
 
@@ -59,6 +61,19 @@ export function Field({ label, ...rest }: { label: string } & React.ComponentPro
       <input id={id} autoComplete="off" {...rest} />
     </div>
   );
+}
+
+/** Steps through moves with the arrow keys. */
+export function useArrows(back: () => void, forward: () => void): void {
+  useEffect(() => {
+    const step = ({ key, target }: KeyboardEvent): void => {
+      if ((target as Element).closest('input, textarea, [role=menu], dialog')) return;
+      if (key === 'ArrowLeft') back();
+      if (key === 'ArrowRight') forward();
+    };
+    document.addEventListener('keydown', step);
+    return () => document.removeEventListener('keydown', step);
+  });
 }
 
 /** A sheet from the bottom of a phone, a box in the middle of anything larger. */

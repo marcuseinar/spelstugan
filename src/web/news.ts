@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'plan',
+    day: '2026-12-27',
+    icon: 'branch',
+    headline: 'Try chess moves before you play them',
+    text: [
+      "While you wait for a friend, tap any piece and move for both sides. Nothing is played, and only you see it. Your plan is kept for as long as the game goes the way you thought. When it's your turn, Try moves is under the three dots.",
+      'Show friends puts your moves in the chat, and one tap plays them on the board. Good for a "what if" when the game is over.',
+    ],
+    picture: 'A chess board in a dashed frame, and under it four moves that were only tried, with a button to show them to friends.',
+  },
+  {
     id: 'picture',
     day: '2026-12-27',
     icon: 'person',
