@@ -50,6 +50,14 @@ const PICTURES = {
     await page.getByRole('button', { name: 'You and this device' }).tap();
     return card(await cut(page, page.locator('.sound')), 'left: 24px; width: 352px; top: 50%; translate: 0 -50%; border-radius: 18px');
   },
+  rules: async (page) => {
+    await page.getByRole('button', { name: 'More', exact: true }).tap();
+    await page.getByRole('menuitem', { name: 'How to play' }).tap();
+    await page.getByRole('button', { name: 'queen', exact: true }).tap();
+    const [board, pieces] = [await page.locator('.demo .board').boundingBox(), await page.locator('.pieces').boundingBox()];
+    const top = board.y + board.height / 2;
+    return card(await cut(page, { x: pieces.x - 8, y: top, width: pieces.width + 16, height: pieces.y + pieces.height + 8 - top }), 'left: 24px; width: 352px; top: 0; border-radius: 0 0 18px 18px');
+  },
   captured: async (page) => {
     const [board, line] = [await page.locator('.board').boundingBox(), await page.locator('.captured').boundingBox()];
     const top = board.y + board.height / 2;

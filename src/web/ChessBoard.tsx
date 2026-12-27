@@ -1,13 +1,13 @@
 import type { Color, Move, PieceSymbol, Square } from 'chess.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { capturesIn, positionAfter } from '../shared/chess';
 import type { Game } from '../shared/game';
 import type { BoardProps, MiniBoardProps } from './Board';
 import { PIECE_SIZE, PIECES } from './pieces';
-import { playLanding } from './sound';
 import { nameFor } from './state';
 
-const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+export type PieceName = PieceSymbol;
+export const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
 /** Black sees the board from the other side. */
 const isFlipped = ({ players }: Game, you: number): boolean => players[1] === you;
@@ -36,6 +36,10 @@ function comingFrom(move: Move | undefined, undone: boolean, flipped: boolean): 
   const way = flipped ? -1 : 1;
   return new Map(moved.map((squares) => (undone ? squares.toReversed() : squares)).map(([from, to]) => [to!, { right: way * (from!.charCodeAt(0) - to!.charCodeAt(0)), down: way * (Number(to![1]) - Number(from![1])) }]));
 }
+
+export const PieceButton = ({ type, pressed, onClick }: { type: PieceName; pressed: boolean; onClick: () => void }) => (
+  <button type="button" aria-label={NAMES[type]} aria-pressed={pressed} onClick={onClick}><Piece type={type} color="w" /></button>
+);
 
 export function MiniChessBoard({ game, you }: MiniBoardProps) {
   const { moves } = game;
@@ -90,23 +94,13 @@ function inWords(types: readonly PieceSymbol[]): string {
   return kinds.length === 0 ? 'nothing' : kinds.map(([name, count]) => (count === 1 ? `a ${name}` : `${count} ${name}s`)).join(', ');
 }
 
-/** Pieces make a sound when the game goes on, and none when you look back in it. */
-function useLanding(played: number, past: boolean): void {
-  const before = useRef(played);
-  useEffect(() => {
-    if (played > before.current && !past) void playLanding();
-    before.current = played;
-  }, [played]);
-}
-
-export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove }: BoardProps) {
-  useLanding(game.moves.length, past);
+export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove, from }: BoardProps) {
   const flipped = isFlipped(game, you);
-  const position = useMemo(() => positionAfter(game.moves.slice(0, ply)), [game.moves, ply]);
-  const undone = useMemo(() => (tookBack ? positionAfter(game.moves.slice(0, ply + 1)).history({ verbose: true }).at(-1) : undefined), [game.moves, ply, tookBack]);
+  const position = useMemo(() => positionAfter(game.moves.slice(0, ply), game.start), [game.moves, ply]);
+  const undone = useMemo(() => (tookBack ? positionAfter(game.moves.slice(0, ply + 1), game.start).history({ verbose: true }).at(-1) : undefined), [game.moves, ply, tookBack]);
   const [chosen, setPicked] = useState<Square | null>(null);
   const [promoting, setPromoting] = useState<Square | null>(null);
-  const picked = onMove ? chosen : null; // What you picked waits while you look back.
+  const picked = (from as Square | undefined) ?? (onMove ? chosen : null); // What you picked waits while you look back.
   const turn = position.turn();
   const moves = picked ? position.moves({ square: picked, verbose: true }) : [];
   const played = useMemo(() => position.history({ verbose: true }), [position]);

@@ -31,7 +31,8 @@ export function useSound(): boolean {
 export function startSound(): void {
   document.addEventListener('click', () => {
     if (speaker || !on) return;
-    // On an iPhone: silent when the phone is, and music goes on.
+    // A podcast must go on. Safari mixes this with other apps, as long as it is ambient and no <audio> or <video> plays:
+    // those take over the phone's sound. It is also silent when the phone is.
     const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
     if (audioSession) audioSession.type = 'ambient';
     const context = new AudioContext();

@@ -18,8 +18,8 @@ export const chess: Rules = {
   turnIsRound: false,
   playerOf: ({ players }, move) => players[move % 2]!,
   roundOf: (_, move) => Math.floor(move / 2) + 1,
-  play({ moves }, member, move) {
-    const position = positionAfter(moves);
+  play({ moves, start }, member, move) {
+    const position = positionAfter(moves, start);
     try {
       const { san } = position.move(move);
       const how = endingOf(position);
@@ -35,8 +35,8 @@ export const chess: Rules = {
   endings: ENDINGS,
 };
 
-export function positionAfter(moves: readonly string[]): Chess {
-  const position = new Chess();
+export function positionAfter(moves: readonly string[], start?: string): Chess {
+  const position = new Chess(start);
   for (const move of moves) position.move(move);
   return position;
 }

@@ -9,6 +9,8 @@ import { Face } from './art';
 import { colorIn } from './Board';
 import type { Moment } from './GamePanel';
 import { commentOn, GamePanel, momentOf as nameMoment } from './GamePanel';
+import { isNewTo, NewToIt } from './HowTo';
+import { keepKnown, knowsRules } from './kept';
 import type { LiveGroup } from './live';
 import { movesBetween } from './log';
 import { MenuButton, MessageMenu } from './MessageMenu';
@@ -139,6 +141,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   const closesKeyboard = useRef(false);
   const [answering, setAnswering] = useState<Message | null>(null);
   const [farUp, setFarUp] = useState(false);
+  const [knows, setKnows] = useState(() => game !== null && knowsRules(game.kind));
   const [line, clearLine] = useReading(live, connected && view !== 'moves', channel);
   const thread = state.threads[channel.id];
   const messages = thread?.messages ?? [];
@@ -208,7 +211,18 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
 
   return (
     <div className="talk">
-      <TellOffer live={live} state={state} channel={channel} />
+      {game && !knows && isNewTo(state, game) ? (
+        <NewToIt
+          state={state}
+          game={game}
+          onClose={() => {
+            keepKnown(game.kind);
+            setKnows(true);
+          }}
+        />
+      ) : (
+        <TellOffer live={live} state={state} channel={channel} />
+      )}
       {game && <PointsElsewhere state={state} channel={channel.id} game={game} shown={shown} onLook={onLook} />}
       <div key={view === 'moves' ? 'moves' : 'chat'} className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
         {game && view === 'moves' ? (

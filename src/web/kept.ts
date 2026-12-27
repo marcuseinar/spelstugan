@@ -1,3 +1,4 @@
+import type { Kind } from '../shared/game';
 import type { GroupState } from './state';
 import { EMPTY, lastActive } from './state';
 
@@ -7,6 +8,7 @@ const MOST = { channels: 8, messages: 50 };
 const PREFIX = 'group:';
 const ORDER = 'groups';
 const SHOWN = 'shown:';
+const KNOWN = 'known:';
 const keyFor = (group: string): string => PREFIX + group;
 
 /** The latest of a group, small enough to keep on this device. */
@@ -46,6 +48,10 @@ export const forget = (group: string): void => void trying(() => [keyFor(group),
 const allShown = (group: string): Record<number, number> => trying(() => JSON.parse(localStorage.getItem(SHOWN + group) ?? '{}')) ?? {};
 export const recallShown = (group: string, channel: number): number => allShown(group)[channel] ?? 0;
 export const keepShown = (group: string, channel: number, ply: number): void => void trying(() => localStorage.setItem(SHOWN + group, JSON.stringify({ ...allShown(group), [channel]: ply })));
+
+/** The games whose rules you don't need to be offered on this device. */
+export const knowsRules = (kind: Kind): boolean => trying(() => localStorage.getItem(KNOWN + kind)) !== null;
+export const keepKnown = (kind: Kind): void => void trying(() => localStorage.setItem(KNOWN + kind, 'yes'));
 
 /** The groups on this device, in the order you came to them. */
 export function recallOrder(): string[] {

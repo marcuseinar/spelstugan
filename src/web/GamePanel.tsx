@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../shared/game';
 import { GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import { Board, Controls, Edge } from './Board';
 import { useStartGame } from './dialogs';
+import { HowToDialog } from './HowTo';
 import type { LiveGroup } from './live';
 import type { PointingProps } from './Pointing';
 import { Pointing } from './Pointing';
 import { useShow } from './show';
+import { playLanding } from './sound';
 import type { GroupState } from './state';
 import { memberWith, nameFor } from './state';
-import { Dialog, IconButton } from './ui';
+import { Dialog, Icon, IconButton } from './ui';
 
 /** An earlier moment in a game, as how many moves had been played. */
 export interface Moment {
@@ -33,6 +36,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
   const played = game.moves.length;
   const ply = then?.ply ?? played;
   const [resigning, setResigning] = useState(false);
+  const [learning, setLearning] = useState(false);
   const startGame = useStartGame(live, state);
   const opponents = opponentsOf(game, state.you);
   const left = stillIn(game).filter((id) => id !== state.you);
@@ -46,6 +50,13 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
   const move = (name: string): void => live.send({ type: 'move', channel, ply: played, move: name });
   const back = (): void => void (ply > 0 && onLook({ ply: ply - 1, undone: true }));
   const forward = (): void => void (then && onLook(ply + 1 < played ? { ply: ply + 1, undone: false } : null));
+
+  // Only a game that goes on makes a sound: not looking back in it, and not the boards that show how to play.
+  const heard = useRef(played);
+  useEffect(() => {
+    if (game.kind === 'chess' && played > heard.current && !then) void playLanding();
+    heard.current = played;
+  }, [played]);
 
   useEffect(() => {
     const step = ({ key, target }: KeyboardEvent): void => {
@@ -77,10 +88,11 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
         </p>
         {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
         {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
-        {then === null && !show.behind && stillIn(game).includes(state.you) && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>{givingUp}</button>}
         {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
+        {then === null && !show.behind && <GameMenu givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onGiveUp={() => setResigning(true)} />}
       </div>
       <Controls {...board} />
+      {learning && <HowToDialog state={state} game={game} onClose={() => setLearning(false)} />}
       {resigning && !game.ended && (
         <Dialog title={`${givingUp} this game?`} onClose={() => setResigning(false)}>
           <p>{left.length > 1 ? 'The others play on without you.' : `${nameFor(state, left[0]!)} wins.`} The game and its chat stay here.</p>
@@ -97,6 +109,24 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
         </Dialog>
       )}
     </section>
+  );
+}
+
+/** What you seldom need in a game. */
+function GameMenu({ givingUp, onLearn, onGiveUp }: { givingUp: string | null; onLearn: () => void; onGiveUp: () => void }) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger className="icon-button" aria-label="More"><Icon of="more" /></Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Backdrop className="menu-backdrop" />
+        <Menu.Positioner className="menu-place" positionMethod="fixed" align="end" sideOffset={4} collisionPadding={12}>
+          <Menu.Popup className="menu short">
+            <Menu.Item className="choice" onClick={onLearn}><Icon of="rules" />How to play</Menu.Item>
+            {givingUp !== null && <Menu.Item className="choice bad" onClick={onGiveUp}><Icon of="leave" />{givingUp}</Menu.Item>}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

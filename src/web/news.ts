@@ -28,6 +28,17 @@ export const STORIES: readonly Story[] = [
     picture: 'The word Sound with a switch that is on.',
   },
   {
+    id: 'rules',
+    day: '2026-12-27',
+    icon: 'rules',
+    headline: 'Learn a game while you look at the board',
+    text: [
+      'Tap the three dots under a board and then How to play. The rules are short, and a small board plays the one you tap.',
+      'In chess you can tap a piece to see where it may go. Give up is under the same three dots now.',
+    ],
+    picture: 'A queen on a chess board with dots where she can go, and under it six buttons, one for each piece.',
+  },
+  {
     id: 'captured',
     day: '2026-12-27',
     icon: 'pawn',
