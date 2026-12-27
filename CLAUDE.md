@@ -15,4 +15,4 @@
 3. Merge it only when the owner says "ship it" in the chat. Squash it into one commit, with a message of your own, and watch Deliver until it is live.
 4. Other chats work here too. If `main` has moved, merge it into your branch and let the tests run again first.
 
-`status.json` is what the widget on the owner's phone shows. `ask` and `detail` say what to try or answer, and `turn` is "you" when it is their turn. Change it in the same pull request.
+`status.json` is what the widget on the owner's phone shows, once it is merged. `ask` and `detail` say what to try or answer then, and `turn` is "you" when it is their turn. The widget has room for 28 characters of `ask`, 110 of `detail` and 25 in the `line` of a step. Change it in the same pull request.
