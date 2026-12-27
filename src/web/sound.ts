@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Game } from '../shared/game';
 import { trying } from './kept';
 import landing from './landing.wav';
 
@@ -44,9 +45,9 @@ export function startSound(): void {
   }, { capture: true });
 }
 
-/** The sound of a piece that has just started to slide. */
-export async function playLanding(): Promise<void> {
-  if (!on || !speaker) return;
+/** The sound of a piece that has just started to slide. Only chess has one. */
+export async function playLanding({ kind }: Game): Promise<void> {
+  if (kind !== 'chess' || !on || !speaker) return;
   const started = performance.now();
   const { context } = speaker;
   playing++;

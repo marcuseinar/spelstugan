@@ -71,7 +71,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const heard = useRef(played);
   useEffect(() => {
     const landed = tried?.ply === heard.current && !tried.undone; // When you tried it, before you made it.
-    if (game.kind === 'chess' && played > heard.current && !then && !landed) void playLanding();
+    if (played > heard.current && !then && !landed) void playLanding(game);
     heard.current = played;
   }, [played]);
 
@@ -83,9 +83,12 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const tryOut = (name: string): void => {
     if (!asks || !questionIn(game, name)) return move(name);
     setTried({ move: name, ply: played, undone: false });
-    if (game.kind === 'chess') void playLanding();
+    void playLanding(game);
   };
-  const tryMoves = (...moves: string[]): void => onTry({ ply, moves, at: moves.length, by: null });
+  const tryMoves = (...moves: string[]): void => {
+    if (moves.length > 0) void playLanding(game);
+    onTry({ ply, moves, at: moves.length, by: null });
+  };
   const tries = canTry(game) && !canMove && !beat; // On your turn a move is a real one, and then you find this in the menu.
   const board = {
     game: trying ? { ...game, moves: [...game.moves, trying.move] } : game,

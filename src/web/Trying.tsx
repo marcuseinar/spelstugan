@@ -5,6 +5,7 @@ import { LIMITS } from '../shared/protocol';
 import { Board, Edge, MiniBoard } from './Board';
 import type { Idea } from './line';
 import { endOf, inWords, numbered } from './line';
+import { playLanding } from './sound';
 import type { GroupState } from './state';
 import { nameFor } from './state';
 import { Icon, IconButton, useArrows } from './ui';
@@ -40,6 +41,7 @@ export function Trying({ state, game, idea, onTry, onShow }: Props) {
     if (!plays) return;
     const timer = setTimeout(() => {
       setUndone(false);
+      void playLanding(game);
       onTry({ ...idea, at: at + 1, plays: at + 1 < moves.length });
     }, A_MOVE);
     return () => clearTimeout(timer);
@@ -56,6 +58,7 @@ export function Trying({ state, game, idea, onTry, onShow }: Props) {
     onMove: at < LIMITS.line
       ? (move: string) => {
           setUndone(false);
+          void playLanding(game);
           onTry({ ...idea, moves: [...moves.slice(0, at), move], at: at + 1, by: null, plays: false });
         }
       : undefined,
