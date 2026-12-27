@@ -43,7 +43,7 @@ export function Demo({ state, game: { kind, players }, lesson, onEnd }: DemoProp
   return (
     <div className="demo" aria-hidden="true">
       <Board {...board} />
-      {kind === 'climb' && <div className="demo-dice"><Controls {...board} /></div>}
+      {kind !== 'chess' && <div className={kind === 'climb' ? 'demo-dice' : 'demo-cards'}><Controls {...board} /></div>}
     </div>
   );
 }
@@ -102,9 +102,9 @@ export function HowToDialog({ state, game, onClose }: { state: GroupState; game:
   );
 }
 
-/** Whether you play a game of a kind you never made a move in. */
+/** Whether you play a game of a kind you never made a move in. One that is over counts too, and isn't looked into: it can be from before its rules changed. */
 export const isNewTo = (state: GroupState, game: Game): boolean =>
-  isPlayer(game, state.you) && !game.ended && !state.channels.some(({ game: one }) => one?.kind === game.kind && one.moves.some((_, move) => playerOf(one, move) === state.you));
+  isPlayer(game, state.you) && !game.ended && !state.channels.some(({ game: one }) => one?.kind === game.kind && isPlayer(one, state.you) && (one.ended || one.moves.some((_, move) => playerOf(one, move) === state.you)));
 
 export function NewToIt({ state, game, onClose }: { state: GroupState; game: Game; onClose: () => void }) {
   const [open, setOpen] = useState(false);

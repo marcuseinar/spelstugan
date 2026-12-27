@@ -135,13 +135,18 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
   );
 }
 
+const REACH = 40; // How many pixels off a finger may be, on a board with room between its places.
+
 /** Goes by where the places are, since a finger goes straight through a square that can't be pressed. */
 function placeAt(board: Element, x: number, y: number): string | null {
-  const place = [...board.querySelectorAll<HTMLElement>('[data-place]')].findLast((one) => {
-    const { left, right, top, bottom } = one.getBoundingClientRect();
-    return x >= left && x < right && y >= top && y < bottom;
-  });
-  return place?.dataset.place ?? null;
+  const [area, ...places] = [board, ...board.querySelectorAll('[data-place]')].map((one) => ({ one: one as HTMLElement, far: farFrom(one, x, y) }));
+  const nearest = places.reduce((best, place) => (place.far <= best.far ? place : best), { one: board as HTMLElement, far: REACH });
+  return area!.far > 0 ? null : (nearest.one.dataset.place ?? null);
+}
+
+function farFrom(one: Element, x: number, y: number): number {
+  const { left, right, top, bottom } = one.getBoundingClientRect();
+  return Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
 }
 
 /** Yours has no letter on it. */

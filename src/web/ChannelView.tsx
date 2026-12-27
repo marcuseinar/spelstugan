@@ -8,7 +8,7 @@ import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
 import { colorIn } from './Board';
 import type { Moment } from './GamePanel';
-import { commentOn, GamePanel, momentOf as nameMoment } from './GamePanel';
+import { commentOn, GamePanel, momentOf as nameMoment, whatHappened } from './GamePanel';
 import { isNewTo, NewToIt } from './HowTo';
 import { keepKnown, keepPlan, knowsRules, recallPlan } from './kept';
 import type { Idea } from './line';
@@ -471,7 +471,7 @@ function When({ state, game, ply, comment, spot }: { state: GroupState; game: Ga
   const what = spot ? `Points at ${spot}. ` : comment ? 'A comment. ' : '';
   return (
     <button type="button" className={comment ? 'when comment' : 'when'} aria-label={`${what}See the board: ${nameMoment(state, game, ply)}`}>
-      {spot ? <><Icon of="ring" />{spot}</> : comment ? commentOn(state, game, ply) : <><Icon of="rewind" />{ply === 0 ? 'Start' : nameOf(game, ply - 1)}</>}
+      {spot ? <><Icon of="ring" />{spot}</> : comment ? commentOn(state, game, ply) : <><Icon of="rewind" />{ply === 0 ? 'Start' : whatHappened(state, game, ply)}</>}
     </button>
   );
 }

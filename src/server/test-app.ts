@@ -2,6 +2,8 @@ import { positionAfter } from '../shared/chess';
 import { climbAt, pairingsFor } from '../shared/climb';
 import type { Game, Kind } from '../shared/game';
 import { turnOf } from '../shared/game';
+import { choicesIn, railsAt } from '../shared/rails';
+import { TRACKS } from '../shared/world';
 import type { Entry } from './group';
 import { Group as RealGroup } from './group';
 import type { Env } from './index';
@@ -29,6 +31,15 @@ const CHOICES: Readonly<Record<Kind, (game: Game) => readonly string[]>> = {
     if (game.dice) return pairingsFor(now, game.dice).flatMap(({ choices }) => choices.map((trails) => trails.join(' ')));
     return Object.keys(now.climbing).length > 0 ? ['roll', 'anchor'] : ['roll'];
   },
+  /** By chance alone they would never get far, so here they save up for long tracks. */
+  rails(game) {
+    const now = railsAt(game, game.moves.length);
+    const { pieces, cards } = now.seats[now.player]!;
+    const choices = choicesIn(now).filter((choice) => choice !== 'ask');
+    const spacesOf = (choice: string): number => TRACKS[Number(choice.slice(4))]![3];
+    const long = choices.filter((choice) => choice.startsWith('lay') && (spacesOf(choice) > 2 || pieces < 6 || cards > 9));
+    return long.length > 0 ? long : choices.filter((choice) => !choice.startsWith('lay'));
+  },
 };
 
 export class Group extends RealGroup {
@@ -47,11 +58,18 @@ export class Group extends RealGroup {
   /** They do one thing in every game that waits for them: roll, climb, move a piece. */
   override async alarm(): Promise<void> {
     await super.alarm(); // It looks after the clocks as well.
-    for (const { channel, game, friend } of this.waiting()) {
-      const choices = CHOICES[game.kind](game);
-      this.playFor(friend, channel, game, choices[Math.floor(Math.random() * choices.length)]!);
-    }
+    for (const { channel, game, friend } of this.waiting()) if (!this.answers(friend, channel, game)) this.endGame(channel, friend, 'resigned');
     await this.wakeFriends();
+  }
+
+  /** Not in a game they can't make sense of, such as one from before its rules changed. Then they give it up, since all the others wait for them too. */
+  private answers(friend: number, channel: number, game: Game): boolean {
+    try {
+      const choices = CHOICES[game.kind](game);
+      return this.playFor(friend, channel, game, choices[Math.floor(Math.random() * choices.length)]!);
+    } catch {
+      return false;
+    }
   }
 
   private async wakeFriends(): Promise<void> {
