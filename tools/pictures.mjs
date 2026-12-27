@@ -45,11 +45,6 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
-  landing: async (page) => {
-    await page.goto(`${BASE}/g/${id}`);
-    await page.getByRole('button', { name: 'You and this device' }).tap();
-    return card(await cut(page, page.locator('.sound')), 'left: 24px; width: 352px; top: 50%; translate: 0 -50%; border-radius: 18px');
-  },
   rules: async (page) => {
     await page.getByRole('button', { name: 'More', exact: true }).tap();
     await page.getByRole('menuitem', { name: 'How to play' }).tap();

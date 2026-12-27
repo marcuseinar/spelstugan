@@ -6,7 +6,7 @@ const KEPT_AS = 'sound';
 const LANDS_AFTER = 190; // ms. A piece slides for longer than that, but by then it looks as if it is there.
 const TOO_LATE = 400; // ms. A piece that landed that long ago had better stay silent.
 const listeners = new Set<() => void>();
-let on = trying(() => localStorage.getItem(KEPT_AS)) !== 'off';
+let on = trying(() => localStorage.getItem(KEPT_AS)) === 'on'; // Off until we know that it leaves a podcast alone on a real iPhone.
 let speaker: { readonly context: AudioContext; readonly landing: Promise<AudioBuffer> } | null = null;
 let playing = 0;
 
