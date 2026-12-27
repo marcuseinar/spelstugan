@@ -22,7 +22,7 @@ export interface MiniBoardProps {
   readonly you: number;
 }
 
-/** What a game looks like on the table. */
+/** What a game looks like on the table. Every part of its board that friends can point at has a data-place: a short name for it that they will read, such as e4. */
 interface Look {
   readonly Board: ComponentType<BoardProps>;
   /** A small picture, to know a game by in a list. */

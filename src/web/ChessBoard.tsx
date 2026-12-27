@@ -112,6 +112,7 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
             key={square}
             type="button"
             className={className.filter(Boolean).join(' ')}
+            data-place={square}
             aria-label={label.filter(Boolean).join(', ')}
             aria-pressed={square === picked}
             disabled={!onMove}

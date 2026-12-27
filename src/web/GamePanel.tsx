@@ -4,6 +4,8 @@ import { GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, tu
 import { Board, Controls } from './Board';
 import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
+import type { PointingProps } from './Pointing';
+import { Pointing } from './Pointing';
 import type { GroupState } from './state';
 import { memberWith, nameFor } from './state';
 import { Dialog, IconButton } from './ui';
@@ -23,9 +25,10 @@ interface Props {
   /** The moment you look back at, or null for now. */
   readonly then: Moment | null;
   readonly onLook: (moment: Moment | null) => void;
+  readonly pointing: PointingProps;
 }
 
-export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
+export function GamePanel({ live, state, channel, game, then, onLook, pointing }: Props) {
   const played = game.moves.length;
   const ply = then?.ply ?? played;
   const [resigning, setResigning] = useState(false);
@@ -53,7 +56,9 @@ export function GamePanel({ live, state, channel, game, then, onLook }: Props) {
   const board = { game, state, ply, past: then !== null, undone: then?.undone ?? false, onMove: yours && then === null ? move : undefined };
   return (
     <section className="game" aria-label="Game">
-      <Board {...board} />
+      <Pointing state={state} game={game} {...pointing}>
+        <Board {...board} />
+      </Pointing>
       <div className="status">
         {played > 0 && (
           <div className="steps">
@@ -99,10 +104,16 @@ export function momentOf(state: GroupState, game: Game, ply: number): string {
 }
 
 /** What a comment is about: "On Nf3", or "After Bo fell". */
-export function commentOn(state: GroupState, game: Game, ply: number): string {
-  if (!hasNoName(game, ply)) return `On ${nameOf(game, ply - 1)}`;
+export const commentOn = (state: GroupState, game: Game, ply: number): string => `${hasNoName(game, ply) ? 'After' : 'On'} ${whatHappened(state, game, ply)}`;
+
+/** What friends point at when that isn't the board you see: "Nf3", or "the board after Bo fell". */
+export const earlierBoard = (state: GroupState, game: Game, ply: number): string =>
+  ply === 0 ? 'the start' : `${hasNoName(game, ply) ? 'the board after ' : ''}${whatHappened(state, game, ply)}`;
+
+function whatHappened(state: GroupState, game: Game, ply: number): string {
+  if (!hasNoName(game, ply)) return nameOf(game, ply - 1);
   const player = playerOf(game, ply - 1);
-  return `After ${player === state.you ? 'you' : nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
+  return `${player === state.you ? 'you' : nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
 }
 
 const hasNoName = (game: Game, ply: number): boolean => nameOf(game, ply - 1) === wordsFor(game, ply - 1);

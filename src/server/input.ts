@@ -43,7 +43,9 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       const text = cleanText(input.text);
       const usable = isId(channel) && text !== null && typeof nonce === 'string' && nonce.length > 0 && nonce.length <= 40;
       if (!usable) return null;
-      return { type, channel, text, nonce, replyTo: isId(input.replyTo) ? input.replyTo : undefined, about: isId(input.about) ? input.about : undefined };
+      const spot = cleanLine(input.spot, LIMITS.spot) ?? undefined;
+      const about = isId(input.about) || (input.about === 0 && spot) ? input.about : undefined; // Nobody played the start, but you can point at it.
+      return { type, channel, text, nonce, replyTo: isId(input.replyTo) ? input.replyTo : undefined, about, spot };
     }
     case 'react': {
       const { emoji } = input;
@@ -52,6 +54,10 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
     }
     case 'typing':
       return isId(channel) ? { type, channel } : null;
+    case 'point': {
+      const spot = cleanLine(input.spot, LIMITS.spot);
+      return isId(channel) && isCount(ply) && (spot !== null || input.spot === null) ? { type, channel, ply, spot } : null;
+    }
     case 'here':
       return typeof input.here === 'boolean' ? { type, here: input.here } : null;
     case 'delete':

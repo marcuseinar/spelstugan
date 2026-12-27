@@ -63,6 +63,15 @@ const PICTURES = {
     await page.locator('.message', { hasText: 'Surprise!' }).locator('p').tap();
     return card(await cut(page, page.locator('.game')), 'left: 50px; width: 300px; bottom: 20px; border-radius: 18px');
   },
+  pointing: async (page) => {
+    const message = page.locator('.message', { hasText: 'in trouble' });
+    await message.locator('p').tap();
+    const place = await page.locator('[data-place=d5]').boundingBox();
+    const board = await cut(page, { x: place.x - 201, y: place.y - place.height, width: 352, height: 190 });
+    const { y, height } = await message.boundingBox();
+    const said = await cut(page, { x: 0, y: y - 8, width: 400, height: height + 16 });
+    return card(board, 'left: 24px; width: 352px; top: 18px; border-radius: 18px') + card(said, 'left: 24px; width: 352px; bottom: 18px; border-radius: 18px');
+  },
   managing: async (page) => {
     await signIn(page.context(), annas); // It's her group, so she sees the switches.
     await page.goto(`${BASE}/g/${id}`);
@@ -99,8 +108,8 @@ do {
   table = (await anna.next('channel')).channel;
 } while (table.game.players[0] !== 1);
 
-const say = async (who, text, about) => {
-  who.send({ type: 'say', channel: table.id, text, about, nonce: crypto.randomUUID() });
+const say = async (who, text, about, spot) => {
+  who.send({ type: 'say', channel: table.id, text, about, spot, nonce: crypto.randomUUID() });
   await anna.next('said');
 };
 const playTo = async (last) => {
@@ -117,6 +126,7 @@ await say(bo, 'Oh no. I did not see that coming');
 await playTo(14);
 await say(bo, 'My king is going for a walk');
 await say(anna, 'Did you see this one coming?', 11);
+await say(anna, 'This knight is in trouble', 14, 'd5');
 bo.send({ type: 'read', channel: table.id });
 await bo.next('read');
 

@@ -50,6 +50,7 @@ const MIGRATIONS = [
   // Games say which one they are and list their players. White and black stay as well, for the version before this one.
   `UPDATE games SET game = json_set(game, '$.kind', 'chess', '$.players', json_array(json_extract(game, '$.white'), json_extract(game, '$.black')))
    WHERE json_extract(game, '$.players') IS NULL;`,
+  `ALTER TABLE messages ADD COLUMN spot TEXT;`,
 ];
 
 /** Who is on a connection, and whether they were looking when we last heard. */
@@ -208,6 +209,8 @@ export class Group extends DurableObject<Env> {
         return this.react(command.message, command.emoji, member);
       case 'typing':
         return this.broadcast({ type: 'typing', channel: command.channel, member }, member);
+      case 'point':
+        return this.broadcast({ ...command, type: 'pointing', member }, member);
       case 'here':
         this.seat(socket, { member, here: command.here, since: Date.now() });
         return this.broadcast({ type: 'online', members: this.online() });
@@ -245,7 +248,7 @@ export class Group extends DurableObject<Env> {
   }
 
   private say(command: Extract<Command, { type: 'say' }>, member: number, socket: WebSocket): void {
-    const { channel, text, nonce, replyTo, about } = command;
+    const { channel, text, nonce, replyTo, about, spot } = command;
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason, nonce });
     if (!this.hasChannel(channel)) return refuse('That channel is gone.');
 
@@ -261,9 +264,9 @@ export class Group extends DurableObject<Env> {
     const move = played === null || about === undefined || about > played ? null : about;
     const { id } = this.sql
       .exec<{ id: number }>(
-        `INSERT INTO messages (channel, member, text, at, nonce, ply, about, reply)
-         VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
-        channel, member, text, Date.now(), nonce, played, move, replyTo ?? null, channel,
+        `INSERT INTO messages (channel, member, text, at, nonce, ply, about, spot, reply)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
+        channel, member, text, Date.now(), nonce, played, move, move === null ? null : (spot ?? null), replyTo ?? null, channel,
       )
       .one();
     if (!hasUnread) this.setRead(member, channel, id);
@@ -287,7 +290,7 @@ export class Group extends DurableObject<Env> {
   private messages(where: string, ...values: SqlStorageValue[]): Message[] {
     return this.sql
       .exec<Row>(
-        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
+        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, m.spot, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
            (SELECT json_group_array(json_object('member', member, 'emoji', emoji)) FROM reactions WHERE message = m.id) AS reactions
          FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE ${where}`,
         ...values,
@@ -664,7 +667,7 @@ const shorten = (text: string): string => {
 };
 
 type Row = {
-  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null;
+  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null; spot: string | null;
   quoted: number | null; quotedMember: number | null; quotedText: string | null; reactions: string;
 };
 type LastRow = Last & Record<string, SqlStorageValue>;

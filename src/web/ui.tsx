@@ -14,6 +14,7 @@ const ICONS = {
   bell: 'M6 17v-6a6 6 0 0 1 12 0v6l2 1.5H4zM10 21.5h4',
   comment: 'M5 5h14v10h-8l-4 4v-4H5z',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5',
+  ring: 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Z',
   rewind: 'M4 5v5h5M4.6 10a8 8 0 1 1-.4 4',
   reply: 'M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6',
   edit: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19ZM13.5 7l3.5 3.5',
