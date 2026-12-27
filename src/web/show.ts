@@ -80,7 +80,7 @@ export function useShow(group: string, channel: number, game: Game, then: Moment
   });
   const { at, beat, behind } = show;
   useEffect(() => {
-    if (beat && !behind) navigator.vibrate?.(buzzIn(game, beat));
+    if (beat && !behind) navigator.vibrate(buzzIn(game, beat));
   }, [beat]);
   useEffect(() => {
     if (then === null) keepShown(group, channel, at.ply);
