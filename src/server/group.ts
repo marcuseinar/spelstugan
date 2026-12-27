@@ -420,7 +420,7 @@ export class Group extends DurableObject<Env> {
     return true;
   }
 
-  private endGame(channel: number, member: number, how: 'resigned' | 'left' | 'time'): void {
+  protected endGame(channel: number, member: number, how: 'resigned' | 'left' | 'time'): void {
     const game = this.games().get(channel);
     const next = game && giveUp(game, member, how);
     if (!next) return;

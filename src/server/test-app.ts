@@ -58,11 +58,18 @@ export class Group extends RealGroup {
   /** They do one thing in every game that waits for them: roll, climb, move a piece. */
   override async alarm(): Promise<void> {
     await super.alarm(); // It looks after the clocks as well.
-    for (const { channel, game, friend } of this.waiting()) {
-      const choices = CHOICES[game.kind](game);
-      this.playFor(friend, channel, game, choices[Math.floor(Math.random() * choices.length)]!);
-    }
+    for (const { channel, game, friend } of this.waiting()) if (!this.answers(friend, channel, game)) this.endGame(channel, friend, 'resigned');
     await this.wakeFriends();
+  }
+
+  /** Not in a game they can't make sense of, such as one from before its rules changed. Then they give it up, since all the others wait for them too. */
+  private answers(friend: number, channel: number, game: Game): boolean {
+    try {
+      const choices = CHOICES[game.kind](game);
+      return this.playFor(friend, channel, game, choices[Math.floor(Math.random() * choices.length)]!);
+    } catch {
+      return false;
+    }
   }
 
   private async wakeFriends(): Promise<void> {
