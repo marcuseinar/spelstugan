@@ -48,6 +48,7 @@ button.primary { min-height: 54px; background: var(--pine); color: var(--on-pine
 button.soft { min-height: 54px; }
 button.danger { min-height: 54px; background: #a3232b; color: #fff; }
 button.small { min-height: 34px; padding: 0 14px; font-size: 14px; border-radius: 11px; }
+input, textarea, .grows { font-size: var(--typing, 17px); }
 input, textarea { width: 100%; min-height: 54px; padding: 0 16px; border: 1px solid var(--edge); background: var(--surface); }
 input:focus-visible, textarea:focus-visible { outline: 2px solid var(--pine); outline-offset: -1px; }
 input { scroll-margin-block: 16px 84px; } /* Above a keyboard, room for the button that follows too. */
@@ -435,11 +436,10 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
   .table:has(textarea:focus) :is(.status, .controls, .fall, .offer) { display: none; }
   .composer:focus-within { padding-bottom: 10px; }
 }
-@container (max-height: 360px) {
-  .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); }
-  .table:has(textarea:focus) .game { --board: min(45cqw, 100cqh - 122px - env(safe-area-inset-top)); border: 0; }
+@container (max-height: 360px) or ((min-width: 440px) and (max-height: 420px)) {
+  .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / 45cqw minmax(0, 1fr); }
+  .table:has(textarea:focus) .game { container-type: size; --board: min(100cqw, 100cqh); max-width: none; border: 0; } /* The board fits what a growing message leaves. */
   .table:has(textarea:focus) .talk { display: contents; }
-  .table:has(textarea:focus):has(.answering) .game { --board: min(45cqw, 100cqh - 164px - env(safe-area-inset-top)); }
   .table:has(textarea:focus) :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
 }
 .composer .icon-button { width: 46px; min-height: 46px; background: var(--pine); color: var(--on-pine); }
@@ -453,7 +453,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .grows { flex: 1; min-width: 0; display: grid; }
 .grows::after { content: attr(data-text) ' '; visibility: hidden; }
 .grows textarea { height: 100%; }
-.grows::after, .grows textarea { grid-area: 1 / 1; min-height: 44px; max-height: 30dvh; padding: 9px 15px; border: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
+.grows::after, .grows textarea { grid-area: 1 / 1; min-height: 44px; max-height: 30cqh; padding: 9px 15px; border: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; resize: none; }
 .grows::after { overflow: hidden; }
 .grows textarea::placeholder { white-space: nowrap; }
 .about + .grows::after, .about + .grows textarea { padding-left: 9px; }
@@ -479,7 +479,7 @@ dialog[data-closing]::backdrop { opacity: 0; }
 .dialog header { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
 .dialog h2 { font-size: 24px; }
 .dialog h3 { margin-top: 10px; font-size: 18px; }
-.link { font-size: 15px; color: var(--quiet); }
+.link { color: var(--quiet); }
 .row { width: 100%; min-height: 62px; padding: 8px 4px; justify-content: flex-start; gap: 14px; background: none; color: var(--ink); text-align: left; font-weight: 400; }
 .row[aria-pressed='true'] .tick { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
 .tick { flex: none; width: 30px; height: 30px; border: 2px solid var(--edge); border-radius: 10px; display: grid; place-items: center; }

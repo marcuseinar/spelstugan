@@ -10,6 +10,9 @@ function followVisibleArea({ height, offsetTop, scale }: VisualViewport): void {
   if (scale > 1.01) return; // Zoomed in by hand.
   document.documentElement.style.setProperty('--height', `${height}px`);
   document.documentElement.style.setProperty('--top', `${offsetTop}px`);
+  // Safari zooms in on a field with letters below 16 pixels, and the right side then ends up under the iPhone Duo's clock.
+  // It measures them as they look on screen, so on a page set to 85% ours have to be larger.
+  document.documentElement.style.setProperty('--typing', `${Math.max(17, Math.ceil(16 / scale))}px`);
   if (document.activeElement?.matches('input, textarea')) document.activeElement.scrollIntoView({ block: 'nearest' });
 }
 if (visualViewport) {

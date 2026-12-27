@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Tap New table, choose Toppstugan and pick your friends.",
-  "detail": "Roll, climb and anchor before you fall. Next up is art, rolling dice and a fall you can feel.",
+  "ask": "Write a long message in a game, then press return.",
+  "detail": "The board should make room, and it should send at once. Next up is art, rolling dice and a fall you can feel.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

@@ -321,7 +321,7 @@ function AboutTag({ state, game, shown, about, unmarked, onAbout }: Pick<TalkPro
       className="about"
       aria-pressed={about !== null}
       aria-label={spot ? `Take the mark on ${spot} away` : `Comment: ${label}`}
-      onPointerDown={(event) => event.preventDefault()} // Or the phone's keyboard would close.
+      onMouseDown={keepKeyboard}
       onClick={() => onAbout(spot ? unmarked : about ? null : { ply, spot })}
     >
       {spot && <Icon of="ring" />}{label}
@@ -419,6 +419,12 @@ function Reactions({ state, reactions, onPick }: { state: GroupState; reactions:
   );
 }
 
+/**
+ * For a button next to the text field. Without this the field lets go, the keyboard closes and the button moves away
+ * before the tap counts. It has to be mousedown: after a stopped pointerdown an iPhone sends no mousedown, but still moves the focus.
+ */
+const keepKeyboard = (event: MouseEvent): void => event.preventDefault();
+
 interface ComposerProps {
   readonly name: string;
   /** Stands inside the field, before the text. */
@@ -461,21 +467,21 @@ function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps
             rows={1}
             value={text}
             maxLength={LIMITS.text}
+            enterKeyHint="send"
             aria-label={name}
             placeholder={name}
             onChange={(event) => write(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') onEscape();
-              // On a phone, return makes a new line; there is a send button right next to it.
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || NO_KEYBOARD.matches) return;
+              // A phone presses shift by itself at the start of a sentence, so there it doesn't ask for a new line.
+              if (event.key !== 'Enter' || (event.shiftKey && !NO_KEYBOARD.matches) || event.nativeEvent.isComposing) return;
               event.preventDefault();
               send();
             }}
           />
         </div>
       </div>
-      {/* Keeping focus in the text field stops the phone's keyboard from closing between messages. */}
-      <IconButton icon="send" label="Send" type="submit" disabled={text.trim() === ''} onPointerDown={(event) => event.preventDefault()} />
+      <IconButton icon="send" label="Send" type="submit" disabled={text.trim() === ''} onMouseDown={keepKeyboard} />
     </form>
   );
 }
