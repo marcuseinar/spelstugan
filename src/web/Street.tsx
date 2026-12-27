@@ -47,7 +47,7 @@ export function Street({ groups, at }: Props) {
         <Face member={memberWith(current.state, current.state.you)} look="lit" />
       </button>
       {dialog === 'new' && <NewGroupDialog onClose={close} />}
-      {dialog === 'you' && <YouDialog live={current.live} onClose={close} />}
+      {dialog === 'you' && <YouDialog live={current.live} state={current.state} onClose={close} />}
     </nav>
   );
 }

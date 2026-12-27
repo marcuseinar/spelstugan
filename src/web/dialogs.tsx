@@ -9,6 +9,7 @@ import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import type { Look } from './look';
 import { choose, LOOKS, useLook } from './look';
+import { PictureDialog, YourPicture } from './Picture';
 import { go, linkTo } from './route';
 import { turnSound, useSound } from './sound';
 import type { GroupState } from './state';
@@ -129,9 +130,12 @@ export function AddChannelDialog({ live, state, onClose }: Props) {
 }
 
 /** What is the same in all your groups. */
-export function YouDialog({ live, onClose }: Pick<Props, 'live' | 'onClose'>) {
+export function YouDialog({ live, state, onClose }: Props) {
+  const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+  if (photo) return <PictureDialog photo={photo} onClose={() => setPhoto(null)} />;
   return (
     <Dialog title="You and this device" onClose={onClose}>
+      <YourPicture state={state} onPhoto={setPhoto} />
       <LookChoice />
       <SoundSwitch />
       <TellSwitches live={live} />
@@ -168,7 +172,7 @@ export function LeaveDialog({ live, state, onClose }: Props) {
   const alone = state.members.filter(({ name }) => name !== null).length === 1;
   return (
     <Dialog title={`Leave ${state.name}?`} onClose={onClose}>
-      <p>{alone ? "You're the last one here, so the group and everything in it will be deleted." : 'Your name will be deleted. To come back you need a new invite.'}</p>
+      <p>{alone ? "You're the last one here, so the group and everything in it will be deleted." : 'Your name and picture will be deleted. To come back you need a new invite.'}</p>
       {!alone && (
         <label className="check">
           <input type="checkbox" checked={erase} onChange={(event) => setErase(event.target.checked)} />

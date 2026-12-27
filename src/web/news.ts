@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'picture',
+    day: '2026-12-27',
+    icon: 'person',
+    headline: 'Show your friends a picture of you',
+    text: [
+      'Tap your own letter at the bottom left and choose a picture. Drag it and pinch until it looks right. It shows in all your groups, in the chat and in Toppstugan too.',
+      'Only friends in your groups see it. It is made small on your phone first, and you can change it or take it away whenever you like.',
+    ],
+    picture: 'A photo of a cat in a frame with round corners, and under it four friends: two with a picture and two with a letter.',
+  },
+  {
     id: 'settings',
     day: '2026-12-27',
     icon: 'settings',

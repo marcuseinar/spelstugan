@@ -50,6 +50,15 @@ test('two friends meet and play both games', async ({ page: anna, browser }) => 
   await tap(bo, 'Join the group');
   await tap(anna, 'Close');
 
+  await tap(anna, 'You and this device');
+  await anna.locator('input[type=file]').setInputFiles('tools/photos/cat.jpg');
+  await tap(anna, 'Use this picture');
+  await expect(anna.getByRole('button', { name: 'Remove' })).toBeVisible();
+  await tap(anna, 'Close');
+  const annasFace = bo.locator('.windows img');
+  await expect(annasFace).toHaveCount(1);
+  await expect.poll(() => annasFace.evaluate((it: HTMLImageElement) => it.naturalWidth)).toBe(256);
+
   await startTable(anna, 'Chess', 'Bo');
   await bo.getByRole('button', { name: /to move|first move/ }).tap();
   await reads(anna, /Your turn|Bo to move/);

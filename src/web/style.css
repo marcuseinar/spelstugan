@@ -81,10 +81,32 @@ input { scroll-margin-block: 16px 84px; } /* Above a keyboard, room for the butt
 .face.small { width: 28px; height: 28px; border-radius: 9px; font-size: 13px; }
 .face.tiny { width: 19px; height: 19px; border-radius: 6px; font-size: 10px; }
 .face.large { width: 46px; height: 46px; border-radius: 14px; font-size: 19px; }
+.face.huge { width: 92px; height: 92px; border-radius: 27px; font-size: 40px; }
 .face.dark { background: color-mix(in oklab, var(--face) 16%, var(--unlit)); color: light-dark(color-mix(in oklab, var(--face) 85%, #000), color-mix(in oklab, var(--face) 35%, #fff)); }
 .face.lit { box-shadow: 0 0 0 2px var(--behind, var(--ground)), 0 0 0 4.5px var(--lamp), 0 0 14px 4px #ffd36b55; }
 .face.small.lit { box-shadow: 0 0 0 1.5px var(--behind, var(--ground)), 0 0 0 3.5px var(--lamp); }
+img.face { object-fit: cover; background: var(--edge); }
+img.face.framed { border: 2.5px solid var(--face); }
+img.face.small.framed { border-width: 2px; }
+img.face.dark { background: var(--edge); filter: grayscale(0.85) brightness(0.92); opacity: 0.5; }
 .face.free { border: 2px dashed var(--edge); background: none; color: var(--quiet); }
+
+/* Your own picture, and the frame you move a photo in */
+.your-picture { display: flex; align-items: center; gap: 18px; }
+.your-picture p { font-size: 15px; line-height: 1.35; }
+.picture-buttons { margin: 9px 0 4px; display: flex; gap: 8px; }
+.picture-buttons > * { min-height: 38px; }
+.picture-buttons label { position: relative; background: var(--pine); cursor: pointer; }
+.picture-buttons label:has(:focus-visible) { outline: 3px solid var(--pine); outline-offset: 2px; }
+.crop { position: relative; height: clamp(250px, 52dvh, 330px); border-radius: 18px; overflow: hidden; background: #0f1a16; touch-action: none; cursor: grab; }
+.crop:active { cursor: grabbing; }
+.crop img { position: absolute; max-width: none; background: #fff; user-select: none; -webkit-user-select: none; }
+.crop .frame { position: absolute; inset: calc(50% - 118px); border-radius: 29%; box-shadow: 0 0 0 999px #0b1411a8, inset 0 0 0 2.5px #fff; pointer-events: none; }
+.zoom { padding: 0 6px; display: flex; align-items: center; gap: 12px; }
+.zoom input { flex: 1; height: 32px; padding: 0; accent-color: var(--pine); }
+.zoom i { flex: none; border-radius: 29%; background: var(--edge); }
+.zoom .little { width: 13px; height: 13px; }
+.zoom .big { width: 24px; height: 24px; }
 
 .cottage { flex: none; width: min(100%, 340px); margin: 0 auto 8px; display: grid; justify-items: center; }
 .roof { width: 100%; height: 58px; background: var(--wall); clip-path: polygon(50% 0, 100% 100%, 0 100%); }

@@ -1,5 +1,6 @@
 // Two friends meet and talk on a deployed copy of the app, then clean up after themselves.
 //   BASE=https://… npm run smoke
+import { readFileSync } from 'node:fs';
 import { BASE, connect, post } from '../tools/friends.mjs';
 
 const step = async (what, promise) => {
@@ -23,8 +24,17 @@ const { id, cookie } = await step('Anna starts a group', post('', { group: 'Smok
 const anna = connect(id, cookie);
 const { invite } = await step('Anna is connected', anna.next('welcome'));
 
-const bo = connect(id, (await step('Bo joins by link', post(`/${id}/join`, { code: invite, name: 'Bo' }))).cookie);
+const { cookie: bos } = await step('Bo joins by link', post(`/${id}/join`, { code: invite, name: 'Bo' }));
+const bo = connect(id, bos);
 await step('Bo is connected', bo.next('welcome'));
+
+const photo = readFileSync(new URL('../tools/photos/coffee.jpg', import.meta.url));
+await step('Anna chooses a picture', post('/mine/picture', { picture: photo.toString('base64') }, cookie));
+const { member } = await step('Bo hears of it', bo.next('member'));
+const look = (cookie) => fetch(BASE + member.picture, { headers: { cookie } });
+const seen = Buffer.from(await (await step('Bo sees it', look(bos))).arrayBuffer());
+if (!seen.equals(photo)) throw new Error('Bo saw something else.');
+if ((await step('a stranger asks for it', look(''))).status !== 404) throw new Error('Strangers can see it.');
 
 anna.send({ type: 'say', channel: 1, text: 'Hello Bo', nonce: 'smoke' });
 const { message } = await step('Bo hears Anna', bo.next('said'));

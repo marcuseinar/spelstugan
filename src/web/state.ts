@@ -129,7 +129,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return withChannel({ ...state, pointing }, event.channel, { game: event.game });
     }
     case 'member':
-      return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member] };
+      return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member].sort((a, b) => a.id - b.id) };
     case 'roles':
       return { ...state, owner: event.owner, managers: event.managers };
     case 'renamed':

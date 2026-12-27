@@ -27,6 +27,7 @@ it('keeps the games from before players were listed, with every message at its m
     say(2, 'The Spanish', 5, null, null);
     say(3, 'Safe now', 7, 7, 2);
     for (const column of ADDED_SINCE) storage.sql.exec(`ALTER TABLE messages DROP COLUMN ${column}`);
+    storage.sql.exec('DROP TABLE pictures');
     storage.kv.put('schema', BEFORE_PLAYERS);
   });
   await evictDurableObject(group, { webSockets: 'close' });

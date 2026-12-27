@@ -16,6 +16,17 @@ function cleanText(value: unknown): string | null {
   return text.length > 0 && text.length <= LIMITS.text ? text : null;
 }
 
+/** A picture as the app sends it, or null if it isn't one. */
+export function parsePicture(value: unknown): ArrayBuffer | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const jpeg = Uint8Array.from(atob(value), (letter) => letter.charCodeAt(0));
+    return [0xff, 0xd8, 0xff].every((byte, at) => jpeg[at] === byte) ? jpeg.buffer : null;
+  } catch {
+    return null;
+  }
+}
+
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 

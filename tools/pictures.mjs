@@ -44,6 +44,27 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
+  // In a group of their own, so that the others' pictures stay as they were. Both photos are free to use, by Stéfan van der Walt and Rachel Michetti (scikit-image).
+  picture: async (page) => {
+    const bo = await post('', { group: 'Friday games', name: 'Bo' });
+    const live = connect(bo.id, bo.cookie);
+    const { invite: code } = await live.next('welcome');
+    for (const name of ['Anna', 'Carin', 'David']) {
+      const { cookie: theirs } = await post(`/${bo.id}/join`, { code, name });
+      if (name === 'Carin') await post('/mine/picture', { picture: readFileSync('tools/photos/coffee.jpg', 'base64') }, theirs);
+      connect(bo.id, theirs);
+    }
+    await page.context().clearCookies();
+    await signIn(page.context(), bo.cookie);
+    await page.goto(`${BASE}/g/${bo.id}`);
+    await page.getByRole('button', { name: 'You and this device' }).tap();
+    await page.locator('input[type=file]').setInputFiles('tools/photos/cat.jpg');
+    const frame = await cut(page, page.locator('.crop'));
+    await page.getByRole('button', { name: 'Use this picture' }).tap();
+    await page.getByRole('button', { name: 'Close' }).tap();
+    const { x, y, height } = await page.locator('.windows').boundingBox();
+    return card(frame, 'left: 85px; width: 230px; top: -48px; border-radius: 0 0 18px 18px') + card(await cut(page, { x, y, width: 254, height }), 'left: 75px; width: 250px; bottom: 14px; border-radius: 18px');
+  },
   settings: async (page) => {
     await page.evaluate(() => localStorage.setItem('settings', JSON.stringify({ board: 'wood', pieces: 'bold', season: 'evening' })));
     await page.reload();
