@@ -11,7 +11,7 @@
 `main` is live: what is merged there is with the friends about a minute later. Nothing else reaches them.
 
 1. Work on your own branch, made from the latest `main`. Never push to `main`.
-2. Open a pull request when there is something to show. You don't need to ask for that. GitHub tests it, and two pretend friends play both games in a real browser.
+2. Open a pull request when there is something to show. You don't need to ask for that. GitHub tests it, with two pretend friends who play both games in a real browser. Then it gets a test app with groups of its own, at `https://pr-<number>-spelstugan-next.marcus-einar.workers.dev`. That is the playable link until it ships.
 3. Merge it only when the owner says "ship it" in the chat. Squash it into one commit, with a message of your own, and watch Deliver until it is live.
 4. Other chats work here too. If `main` has moved, merge it into your branch and let the tests run again first.
 

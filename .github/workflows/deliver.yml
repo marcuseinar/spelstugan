@@ -1,6 +1,6 @@
 name: Deliver
 
-# A pull request is tested: the rules, the server, and two pretend friends who play both games in a real browser.
+# A pull request is tested: the rules, the server, and two pretend friends who play both games in a real browser. Then it gets a test app.
 # What is merged into main is tested once more, put online, and tried out there.
 on:
   pull_request:
@@ -29,6 +29,30 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run play
+
+  test-app: # With groups of its own. Nothing there reaches the friends.
+    needs: test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          echo "PUSH_KEYS=$(node tools/push-keys.mjs)" > test-app.env
+          npx wrangler preview --name pr-${{ github.event.number }} --secrets-file test-app.env
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Try it out
+        run: for i in 1 2 3 4 5; do npm run smoke && exit 0; sleep 10; done; exit 1
+        env:
+          BASE: https://pr-${{ github.event.number }}-spelstugan-next.marcus-einar.workers.dev
 
   deliver:
     needs: test
