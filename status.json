@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Open a chess game: captured pieces lie under the board.",
-  "detail": "Is the small number for who is ahead right? Also new: Light and Dark, under your own letter. Still open: the fall in Toppstugan, and holding to point.",
+  "ask": "Tap the three dots under a board, then How to play.",
+  "detail": "Are the rules clear to someone who never played? Give up is under the same dots. Still open: the small number for who is ahead in chess, and holding to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

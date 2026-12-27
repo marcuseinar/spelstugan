@@ -1,0 +1,119 @@
+import { diceOf, hasFallen } from '../shared/climb';
+import type { Game, Kind } from '../shared/game';
+import type { PieceName } from './ChessBoard';
+
+/** One rule in a few words, and the moves that show it on a board. */
+export interface Lesson {
+  readonly title: string;
+  readonly text: string;
+  /** How the board got there. The reader moves first. */
+  readonly before: readonly string[];
+  readonly then: readonly string[];
+  readonly start?: string;
+  /** A place to show all possible moves from. */
+  readonly from?: string;
+}
+
+interface Lessons {
+  /** The game's name in the middle of a sentence. */
+  readonly name: string;
+  readonly rules: readonly Lesson[];
+  /** How each piece moves, if there are pieces. */
+  readonly pieces?: Readonly<Record<PieceName, Lesson>>;
+}
+
+const CLIMBED = ['6 8/2435', 'anchored', '7 7/3434', 'anchored', '6 8/2435', '7/3412', 'anchored', '8 8/4435', 'anchored'];
+const NEARLY_UP = [...Array<string>(4).fill('7 7/3434'), '4 7/1334', '4 4/2222', 'anchored', '6 6/3333', 'anchored', '4 4/2222'];
+
+const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
+
+/** What the page How to play has for each game. Every move in here is allowed: a test plays them all. */
+export const LESSONS: Readonly<Record<Kind, Lessons>> = {
+  climb: {
+    name: 'Toppstugan',
+    rules: [
+      {
+        title: 'Roll and climb',
+        text: 'Pair up the four dice. Each pair is a step up the trail with that number, on three trails a turn at most.',
+        before: CLIMBED,
+        then: ['7 7/2534', '7 8/3534'],
+      },
+      {
+        title: 'Anchor in time',
+        text: 'Roll as often as you dare. Anchor to end your turn and keep the steps you took.',
+        before: [...CLIMBED, '7 7/2534', '7 8/3534'],
+        then: ['7 7/1625', 'anchored'],
+      },
+      {
+        title: 'Or fall',
+        text: 'If no trail fits the dice, you fall back to your last anchor, and your turn is over.',
+        before: [...CLIMBED, '7 7/2534', '8 8/3535', '5 8/1435'],
+        then: ['fell/1121'],
+      },
+      {
+        title: 'Three summits win',
+        text: 'Anchor at the top, and that trail is yours. Nobody else can climb it.',
+        before: NEARLY_UP,
+        then: ['4 4/2222', 'anchored'],
+      },
+    ],
+  },
+  chess: {
+    name: 'chess',
+    pieces: {
+      p: piece('One step ahead, or two from where it starts. It takes at an angle.', '4k3/8/8/8/8/3p1p2/4P3/4K3', 'e2'),
+      n: piece('Two steps and then one to the side. It jumps over the others.', '4k3/8/8/4P3/3NP3/2P5/8/4K3', 'd4'),
+      b: piece('As far as it likes, at an angle.', '4k3/8/8/8/3B4/8/8/4K3', 'd4'),
+      r: piece('As far as it likes, straight.', '4k3/8/8/8/3R4/8/8/5K2', 'd4'),
+      q: piece('As far as it likes, straight or at an angle.', '6k1/8/8/8/3Q4/8/8/5K2', 'd4'),
+      k: piece('One step, any way. Never to where it would be attacked.', '4k3/8/8/8/3K4/8/8/8', 'd4'),
+    },
+    rules: [
+      {
+        title: 'Mate wins',
+        text: 'Attack the king so that it can’t get away. When yours is attacked, you have to answer that first.',
+        before: ['e4', 'e5', 'Qh5', 'Nc6', 'Bc4', 'Nf6'],
+        then: ['Qxf7#'],
+      },
+      {
+        title: 'Castling',
+        text: 'The king goes two squares towards a rook, and the rook jumps over it. Neither may have moved, nothing may stand between them, and the king may not start on, cross or reach a square that is attacked.',
+        before: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5'],
+        then: ['O-O'],
+      },
+      {
+        title: 'En passant',
+        text: 'A pawn that just took two steps can be taken as if it took one, but only by a pawn, and only right away.',
+        before: ['e4', 'a6', 'e5'],
+        then: ['d5', 'exd6'],
+      },
+      {
+        title: 'A new queen',
+        text: 'A pawn that gets all the way across becomes a queen, or another piece you choose.',
+        start: '4k3/P7/8/8/8/8/5PPP/6K1 w - - 0 1',
+        before: [],
+        then: ['a8=Q+'],
+      },
+      {
+        title: 'A draw',
+        text: 'Nobody wins when someone can’t move but isn’t attacked, when the same board comes back a third time, after fifty quiet moves, or with too few pieces left.',
+        start: '7k/8/6K1/8/8/8/8/5Q2 w - - 0 1',
+        before: [],
+        then: ['Qf7'],
+      },
+    ],
+  },
+};
+
+/** The game at every moment that a lesson shows. Dice wait a moment for you to see what they allow. */
+export function momentsOf(kind: Kind, { start, before, then }: Lesson, players: readonly number[]): Game[] {
+  const now = (moves: readonly string[], dice?: readonly number[]): Game => ({ kind, players, moves, ended: null, ...(start && { start }), ...(dice && { dice }) });
+  const moments = [now(before)];
+  for (const [index, move] of then.entries()) {
+    const played = [...before, ...then.slice(0, index)];
+    const dice = kind === 'climb' ? diceOf(move) : [];
+    if (dice.length > 0 && !hasFallen(move)) moments.push(now(played, dice));
+    moments.push(now([...played, move]));
+  }
+  return moments;
+}

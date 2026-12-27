@@ -50,31 +50,40 @@ export function follow(shown: Shown, game: Game, then: Moment | null, goal: Plac
   return same ? shown : { then, goal, at, beat, behind };
 }
 
-/** Plays out what happens in a game on your board, one thing at a time, also what you missed since you last saw it. */
-export function useShow(group: string, channel: number, game: Game, then: Moment | null) {
+export const isCalm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Plays out what happens in a game on a board, one thing at a time. It starts from the place that `from` picks, given where the game is. */
+export function usePlaying(game: Game, then: Moment | null, from: (now: Place) => Place) {
   const ply = then?.ply ?? game.moves.length;
   const thrown = then === null && game.dice !== undefined;
   const goal = useMemo(() => ({ ply, thrown }), [ply, thrown]);
-  const [shown, setShown] = useState<Shown>(() => {
-    const from = Math.max(recallShown(group, channel), catchUpFrom(game));
-    return { then, goal, at: from < ply ? { ply: from, thrown: false } : goal, beat: null, behind: false };
-  });
-  const next = follow(shown, game, then, goal, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [shown, setShown] = useState<Shown>(() => ({ then, goal, at: from(goal), beat: null, behind: false }));
+  const next = follow(shown, game, then, goal, isCalm());
   if (next !== shown) setShown(next);
   const { at, beat, behind } = next;
-
   useEffect(() => {
     if (!beat) return;
-    if (!behind) navigator.vibrate?.(buzzIn(game, beat));
     return eachFrame((ms) => {
       if (ms * beat.speed >= beat.lasts) setShown((now) => (now.beat === beat ? { ...now, at: beat.to, beat: null } : now));
     });
   }, [beat]);
+  return { at, beat, behind, skip: () => setShown((now) => ({ ...now, at: now.goal, beat: null })) };
+}
+
+/** Your board in a game. It also plays what you missed since you last saw it. */
+export function useShow(group: string, channel: number, game: Game, then: Moment | null) {
+  const show = usePlaying(game, then, (now) => {
+    const ply = Math.max(recallShown(group, channel), catchUpFrom(game));
+    return ply < now.ply ? { ply, thrown: false } : now;
+  });
+  const { at, beat, behind } = show;
+  useEffect(() => {
+    if (beat && !behind) navigator.vibrate?.(buzzIn(game, beat));
+  }, [beat]);
   useEffect(() => {
     if (then === null) keepShown(group, channel, at.ply);
   }, [group, channel, then, at.ply]);
-
-  return { at, beat, behind, skip: () => setShown((now) => ({ ...now, at: now.goal, beat: null })) };
+  return show;
 }
 
 /** How long a beat has been going, in its own time. */

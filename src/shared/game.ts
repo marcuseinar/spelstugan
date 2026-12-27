@@ -11,6 +11,8 @@ export interface Game {
   /** Those who gave up while the others play on, and how many moves had been played by then. */
   readonly out?: readonly { readonly player: number; readonly ply: number }[];
   readonly moves: readonly string[];
+  /** The board it began from, when that isn't the usual one. Only for showing how to play. */
+  readonly start?: string;
   /** Thrown, and waiting for the player to use them. */
   readonly dice?: readonly number[] | undefined;
   /** No winner means a draw. */
