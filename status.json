@@ -1,12 +1,12 @@
 {
   "turn": "you",
-  "ask": "In a game, rest a finger on the board and move it.",
-  "detail": "Is holding the right way to point, or would a button be better? Next up is art and motion in Toppstugan.",
+  "ask": "Open Toppstugan and roll until someone falls.",
+  "detail": "Does the fall feel right on your phone? Also still open: is holding the right way to point, or would a button be better?",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 4,
+  "done": 5,
   "steps": [
     {
       "name": "Chess",

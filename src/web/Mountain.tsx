@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react';
+import { memo, useMemo } from 'react';
 import type { Climb } from '../shared/climb';
-import { climbAt, diceOf, hasFallen, pairingsFor, SUMMITS, summitsOf, TRAILS, TRAILS_A_TURN } from '../shared/climb';
-import { playerOf } from '../shared/game';
+import { climbAt, SUMMITS, summitsOf, TRAILS } from '../shared/climb';
 import { initial } from './art';
 import type { BoardProps, MiniBoardProps } from './Board';
+import { Climber } from './fluent';
+import type { Frame } from './motion';
+import { anchorOf, chance, frameAt, GROUND, heightOf, HIGH, middleOf, standing, STEP, topOf, TRAIL, WIDE } from './motion';
+import { ROCK, Scenery } from './Scenery';
+import { useClock } from './show';
 import { memberWith, nameFor } from './state';
 
 // They stand out against the trails and from each other, and none looks like the orange of your turn.
@@ -24,79 +28,123 @@ export function ropeOf(players: readonly number[], player: number): string | und
   return undefined;
 }
 
-const [WIDE, HIGH, GROUND] = [390, 372, 342];
-const [STEP, TRAIL] = [24.5, 34];
 const NUMBERS = Object.keys(TRAILS).map(Number);
-const middleOf = (trail: number): number => 25 + (trail - 2) * TRAIL;
-const topOf = (trail: number): number => GROUND - TRAILS[trail]! * STEP;
-const heightOf = (step: number): number => GROUND - (step - 0.5) * STEP;
-const ROCK = `M0 ${HIGH}V${topOf(2) + 9}${NUMBERS.map((trail) => `L${middleOf(trail)} ${topOf(trail) - 12}`).join('')}L${WIDE} ${topOf(12) + 9}V${HIGH}Z`;
-const LEDGES = NUMBERS.flatMap((trail) => Array.from({ length: TRAILS[trail]! - 1 }, (_, step) => `M${middleOf(trail) - 15} ${GROUND - (step + 1) * STEP}h30`)).join('');
-const FLAG = 'v-17l12 5l-12 5';
+const ledgesOn = (trail: number, steps: number): string => Array.from({ length: steps }, (_, step) => `M${middleOf(trail) - 15} ${GROUND - (step + 1) * STEP}h30`).join('');
+const LEDGES = NUMBERS.map((trail) => ledgesOn(trail, TRAILS[trail]! - 1)).join('');
+const Flag = ({ trail, size = 1 }: { trail: number; size?: number }) => <path className="flag" d="M0 0v-20l14 5.5l-14 5.5" transform={`translate(${middleOf(trail) - 5} ${topOf(trail) + 27}) scale(${size})`} />;
+/** Each player has a side of their own on every trail, so four ropes fit on one step. */
+const sideOf = (players: readonly number[], player: number): number => (players.indexOf(player) - (players.length - 1) / 2) * 7.6;
 
-/** The mountain, with everyone's ropes on it. Each player has a side of their own on every trail, so four fit on one step. */
-function Trails({ climb, players, thick = 3 }: { climb: Climb; players: readonly number[]; thick?: number }) {
-  const sideOf = (player: number): number => (players.indexOf(player) - (players.length - 1) / 2) * 7.6;
+/** Everything that is there to stay: summits that are taken, and ropes as far as they are anchored. */
+const Trails = memo(({ climb, players, thick = 3 }: { climb: Climb; players: readonly number[]; thick?: number }) => (
+  <>
+    {NUMBERS.map((trail) => {
+      const owner = climb.taken[trail];
+      return <rect key={trail} className="trail" x={middleOf(trail) - 15} y={topOf(trail)} width="30" height={GROUND - topOf(trail)} rx="7" style={owner === undefined ? undefined : { fill: ropeOf(players, owner) }} />;
+    })}
+    <path className="ledges" d={LEDGES} />
+    {NUMBERS.map((trail) =>
+      trail in climb.taken ? (
+        <Flag key={trail} trail={trail} />
+      ) : (
+        players.filter((player) => climb.anchors[player]?.[trail]).map((player) => {
+          const [x, y] = [middleOf(trail) + sideOf(players, player), heightOf(climb.anchors[player]![trail]!)];
+          return (
+            <g key={`${trail} ${player}`} className="rope" strokeWidth={thick} stroke={ropeOf(players, player)}>
+              <path d={`M${x} ${GROUND}V${y}`} />
+              <circle cx={x} cy={y} r={thick} />
+            </g>
+          );
+        })
+      ),
+    )}
+  </>
+));
+
+/** The rope from the last anchor up to each climber. It is lost in a fall, unless they anchor it first. */
+function Loose({ climb, players, climbers, thick = 3 }: { climb: Climb; players: readonly number[]; climbers: Frame['climbers']; thick?: number }) {
+  return (
+    <g className="rope" strokeWidth={thick} stroke={ropeOf(players, climb.player)}>
+      {climbers.map(({ trail, y, hangs }) => <path key={trail} className={hangs ? undefined : 'loose'} d={`M${middleOf(trail) + sideOf(players, climb.player)} ${heightOf(anchorOf(climb, trail))}V${y}`} />)}
+    </g>
+  );
+}
+
+/** Anchors going in, and summits being taken. */
+function Anchoring({ frame: { anchors, summits }, side, color }: { frame: Frame; side: number; color: string }) {
   return (
     <>
-      <path className="rock" d={ROCK} />
-      {NUMBERS.map((trail) => {
-        const owner = climb.taken[trail];
-        return <rect key={trail} className="trail" x={middleOf(trail) - 15} y={topOf(trail)} width="30" height={GROUND - topOf(trail)} rx="7" style={owner === undefined ? undefined : { fill: ropeOf(players, owner) }} />;
+      {anchors.map(({ trail, from, y, set, pull }) => {
+        const x = middleOf(trail) + side;
+        const [size, wave] = [5 - 4 * set * set, Math.sin(pull * 18) * 3 * (1 - pull)];
+        if (set === 0) return null;
+        return (
+          <g key={trail} className="rope" strokeWidth="3" stroke={color}>
+            {pull > 0 && <path d={`M${x} ${from}Q${x + wave} ${(from + y) / 2} ${x} ${from + (y - from) * Math.min(1, pull * 2.5)}`} />}
+            {pull > 0 && pull < 1 && <circle className="ripple" cx={x} cy={y} r={4 + 15 * (1 - (1 - pull) ** 3)} opacity={1 - pull} />}
+            <circle cx={x} cy={y} r={3 * size} opacity={0.3 + 0.7 * set} />
+          </g>
+        );
       })}
-      <path className="ledges" d={LEDGES} />
-      {NUMBERS.map((trail) =>
-        trail in climb.taken ? (
-          <path key={trail} className="flag" d={`M${middleOf(trail) - 4} ${topOf(trail) + 26}${FLAG}`} />
-        ) : (
-          players.map((player) => {
-            const [anchor, now] = [climb.anchors[player]?.[trail] ?? 0, climb.player === player ? climb.climbing[trail] : undefined];
-            const x = middleOf(trail) + sideOf(player);
-            const from = anchor > 0 ? heightOf(anchor) : GROUND;
-            return (
-              <g key={`${trail} ${player}`} className="rope" strokeWidth={thick} stroke={ropeOf(players, player)}>
-                {anchor > 0 && <path d={`M${x} ${GROUND}V${from}`} />}
-                {now !== undefined && <path className="loose" d={`M${x} ${from}V${heightOf(now)}`} />}
-                {anchor > 0 && <circle cx={x} cy={from} r={thick} />}
-              </g>
-            );
-          })
-        ),
-      )}
+      {summits.filter(({ fill }) => fill > 0).map(({ trail, fill, flag }) => (
+        <g key={trail}>
+          <rect x={middleOf(trail) - 15} y={GROUND - fill * (GROUND - topOf(trail))} width="30" height={fill * (GROUND - topOf(trail))} rx="7" fill={color} />
+          <path className="ledges" d={ledgesOn(trail, Math.min(TRAILS[trail]! - 1, Math.floor(fill * TRAILS[trail]!)))} />
+          {flag > 0 && <Flag trail={trail} size={flag} />}
+        </g>
+      ))}
     </>
   );
 }
 
-export function Mountain({ game, state, ply, past }: BoardProps) {
+/** Snow or paper, up in the air and down again. */
+function Burst({ burst: { x, y, age, far, snow }, color }: { burst: Frame['bursts'][number]; color: string }) {
+  if (age <= 0 || age >= 1) return null;
+  const pieces = snow ? 11 : 18;
+  const colors = snow ? ['#fff', '#dfe7ea'] : [color, '#fff', '#ffd36b'];
+  return Array.from({ length: pieces }, (_, piece) => {
+    const way = Math.PI * (1 + (piece + 0.5) / pieces);
+    const out = far * (0.6 + chance(piece + x) * 0.6) * (1 - (1 - age) ** 3);
+    return <circle key={piece} cx={x + Math.cos(way) * out} cy={y + Math.sin(way) * out + 26 * age * age} r={2 + chance(piece + y) * 2.6} fill={colors[piece % colors.length]} opacity={1 - age} />;
+  });
+}
+
+export function Mountain({ game, state, ply, past, beat, onSkip }: BoardProps) {
   const climb = climbAt(game, ply);
+  const ms = useClock(beat);
+  const frame = useMemo(() => (beat ? frameAt(game, beat, ms) : standing(climb)), [game, beat, ms, climb]);
   const { players } = game;
   const name = (player: number): string => memberWith(state, player)?.name ?? '–';
-  const color = ropeOf(players, climb.player);
-  const over = game.ended !== null && !past;
-  const climbing = over ? [] : Object.entries(climb.climbing).map(([trail, step]) => [Number(trail), step] as const);
-  const side = (players.indexOf(climb.player) - (players.length - 1) / 2) * 7.6;
+  const color = ropeOf(players, climb.player)!;
+  const over = game.ended !== null && !past && !beat;
+  const climbers = over ? [] : frame.climbers.filter(({ size }) => size > 0);
+  const side = sideOf(players, climb.player);
   return (
-    <svg className={past ? 'mountain past' : 'mountain'} viewBox={`0 0 ${WIDE} ${HIGH}`} role="img" aria-label={inWords(climb, players, (player) => nameFor(state, player))}>
-      <Trails climb={climb} players={players} />
-      {NUMBERS.map((trail) => {
-        const inUse = climbing.some(([one]) => one === trail);
-        return (
-          <g key={trail} className={inUse ? 'number in-use' : 'number'}>
-            {inUse && <rect x={middleOf(trail) - 14} y={HIGH - 27} width="28" height="23" rx="8" fill={color} />}
-            <text x={middleOf(trail)} y={HIGH - 9}>{trail}</text>
-          </g>
-        );
-      })}
+    <svg className={past ? 'mountain past' : 'mountain'} data-busy={beat ? '' : undefined} viewBox={`0 0 ${WIDE} ${HIGH}`} role="img" aria-label={inWords(climb, players, (player) => nameFor(state, player))} onClick={beat ? onSkip : undefined}>
+      <g transform={`translate(${frame.shake.join(' ')})`}>
+        <Scenery lit={frame.lit || (over && game.ended?.winner !== null)} />
+        {past && <rect className="long-ago" x="-12" y="-12" width={WIDE + 24} height={HIGH + 24} />}
+        <Trails climb={climb} players={players} />
+        <Loose climb={climb} players={players} climbers={climbers} />
+        <Anchoring frame={frame} side={side} color={color} />
+        {NUMBERS.map((trail) => {
+          const inUse = climbers.some((climber) => climber.trail === trail);
+          return (
+            <g key={trail} className={inUse ? 'number in-use' : 'number'}>
+              {inUse && <rect x={middleOf(trail) - 14} y={HIGH - 27} width="28" height="23" rx="8" fill={color} />}
+              <text x={middleOf(trail)} y={HIGH - 11}>{trail}</text>
+            </g>
+          );
+        })}
+        {climbers.map(({ trail, x, y, turn, size }) => (
+          <g key={trail} transform={`translate(${middleOf(trail) + side / 2 + x} ${y}) rotate(${turn}) scale(${1.5 * size})`}><Climber color={color} /></g>
+        ))}
+        {frame.bursts.map((burst, index) => <Burst key={index} burst={burst} color={color} />)}
+      </g>
       {NUMBERS.map((trail) => <rect key={trail} data-place={`trail ${trail}`} fill="none" x={middleOf(trail) - TRAIL / 2} y={topOf(trail)} width={TRAIL} height={HIGH - topOf(trail)} />)}
-      {climbing.map(([trail, step]) => (
-        <g key={trail} className="climber" transform={`translate(${middleOf(trail) + side} ${heightOf(step)})`}>
-          <circle r="10.5" fill={color} />
-          <text y="4.6">{initial(name(climb.player))}</text>
-        </g>
-      ))}
       {players.map((player, seat) => (
         <g key={player} className={climb.gone.includes(player) ? 'seat gone' : 'seat'} transform={`translate(${seat % 2 ? WIDE - 92 : 12} ${12 + 38 * Math.floor(seat / 2)})`}>
-          {player === climb.player && !over && <rect className="turn" x="-6" y="-6" width="94" height="38" rx="12" />}
+          <rect className={player === climb.player && !over ? 'plate turn' : 'plate'} x="-6" y="-6" width="94" height="38" rx="12" />
           {state.online.includes(player) && player !== state.you && <rect className="lamp" x="-2.5" y="-2.5" width="31" height="31" rx="10" />}
           <rect width="26" height="26" rx="8" fill={ropeOf(players, player)} />
           <text className="letter" x="13" y="18">{initial(name(player))}</text>
@@ -110,7 +158,7 @@ export function Mountain({ game, state, ply, past }: BoardProps) {
   );
 }
 
-const shortened = (name: string): string => (Array.from(name).length > 8 ? `${Array.from(name).slice(0, 7).join('')}…` : name);
+const shortened = (name: string): string => (Array.from(name).length > 7 ? `${Array.from(name).slice(0, 6).join('')}…` : name);
 
 /** For someone who can't see it: "Bo: 1 summit, trail 7 at step 3 of 13". */
 function inWords({ player: climber, climbing, anchors, taken }: Climb, players: readonly number[], name: (player: number) => string): string {
@@ -124,103 +172,12 @@ function inWords({ player: climber, climbing, anchors, taken }: Climb, players: 
 }
 
 export function MiniMountain({ game }: MiniBoardProps) {
+  const climb = climbAt(game, game.moves.length);
   return (
     <svg className="mini-board mountain" aria-hidden="true" viewBox={`9 0 ${HIGH} ${HIGH}`}>
-      <Trails climb={climbAt(game, game.moves.length)} players={game.players} thick={6} />
+      <path className="rock" d={ROCK} />
+      <Trails climb={climb} players={game.players} thick={6} />
+      <Loose climb={climb} players={game.players} climbers={standing(climb).climbers} thick={6} />
     </svg>
-  );
-}
-
-// ---- What you do ---------------------------------------------------------------
-
-const PIPS: Readonly<Record<number, readonly number[]>> = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-
-function Die({ shows }: { shows: number }) {
-  return (
-    <svg className="die" aria-hidden="true" viewBox="0 0 24 24">
-      <rect x="1" y="1" width="22" height="22" rx="6" />
-      {PIPS[shows]?.map((place) => <circle key={place} cx={6.5 + (place % 3) * 5.5} cy={6.5 + Math.floor(place / 3) * 5.5} r="2.1" />)}
-    </svg>
-  );
-}
-
-function Pair({ dice: [one, other], usable }: { dice: readonly [number, number]; usable: boolean }) {
-  return (
-    <span className={usable ? 'pair' : 'pair unusable'}>
-      <b>{one + other}</b>
-      <span><Die shows={one} /><Die shows={other} /></span>
-    </span>
-  );
-}
-
-const ANSWERS_WITHIN = 2_000;
-
-/** The dice, and what you can do with them. Everyone else sees them too. */
-export function ClimbControls({ game, state, ply, past, onMove }: BoardProps) {
-  // Until the server has answered, a second tap would only be refused.
-  const [sent, setSent] = useState<typeof game | null>(null);
-  useEffect(() => {
-    if (!sent) return;
-    const timer = setTimeout(() => setSent(null), ANSWERS_WITHIN);
-    return () => clearTimeout(timer);
-  }, [sent]);
-  const disabled = !onMove || sent === game;
-  const act = (move: string): void => {
-    setSent(game);
-    onMove?.(move);
-  };
-
-  const climb = climbAt(game, ply);
-  if (game.dice && !past) {
-    return (
-      <div className="controls pairings">
-        {pairingsFor(climb, game.dice).map(({ pairs, choices }) => {
-          const [one, other] = pairs;
-          const sums = pairs.map(([a, b]) => a + b);
-          const key = sums.join(' ');
-          if (choices.length > 1) {
-            return (
-              <div key={key} className="either">
-                {pairs.map((pair, index) => (
-                  <button key={sums[index]} type="button" disabled={disabled} aria-label={`Climb ${sums[index]}`} onClick={() => act(`${sums[index]}`)}><Pair dice={pair} usable /></button>
-                ))}
-              </div>
-            );
-          }
-          const [trails = []] = choices;
-          return (
-            <button key={key} type="button" disabled={disabled || trails.length === 0} aria-label={trails.length === 0 ? `No trail for ${sums.join(' and ')}` : `Climb ${trails.join(' and ')}`} onClick={() => act(trails.join(' '))}>
-              <Pair dice={one} usable={trails.includes(sums[0]!)} />
-              <Pair dice={other} usable={sums[0] === sums[1] ? trails.length === 2 : trails.includes(sums[1]!)} />
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-
-  const last = game.moves[ply - 1];
-  const fall = last !== undefined && hasFallen(last) && (
-    <p className="fall">
-      {diceOf(last).map((die, index) => <Die key={index} shows={die} />)}
-      <span><strong>{nameFor(state, playerOf(game, ply - 1))} fell.</strong> No trail for these.</span>
-    </p>
-  );
-  const climbing = Object.entries(climb.climbing);
-  const reached = climbing.filter(([trail, step]) => step === TRAILS[Number(trail)]).length;
-  const wins = summitsOf(climb, climb.player) + reached >= SUMMITS;
-  return (
-    <>
-      {fall}
-      {onMove && climbing.length === 0 && <div className="controls"><button type="button" className="primary" disabled={disabled} onClick={() => act('roll')}>Roll the dice</button></div>}
-      {onMove && climbing.length > 0 && (
-        <div className="controls">
-          <button type="button" className={wins ? 'primary' : 'soft'} disabled={disabled} onClick={() => act('anchor')}>{wins ? 'Anchor and win' : 'Anchor and stop'}</button>
-          <button type="button" className={wins ? 'soft' : 'primary'} disabled={disabled} onClick={() => act('roll')}>
-            <span>Roll again<small>{['no more trails', '1 more trail', '2 more trails'][TRAILS_A_TURN - climbing.length]}</small></span>
-          </button>
-        </div>
-      )}
-    </>
   );
 }

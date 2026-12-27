@@ -54,19 +54,26 @@ export function paintFor(group: string, taken: readonly string[]): string {
 export function SmallCottage({ paint, lit = 0 }: { paint: string; lit?: number }) {
   return (
     <svg className="small-cottage" aria-hidden="true" viewBox="0 0 46 42" style={{ '--paint': paint } as React.CSSProperties}>
-      <path className="chimney" d="M31 4h5.5v11H31Z" />
-      <path className="gable" d="M21.2 2.7a2.8 2.8 0 0 1 3.6 0l18.3 15.2c1.5 1.3.6 3.7-1.4 3.7H4.3c-2 0-2.9-2.4-1.4-3.7Z" />
-      <path className="front" d="M7 21.6h32V36a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4Z" />
-      {[11.5, 20, 28.5].map((x, index) => (
-        <g key={x} className={index < lit ? 'lit' : undefined}>
-          <rect className="far glow" x={x - 4} y="22" width="14" height="16" rx="6" />
-          <rect className="glow" x={x - 2} y="24" width="10" height="12" rx="3.5" />
-          <rect className="pane" x={x} y="26" width="6" height="8" rx="1.5" />
-        </g>
-      ))}
+      <CottageFront lit={lit} />
     </svg>
   );
 }
+
+/** The same cottage in a larger picture. It is 46 wide and 42 high there. */
+export const CottageFront = ({ lit }: { lit: number }) => (
+  <>
+    <path className="chimney" d="M31 4h5.5v11H31Z" />
+    <path className="gable" d="M21.2 2.7a2.8 2.8 0 0 1 3.6 0l18.3 15.2c1.5 1.3.6 3.7-1.4 3.7H4.3c-2 0-2.9-2.4-1.4-3.7Z" />
+    <path className="front" d="M7 21.6h32V36a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4Z" />
+    {[11.5, 20, 28.5].map((x, index) => (
+      <g key={x} className={index < lit ? 'lit' : undefined}>
+        <rect className="far glow" x={x - 4} y="22" width="14" height="16" rx="6" />
+        <rect className="glow" x={x - 2} y="24" width="10" height="12" rx="3.5" />
+        <rect className="pane" x={x} y="26" width="6" height="8" rx="1.5" />
+      </g>
+    ))}
+  </>
+);
 
 /** Where a cottage could stand. */
 export function EmptyPlot() {

@@ -24,20 +24,41 @@ const CLIMB = [
   '5 5', '5 5', '5', '10 10', '10', '8 8', '8', 'anchored', '5 5', '11 11', '9 9', '9 9', 'anchored', 'fell', '4 4', '4', 'anchored', '8 8', '7 7', '6 8',
 ];
 
-const PICTURES = {
-  climbing: async (page) => {
-    await page.routeWebSocket(/live/, (app) => {
-      app.connectToServer().onMessage((data) => {
-        const event = JSON.parse(data);
-        if (event.type === 'welcome') {
-          event.members.push({ id: 3, name: 'Carin' });
-          event.channels.find(({ id }) => id === table.id).game = { kind: 'climb', players: [1, 2, 3], moves: CLIMB, dice: [4, 4, 3, 5], ended: null };
-        }
-        app.send(JSON.stringify(event));
-      });
+/** Puts a made-up climb on Bo's phone. Returns what makes it go on. */
+async function climb(page, more) {
+  const game = { kind: 'climb', players: [1, 2, 3], ended: null, ...more };
+  let phone;
+  await page.routeWebSocket(/live/, (app) => {
+    phone = app;
+    app.connectToServer().onMessage((data) => {
+      const event = JSON.parse(data);
+      if (event.type === 'welcome') {
+        event.members.push({ id: 3, name: 'Carin' });
+        event.channels.find(({ id }) => id === table.id).game = game;
+      }
+      app.send(JSON.stringify(event));
     });
-    await page.reload();
-    await page.locator('.pairings').waitFor();
+  });
+  await page.reload();
+  await page.locator('.game .mountain').waitFor();
+  return (...moves) => phone.send(JSON.stringify({ type: 'game', channel: table.id, game: { ...game, moves: [...game.moves, ...moves] } }));
+}
+
+const PICTURES = {
+  falling: async (page) => {
+    await page.clock.install();
+    const goOn = await climb(page, { moves: [...CLIMB, '7', '6 6', '6'] });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.pauseAt(Date.now() + 5_000);
+    goOn('fell/1121');
+    await page.locator('.mountain[data-busy]').waitFor();
+    await page.clock.runFor(2_080); // In the middle of the fall.
+    const { x, y, width } = await page.locator('.game .mountain').boundingBox();
+    const [mountain, dice] = [await cut(page, { x, y, width, height: width * 0.8 }), await page.locator('.tray').boundingBox()];
+    return card(mountain, 'left: 16px; width: 256px; top: 22px; border-radius: 16px') + card(await cut(page, { x: dice.x + dice.width / 2 - 130, y: dice.y + 8, width: 130, height: 66 }), 'right: 14px; width: 104px; top: 74px; border-radius: 12px 12px 0 0') + card(await cut(page, { x: dice.x + dice.width / 2, y: dice.y + 8, width: 130, height: 66 }), 'right: 14px; width: 104px; top: 126px; border-radius: 0 0 12px 12px');
+  },
+  climbing: async (page) => {
+    await climb(page, { moves: CLIMB, dice: [4, 4, 3, 5] });
     const [mountain, one, other] = [page.locator('.game .mountain'), ...(await page.locator('.pairings button').all())];
     return card(await cut(page, mountain), 'left: 16px; width: 236px; top: 12px; border-radius: 16px') + card(await cut(page, one), 'right: 14px; width: 120px; top: 70px; border-radius: 12px') + card(await cut(page, other), 'right: 14px; width: 120px; top: 132px; border-radius: 12px');
   },
@@ -132,7 +153,7 @@ await bo.next('read');
 
 async function take(name, dark) {
   const colorScheme = dark ? 'dark' : 'light';
-  const app = await browser.newContext({ viewport: { width: 400, height: 1100 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, colorScheme, locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
+  const app = await browser.newContext({ viewport: { width: 400, height: 1100 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, colorScheme, reducedMotion: 'reduce', locale: 'en-GB', timezoneId: 'Europe/Stockholm' });
   await signIn(app, cookie);
   const page = await app.newPage();
   await page.goto(`${BASE}/g/${id}/${table.id}`);

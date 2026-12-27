@@ -6,6 +6,7 @@ const VERSION = 4;
 const MOST = { channels: 8, messages: 50 };
 const PREFIX = 'group:';
 const ORDER = 'groups';
+const SHOWN = 'shown:';
 const keyFor = (group: string): string => PREFIX + group;
 
 /** The latest of a group, small enough to keep on this device. */
@@ -39,7 +40,12 @@ export const trying = <T>(use: () => T): T | null => {
 };
 export const recall = (group: string): GroupState => unpack(trying(() => localStorage.getItem(keyFor(group))));
 export const keep = (group: string, state: GroupState): void => void trying(() => localStorage.setItem(keyFor(group), pack(state)));
-export const forget = (group: string): void => void trying(() => localStorage.removeItem(keyFor(group)));
+export const forget = (group: string): void => void trying(() => [keyFor(group), SHOWN + group].forEach((key) => localStorage.removeItem(key)));
+
+/** How many moves of each game your board has shown on this device, by channel. */
+const allShown = (group: string): Record<number, number> => trying(() => JSON.parse(localStorage.getItem(SHOWN + group) ?? '{}')) ?? {};
+export const recallShown = (group: string, channel: number): number => allShown(group)[channel] ?? 0;
+export const keepShown = (group: string, channel: number, ply: number): void => void trying(() => localStorage.setItem(SHOWN + group, JSON.stringify({ ...allShown(group), [channel]: ply })));
 
 /** The groups on this device, in the order you came to them. */
 export function recallOrder(): string[] {

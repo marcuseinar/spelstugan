@@ -1,7 +1,10 @@
 import type { ComponentType } from 'react';
 import type { Game, Kind } from '../shared/game';
 import { ChessBoard, MiniChessBoard } from './ChessBoard';
-import { ClimbControls, MiniMountain, Mountain, ropeOf } from './Mountain';
+import { ClimbControls } from './Dice';
+import { aRoundAgo, beatAfter, buzzOf } from './motion';
+import { MiniMountain, Mountain, ropeOf } from './Mountain';
+import type { Beat, Place } from './show';
 import type { GroupState } from './state';
 
 export interface BoardProps {
@@ -13,6 +16,10 @@ export interface BoardProps {
   readonly past: boolean;
   /** Whether you got there by taking back the move after it. */
   readonly undone: boolean;
+  /** What happens on it right now, starting from that moment. */
+  readonly beat: Beat | null;
+  /** Goes on to what comes after that. */
+  readonly onSkip: () => void;
   /** Left out when it isn't your move to make. */
   readonly onMove: ((move: string) => void) | undefined;
 }
@@ -31,11 +38,18 @@ interface Look {
   readonly Controls?: ComponentType<BoardProps>;
   /** The colour each player has in it, if they get one. */
   readonly colorOf?: (players: readonly number[], member: number) => string | undefined;
+  /** For a game that plays out on its board. Without it, the board changes at once. */
+  readonly motion?: {
+    readonly beatAfter: (game: Game, at: Place, until: Place, behind: boolean) => Beat | null;
+    readonly buzzOf: (game: Game, beat: Beat) => number[];
+    /** The first move that is worth seeing for someone who was away. */
+    readonly catchUpFrom: (game: Game) => number;
+  };
 }
 
 const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard },
-  climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf },
+  climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
 };
 
 export function Board(props: BoardProps) {
@@ -52,6 +66,10 @@ export function MiniBoard(props: MiniBoardProps) {
   const { Mini } = LOOKS[props.game.kind];
   return <Mini {...props} />;
 }
+
+export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Beat | null => LOOKS[game.kind].motion?.beatAfter(game, at, until, behind) ?? null;
+export const buzzIn = (game: Game, beat: Beat): number[] => LOOKS[game.kind].motion?.buzzOf(game, beat) ?? [];
+export const catchUpFrom = (game: Game): number => LOOKS[game.kind].motion?.catchUpFrom(game) ?? game.moves.length;
 
 /** The colour someone has in a game, if the game gives them one. */
 export const colorIn = (game: Game | null, member: number): string | undefined => (game ? LOOKS[game.kind].colorOf?.(game.players, member) : undefined);
