@@ -1,6 +1,6 @@
 name: Deliver
 
-# A pull request is tested: the rules, the server, and two pretend friends who play both games in a real browser. Then it gets a test app.
+# A pull request is tested: the rules, the server, and two pretend friends who play both games in Chrome and in the engine of Safari. Then it gets a test app.
 # What is merged into main is tested once more, put online, and tried out there.
 on:
   pull_request:
@@ -27,6 +27,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps webkit # The engine of Safari. Chrome is here already.
       - run: npm run check
       - run: npm run play
 
