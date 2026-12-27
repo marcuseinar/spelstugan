@@ -361,30 +361,36 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .your-move { background: var(--turn); color: #fff; }
 
 /* The climbing game: the mountain, and the dice under it */
-.mountain { display: block; width: var(--board); height: auto; background: #e6eadf; user-select: none; -webkit-user-select: none; }
+.mountain { display: block; width: var(--board); height: auto; background: #c4e0ea; user-select: none; -webkit-user-select: none; }
 .mountain text { font: 700 13px 'Figtree Variable', system-ui, sans-serif; fill: #1f2328; }
-.mountain .rock { fill: #86a38f; }
-.mountain .trail { fill: #e6eadf; transition: fill 0.4s; }
-.mountain .ledges { stroke: #86a38f; stroke-width: 1.4; }
-.mountain .flag { fill: #fff; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+.mountain .rock { fill: #66808d; }
+.mountain .trail { fill: #f3efe3; }
+.mountain .ledges { stroke: #4f667240; stroke-width: 1.3; }
+.mountain .flag { fill: #fff; stroke: #fff; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
 .rope { fill: none; stroke-linecap: round; }
 .rope circle { fill: #fff; stroke-width: 2.6; }
 .rope .loose { stroke-dasharray: 0.1 6; }
-.mountain .number { text-anchor: middle; }
-.mountain .in-use text, .mountain .climber text, .mountain .letter { fill: #fff; text-anchor: middle; }
-.climber circle { stroke: #fff; stroke-width: 2; }
-.climber { transition: transform 0.35s var(--glide); }
+.rope .ripple { fill: none; stroke: #fff; }
+.mountain .number text, .mountain .letter { fill: #fff; text-anchor: middle; }
+.seat .plate { fill: #ffffff8c; }
 .seat .turn { fill: #fff; }
 .seat .lamp { fill: none; stroke: #e0a100; stroke-width: 2.4; }
 .seat .summit { fill: #1f23281f; stroke: #1f232866; stroke-width: 1.6; stroke-linejoin: round; }
 .seat.gone { opacity: 0.4; }
-.mountain.past { background: #eceae3; }
-.mountain.past .rock { fill: #bdb9ad; }
+.mountain .long-ago { fill: #eceae3a6; }
 .mountain.past .trail { fill: #eceae3; }
-.mountain.past .ledges { stroke: #bdb9ad; }
+/* Nothing tells how it ends before the board has shown it. */
+.table:has(.mountain[data-busy]) .move.now { visibility: hidden; }
+.table:has(.mountain[data-busy]) .about[aria-pressed='false'] { color: transparent; }
 .mini-board .flag { stroke-width: 5; }
 .mini-board .rope circle { stroke-width: 4; }
 .controls { width: 100%; padding: 2px 12px 12px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.controls { min-height: 88px; }
+.tray, .thrown { display: flex; align-items: center; justify-content: center; }
+.tray { gap: 14px; pointer-events: none; }
+.tray .die { width: 50px; height: 50px; filter: drop-shadow(0 4px 5px #0003); }
+.thrown { gap: 4px; }
+.thrown .die { width: 25px; height: 25px; }
 .controls small { display: block; font-size: 13px; font-weight: 500; line-height: 1.2; opacity: 0.8; }
 .pairings button, .either { min-height: 74px; padding: 0 4px; border-radius: 16px; background: var(--pine); color: var(--on-pine); display: flex; align-items: center; justify-content: center; gap: 10px; }
 .pairings button:disabled { background: var(--soft); color: var(--ink); opacity: 1; }

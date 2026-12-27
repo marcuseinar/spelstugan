@@ -6,6 +6,7 @@ import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
 import type { PointingProps } from './Pointing';
 import { Pointing } from './Pointing';
+import { useShow } from './show';
 import type { GroupState } from './state';
 import { memberWith, nameFor } from './state';
 import { Dialog, IconButton } from './ui';
@@ -36,7 +37,10 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
   const opponents = opponentsOf(game, state.you);
   const left = stillIn(game).filter((id) => id !== state.you);
   const { givingUp } = GAMES[game.kind];
-  const turn = turnOf(game);
+  const show = useShow(live.id, channel, game, then);
+  const { beat } = show;
+  // While something still happens on the board, nothing here gives away how it ends.
+  const turn = beat && !then ? playerOf(game, beat.from) : turnOf(game);
   const yours = turn === state.you;
   const remark = turn === null ? null : GAMES[game.kind].remark(game);
   const move = (name: string): void => live.send({ type: 'move', channel, ply: played, move: name });
@@ -53,7 +57,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
     return () => document.removeEventListener('keydown', step);
   });
 
-  const board = { game, state, ply, past: then !== null, undone: then?.undone ?? false, onMove: yours && then === null ? move : undefined };
+  const board = { game, state, ply: show.at.ply, past: then !== null, undone: then?.undone ?? false, beat, onSkip: show.skip, onMove: yours && !then && !beat ? move : undefined };
   return (
     <section className="game" aria-label="Game">
       <Pointing state={state} game={game} {...pointing}>
@@ -67,12 +71,13 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
           </div>
         )}
         <p className="grow" role="status">
-          {then ? momentOf(state, game, ply) : turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`}
+          {then ? momentOf(state, game, ply) : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
           {then === null && remark !== null && ` ${remark}`}
         </p>
+        {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
         {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
-        {then === null && stillIn(game).includes(state.you) && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>{givingUp}</button>}
-        {then === null && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
+        {then === null && !show.behind && stillIn(game).includes(state.you) && !game.ended && <button type="button" className="small" onClick={() => setResigning(true)}>{givingUp}</button>}
+        {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
       </div>
       <Controls {...board} />
       {resigning && !game.ended && (

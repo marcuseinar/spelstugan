@@ -13,7 +13,7 @@ const page = (ids: number[], before?: number): GroupEvent => ({
 });
 
 const welcome: GroupEvent = {
-  type: 'welcome', version: 4, you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
+  type: 'welcome', version: 5, you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
   channels: [
     { id: 1, name: 'general', unread: 0, read: 0, game: null, last: null },

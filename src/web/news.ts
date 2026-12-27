@@ -28,6 +28,17 @@ export const STORIES: readonly Story[] = [
     picture: 'A chess board in the middle of a game, with the new black and white pieces, and letters and numbers along its edges.',
   },
   {
+    id: 'falling',
+    day: '2026-12-27',
+    icon: 'rewind',
+    headline: 'See the climb, and every fall',
+    text: [
+      'Toppstugan has a real mountain now. The dice roll, climbers pull themselves up step by step, and when no trail fits they fall until the rope catches them.',
+      'Were you away? Open the game and your board shows what your friends did since you last looked. Tap Skip if you are in a hurry.',
+    ],
+    picture: 'Three climbers falling off a snowy mountain, above four dice that show one, one, two and one.',
+  },
+  {
     id: 'climbing',
     day: '2026-12-27',
     icon: 'mountain',
