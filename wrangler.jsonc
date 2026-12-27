@@ -17,5 +17,10 @@
   // Data stays in the EU. That only exists on Cloudflare itself, so local runs turn it off.
   "vars": { "JURISDICTION": "eu" },
   // Off on purpose: request logs are personal data we don't need.
-  "observability": { "enabled": false }
+  "observability": { "enabled": false },
+  // For the test app of a pull request, which keeps groups of its own. Cloudflare takes nothing over from above, so it is said again.
+  "previews": {
+    "durable_objects": { "bindings": [{ "name": "GROUPS", "class_name": "Group" }] },
+    "vars": { "JURISDICTION": "eu" }
+  }
 }
