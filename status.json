@@ -1,24 +1,16 @@
 {
   "turn": "you",
-  "ask": "Open a chess game, rest a finger on the board and move it.",
-  "detail": "A friend with the game open should see your ring. Next up is the climbing game.",
+  "ask": "Tap New table, choose Toppstugan and pick your friends.",
+  "detail": "Roll, climb and anchor before you fall. Next up is art, rolling dice and a fall you can feel.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
   },
-  "done": 5,
+  "done": 4,
   "steps": [
-    {
-      "name": "Your groups",
-      "line": "All within reach, channels, chat"
-    },
     {
       "name": "Chess",
       "line": "Play a friend at your own table"
-    },
-    {
-      "name": "Notifications",
-      "line": "Your turn and new messages"
     },
     {
       "name": "Rewind",
@@ -27,6 +19,14 @@
     {
       "name": "Pointing",
       "line": "Live pointer and saved marks"
+    },
+    {
+      "name": "Toppstugan",
+      "line": "Climb with two to four friends"
+    },
+    {
+      "name": "Art and motion",
+      "line": "Rolling dice and a real fall"
     }
   ]
 }
