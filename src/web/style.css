@@ -214,6 +214,12 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: ''; width: 8px; height: 8px; margin-left: auto; border: solid var(--quiet); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
 details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 
+/* When something went wrong and we have been told */
+.told, .told details { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.told summary { min-height: 36px; padding: 0; color: var(--pine); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.told summary::after, .told [open] summary { display: none; }
+.told .sent { max-width: 340px; margin: 4px 0 8px; padding: 10px 14px; border-radius: 14px; background: var(--soft); font-size: 14px; line-height: 1.4; text-align: left; white-space: pre-line; overflow-wrap: anywhere; }
+
 /* What waits for you, in all groups */
 .for-you { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: calc(14px + env(safe-area-inset-top)) 10px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
 .for-you h1 { padding: 9px 8px 0; font-size: 24px; letter-spacing: -0.01em; }
