@@ -505,15 +505,24 @@ p.line { font-size: 15px; }
 .world text { font: 700 10.6px 'Figtree Variable', system-ui, sans-serif; fill: #1f2328; stroke: #fffffff0; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; text-anchor: middle; pointer-events: none; }
 .world .track { cursor: pointer; }
 .world .track:focus { outline: none; }
-.world .track path { fill: none; }
-.world :is(.picked, :focus-visible) .glow { stroke: var(--lamp); stroke-width: 19; }
-.world .track rect { stroke: #23323b; stroke-opacity: 0.45; stroke-width: 0.8; }
-.world .track .pale { fill-opacity: 0.42; }
-.world .laid path { stroke: currentColor; stroke-width: 7.6; }
+.world path { fill: none; }
+.world .lanes { stroke: #ffffff80; stroke-width: 7.5; }
+.world .around { --rim: var(--turn); --band: #ffe9d3; --wide: 9.8px; }
+.world .around.picked { --band: var(--lamp); --wide: 15px; }
+.world .around:not(.payable) { --rim: none; --wide: 17.5px; }
+.world .around path { stroke: var(--rim); stroke-width: calc(var(--wide) + 3.8px); stroke-linecap: round; }
+.world .around path + path { stroke: var(--band); stroke-width: var(--wide); }
+.world .track { --thick: 5.6px; }
+.world.thin .track { --thick: 4.4px; } /* What you can't lay steps back. */
+.world.thin .payable { --thick: 6.4px; }
+.world .track path { stroke-width: var(--thick); stroke-linecap: round; transition: stroke-width 0.3s; }
+.world .track .edge { stroke: #23323b80; stroke-width: calc(var(--thick) + 1.2px); }
+.world :focus-visible .edge { stroke: #1d2623; stroke-width: calc(var(--thick) + 4px); }
+.world .laid path { stroke: currentColor; stroke-width: 7.6; stroke-linecap: butt; }
 .world .laid .bed { stroke: #fff; stroke-width: 11; }
 .world .whose circle { fill: currentColor; stroke: #fff; stroke-width: 1.5; }
 .world .whose text { font-size: 8px; fill: #fff; stroke: none; }
-.world .arrives path { stroke-dasharray: 1; animation: grow 1s var(--after) backwards; } /* Over the edge it grows on both sides, which takes only half of the time. */
+.world .arrives path { stroke-dasharray: 1; animation: grow 0.8s var(--after) backwards; }
 .world .arrives .whose { animation: pop 0.3s calc(var(--after) + 0.5s) var(--glide) backwards; transform-box: fill-box; transform-origin: center; }
 @keyframes grow { from { stroke-dashoffset: 1; } }
 .world .city { fill: #fff; stroke: #1d2623; stroke-width: 2; }
@@ -540,6 +549,7 @@ p.line { font-size: 15px; }
 .travellers i { display: flex; align-items: center; gap: 2px; font-style: normal; }
 .travellers svg { width: 13px; height: 13px; fill: currentColor; }
 .travellers .rail { width: 15px; height: 6px; margin-right: 2px; }
+.travellers :is(.rail, .face:not(.lit)) { box-shadow: 0 0 0 1.5px light-dark(#fff0, #fff); } /* As on the map, or the deep colours would sink into the dark. */
 @container (max-width: 480px) {
   .travellers:has(li:nth-child(4)) :is(.face, i:last-child) { display: none; } /* Their names and the colour of their tracks are enough. A tap tells the rest. */
 }

@@ -8,12 +8,16 @@ import { CITIES, TRACKS, TRIPS } from './world';
 
 const [ANNA, BO, CIA, WATCHER] = [1, 2, 3, 9];
 
-const track = (name: string): number => [...TRACKS.keys()].findIndex((one) => nameOfTrack(one) === name);
-const trips = (...names: string[]): number[] => names.map((name) => TRIPS.findIndex(([from, to]) => `${from}–${to}` === name));
+const placeOf = (name: string, names: readonly string[]): number => {
+  if (!names.includes(name)) throw new Error(`${name} is not on the map`);
+  return names.indexOf(name);
+};
+const track = (name: string): number => placeOf(name, [...TRACKS.keys()].map(nameOfTrack));
+const trips = (...names: string[]): number[] => names.map((name) => placeOf(name, TRIPS.map(([from, to]) => `${from}–${to}`)));
 
 const lots = (cards: Partial<Record<Card, number>>): string => CARDS.flatMap((card) => Array<Card>(cards[card] ?? 0).fill(card)).join(' ');
 const RICH = lots({ red: 9, yellow: 9, green: 9, blue: 9, black: 9, white: 9 });
-const DEALT = [trips('London–Vancouver', 'Istanbul–Honolulu', 'Mexico–Tokyo'), trips('London–Sydney', 'Rome–Perth', 'Nairobi–Sydney'), trips('Rio–Delhi', 'Dakar–Yakutsk', 'Lima–Tokyo')];
+const DEALT = [trips('London–Vancouver', 'Istanbul–Tokyo', 'Lima–Cape Town'), trips('Delhi–Sydney', 'Rome–Perth', 'Stockholm–Dakar'), trips('Rio–Honolulu', 'Reykjavik–Yakutsk', 'Moscow–Bangkok')];
 
 /** A game in which Anna, Bo and maybe Cia were dealt these cards, and those trips. */
 const table = (...hands: string[]): Game => dealt(DEALT, ...hands);
@@ -74,7 +78,7 @@ describe('a turn', () => {
   it('begins the first time with the trips you keep, two at least', () => {
     const game = table('red red', 'red');
     for (const move of ['take', 'ask', 'keep 0', 'keep 1 1', 'keep 0 3', 'keep', 'lay 3']) expect(play(game, ANNA, move)).toBeNull();
-    expect(now(after(game, 'keep 0 2'))).toMatchObject({ player: ANNA, turn: 1, seats: { [ANNA]: { trips: 2, least: 0, offered: null, kept: trips('London–Vancouver', 'Mexico–Tokyo') } } });
+    expect(now(after(game, 'keep 0 2'))).toMatchObject({ player: ANNA, turn: 1, seats: { [ANNA]: { trips: 2, least: 0, offered: null, kept: trips('London–Vancouver', 'Lima–Cape Town') } } });
   });
 
   it('is one thing: two cards, or one track, or new trips', () => {
@@ -97,15 +101,15 @@ describe('a turn', () => {
   });
 
   it('lets you lay a track for cards of its colour, with engines for those you miss', () => {
-    const laid = after(table('green green engine engine', 'red'), KEEP, 'lay San Francisco–New York');
-    expect(laid.moves.at(-1)).toBe(`${track('San Francisco–New York')}/2 1`);
-    expect(now(laid)).toMatchObject({ player: BO, laid: { [track('San Francisco–New York')]: ANNA }, used: { green: 2, engine: 1 }, seats: { [ANNA]: { pieces: 15, points: 4, cards: 1, hand: { green: 0, engine: 1 } } } });
+    const laid = after(table('green green engine engine', 'red'), KEEP, 'lay Cairo–Nairobi');
+    expect(laid.moves.at(-1)).toBe(`${track('Cairo–Nairobi')}/2 1`);
+    expect(now(laid)).toMatchObject({ player: BO, laid: { [track('Cairo–Nairobi')]: ANNA }, used: { green: 2, engine: 1 }, seats: { [ANNA]: { pieces: 15, points: 4, cards: 1, hand: { green: 0, engine: 1 } } } });
   });
 
   it('refuses what the rules or the moment do not allow', () => {
     const game = after(table('red red green black', 'red'), KEEP);
     const refused = (from: Game, name: string): void => expect(play(from, turnOf(from)!, `lay ${track(name)}`)).toBeNull();
-    refused(game, 'Rome–Istanbul'); // No blue card.
+    refused(game, 'Rome–Istanbul'); // No yellow card.
     refused(after(game, 'lay London–Rome', KEEP), 'London–Rome'); // Someone has it.
     expect(play(game, BO, KEEP)).toBeNull();
     for (const move of ['', 'roll', 'take 5', 'take x', 'take 1 2', 'take 01', 'lay', 'lay -1', 'lay 99', 'keep 0', 'constructor']) expect(play(game, ANNA, move)).toBeNull();
@@ -130,8 +134,8 @@ describe('the cards', () => {
     expect(choicesIn(now(empty)).filter((choice) => choice.startsWith('take'))).toEqual(['take 0', 'take 1', 'take 2', 'take 3', 'take 4']);
     const one = after(empty, 'take 1');
     expect([one.moves.at(-1), now(one).open, now(one).half]).toEqual(['blue 1/', ['red', null, 'engine', 'green', 'white'], true]);
-    const paid = after(one, 'take 0', 'lay Rome–Dakar');
-    expect(paid.moves.at(-1)).toBe(`${track('Rome–Dakar')}/3 0 white white`);
+    const paid = after(one, 'take 0', 'lay New York–Mexico');
+    expect(paid.moves.at(-1)).toBe(`${track('New York–Mexico')}/3 0 white white`);
     expect(now(paid)).toMatchObject({ player: BO, open: ['white', 'white', 'engine', 'green', 'white'], pile: 1, used: { white: 0 } });
   });
 });
@@ -165,35 +169,35 @@ describe('the points', () => {
   it('go up at once, and more for each space of a longer track', () => {
     const game = after(table(RICH, 'red'), KEEP);
     const gives = (name: string): number => now(after(game, `lay ${name}`)).seats[ANNA]!.points;
-    expect(['London–Rome', 'Istanbul–Beijing', 'San Francisco–New York', 'New York–Rome', 'Honolulu–Sydney'].map(gives)).toEqual([1, 2, 4, 7, 10]);
+    expect(['London–Rome', 'Rome–Cairo', 'Istanbul–Beijing', 'New York–Rome', 'Bangkok–Sydney'].map(gives)).toEqual([1, 2, 4, 7, 10]);
     expect(TRACKS.every(([, , , spaces]) => POINTS[spaces])).toBe(true);
   });
 
   it('come from trips when it is over, and go down for those that are not made', () => {
-    const game = laying(table(RICH, 'red'), 'Honolulu–Tokyo', 'Beijing–Tokyo', 'Istanbul–Beijing');
-    const [vancouver, honolulu] = trips('London–Vancouver', 'Istanbul–Honolulu') as [number, number];
-    expect([isMade(now(game), ANNA, honolulu), isMade(now(game), ANNA, vancouver), isMade(now(game), BO, honolulu)]).toEqual([true, false, false]);
-    expect(scoresIn(now(game))[ANNA]).toEqual({ tracks: 2 + 1 + 2, longest: 10, trips: 5 - 6, made: 1, total: 5 + 10 - 1 });
+    const game = laying(table(RICH, 'red'), 'Beijing–Tokyo', 'Istanbul–Beijing');
+    const [vancouver, tokyo] = trips('London–Vancouver', 'Istanbul–Tokyo') as [number, number];
+    expect([isMade(now(game), ANNA, tokyo), isMade(now(game), ANNA, vancouver), isMade(now(game), BO, tokyo)]).toEqual([true, false, false]);
+    expect(scoresIn(now(game))[ANNA]).toEqual({ tracks: 1 + 4, longest: 10, trips: 4 - 7, made: 1, total: 5 + 10 - 3 });
   });
 
   it('come from the longest path too, which may cross itself but never uses a track twice', () => {
     const star = laying(table(RICH, 'red'), 'London–Rome', 'Rome–Istanbul', 'Rome–Cairo');
-    expect(longestOf(now(star), ANNA)).toBe(2); // Three tracks from Rome, and only two of them can be on one path.
+    expect(longestOf(now(star), ANNA)).toBe(3); // Three tracks from Rome, and only two of them can be on one path.
     const ring = laying(star, 'Istanbul–Cairo');
-    expect(longestOf(now(ring), ANNA)).toBe(4); // From London to Rome, around by Cairo and Istanbul, and back to Rome.
-    expect(longestOf(now(laying(ring, 'Lima–Rio', 'Mexico–Lima')), ANNA)).toBe(4); // As long, but somewhere else.
+    expect(longestOf(now(ring), ANNA)).toBe(5); // From London to Rome, around by Cairo and Istanbul, and back to Rome.
+    expect(longestOf(now(laying(ring, 'Lima–Rio', 'Rio–Cape Town')), ANNA)).toBe(5); // As long, but somewhere else.
     expect([scoresIn(now(ring))[ANNA]!.longest, scoresIn(now(ring))[BO]!.longest]).toEqual([10, 0]);
   });
 
   it('for the longest path go to everyone who shares it', () => {
-    const game = after(table('red', 'yellow', 'red'), KEEP, 'lay London–Rome', KEEP, 'lay Lima–Rio');
+    const game = after(table('red', 'white', 'red'), KEEP, 'lay London–Rome', KEEP, 'lay Lima–Rio');
     expect(Object.values(scoresIn(now(game))).map(({ longest }) => longest)).toEqual([10, 10, 0]);
     expect(Object.values(scoresIn(now(giveUp(game, BO, 'left')!))).map(({ longest }) => longest)).toEqual([10, 0, 0]);
   });
 });
 
 describe('the end', () => {
-  const NEARLY = ['Honolulu–Sydney', 'Lima–Sydney', 'Rio–Nairobi']; // 15 of the 18 pieces.
+  const NEARLY = ['Bangkok–Perth', 'Nairobi–Perth', 'Reykjavik–Vancouver']; // 15 of the 18 pieces.
 
   it('comes when everyone has had one more turn after someone had two pieces left, and that one is the last', () => {
     const three = laying(table(RICH, 'red', 'red'), ...NEARLY);
@@ -207,8 +211,8 @@ describe('the end', () => {
   });
 
   it('gives those in the middle of a round no more turns than the others', () => {
-    const bos = after(table('red', lots({ blue: 5, white: 5, red: 5, green: 1 }), 'red'), KEEP, ...WAIT, KEEP, 'lay Honolulu–Sydney', KEEP, ...WAIT);
-    const last = after(bos, ...WAIT, 'lay Lima–Sydney', ...WAIT, ...WAIT, 'lay Rio–Nairobi', ...WAIT, ...WAIT, 'lay London–Stockholm');
+    const bos = after(table('red', lots({ blue: 5, white: 5, red: 5, green: 1 }), 'red'), KEEP, ...WAIT, KEEP, 'lay Bangkok–Perth', KEEP, ...WAIT);
+    const last = after(bos, ...WAIT, 'lay Nairobi–Perth', ...WAIT, ...WAIT, 'lay Reykjavik–Vancouver', ...WAIT, ...WAIT, 'lay Perth–Sydney');
     expect([now(last).last, turnOf(last)]).toEqual([BO, CIA]);
     expect(turnOf(after(last, ...WAIT, ...WAIT))).toBe(BO);
     expect(after(last, ...WAIT, ...WAIT, ...WAIT).ended).not.toBeNull();
@@ -223,20 +227,20 @@ describe('the end', () => {
       return [now(over), over.ended];
     };
     const [made, one] = ending(
-      ['Rio–Cape Town', 'Rio–Nairobi', 'Rio–Dakar', 'Mexico–Dakar'], ['London–Sydney', 'London–Vancouver'],
-      ['Cairo–Nairobi', 'Nairobi–Cape Town', 'Nairobi–Bangkok', 'Nairobi–Perth'], ['Rome–Perth', 'Cape Town–Bangkok'],
+      ['Cape Town–Perth', 'Nairobi–Perth', 'Nairobi–Bangkok', 'Bangkok–Sydney'], ['Stockholm–Dakar', 'New York–Stockholm'],
+      ['Rio–Dakar', 'Rio–Cape Town', 'Rome–Dakar', 'Dakar–Nairobi'], ['Rio–Rome', 'Reykjavik–Nairobi'],
     );
-    expect([scoresIn(made), one]).toMatchObject([{ [ANNA]: { total: 23, made: 0, longest: 10 }, [BO]: { total: 23, made: 1, longest: 0 } }, { winner: BO }]);
+    expect([scoresIn(made), one]).toMatchObject([{ [ANNA]: { total: 28, made: 0, longest: 10 }, [BO]: { total: 28, made: 1, longest: 0 } }, { winner: BO }]);
     const [longest, two] = ending(
-      ['Perth–Sydney', 'Nairobi–Perth', 'Honolulu–Sydney', 'Lima–Sydney'], ['Stockholm–Perth', 'Nairobi–Honolulu'],
-      ['Bangkok–Perth', 'Tokyo–Bangkok', 'Cape Town–Perth', 'Beijing–Tokyo'], ['Nairobi–Yakutsk', 'Cape Town–Bangkok'],
+      ['Rio–Dakar', 'Lima–Dakar', 'Rome–Dakar', 'New York–Rome'], ['Rio–Rome', 'Reykjavik–Yakutsk'],
+      ['Reykjavik–Vancouver', 'New York–Vancouver', 'New York–Reykjavik', 'Reykjavik–Stockholm'], ['New York–Stockholm', 'Reykjavik–Nairobi'],
     );
     expect([scoresIn(longest), two]).toMatchObject([{ [ANNA]: { total: 29, made: 1, longest: 0 }, [BO]: { total: 29, made: 1, longest: 10 } }, { winner: BO }]);
     const [same, three] = ending(
-      ['Bangkok–Perth', 'Cape Town–Perth', 'Nairobi–Bangkok', 'Rio–Cape Town'], ['Cape Town–Bangkok', 'London–Sydney'],
-      ['Honolulu–Sydney', 'Honolulu–Tokyo', 'Lima–Sydney', 'Lima–Honolulu'], ['Lima–London', 'Lima–Tokyo'],
+      ['Tokyo–Bangkok', 'Yakutsk–Tokyo', 'Bangkok–Perth', 'Bangkok–Sydney'], ['Nairobi–Tokyo', 'Yakutsk–Bangkok'],
+      ['Lima–Dakar', 'Rio–Dakar', 'Rome–Dakar', 'New York–Rome'], ['Rio–Rome', 'Moscow–Delhi'],
     );
-    expect([scoresIn(same), three]).toMatchObject([{ [ANNA]: { total: 36, made: 1, longest: 10 }, [BO]: { total: 36, made: 1, longest: 10 } }, { how: 'points', winner: null }]);
+    expect([scoresIn(same), three]).toMatchObject([{ [ANNA]: { total: 41, made: 1, longest: 10 }, [BO]: { total: 41, made: 1, longest: 10 } }, { how: 'points', winner: null }]);
   });
 
   it('also comes when whoever had the last turn leaves instead, and they win nothing', () => {

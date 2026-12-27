@@ -29,11 +29,11 @@ const HALFWAY = ['6 6/3333', '8 8/4444', '8 8/4435', 'anchored', '7 7/3434', '7 
 const NEARLY_UP = [...Array<string>(4).fill('7 7/3434'), '4 7/1334', '4 4/2222', 'anchored', '6 6/3333', 'anchored', '4 4/2222'];
 
 // A made-up game where the reader has just the cards that it takes to go from San Francisco to Honolulu the long way.
-const HANDS = '/green green engine yellow yellow yellow yellow yellow yellow blue blue red red white white black black:8 16 11/black black black black black green green green blue blue blue blue blue blue white:22 1 35';
+const HANDS = '/green green green engine white white white yellow yellow yellow yellow yellow yellow yellow red red black black:19 11 14/black black black black green green green green green white blue blue blue red:10 28 2';
 const TICKETS = `green red blue white yellow${HANDS}`;
-const SET_OUT = ['kept 2/8 11', '27/2 1', 'kept 2/22 1', '41/4 0'];
-const IN_ISTANBUL = [...SET_OUT, '39/4 0', '33/3 0', '2/1 0', '19/2 0'];
-const IN_TOKYO = [...IN_ISTANBUL, '21/2 0', '4/1 0', '7/1 0', '13/1 0'];
+const SET_OUT = ['kept 2/19 11', '37/3 1', 'kept 2/10 28', '38/4 0'];
+const IN_BEIJING = [...SET_OUT, '23/3 0', '36/4 0', '2/1 0', '1/1 0'];
+const IN_TOKYO = [...IN_BEIJING, '5/1 0', '4/1 0'];
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
 
@@ -81,7 +81,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
       },
       {
         title: 'Lay a track',
-        text: 'It costs as many cards as it has spaces, in its colour, and an engine goes with any colour. One to five spaces give 1, 2, 4, 7 and 10 points.',
+        text: 'It costs as many cards as it has spaces, in its colour, and an engine goes with any colour. On your turn, an orange line shows what you can pay for. One to five spaces give 1, 2, 4, 7 and 10 points.',
         start: TICKETS,
         before: SET_OUT.slice(0, 1),
         then: SET_OUT.slice(1, 2),
@@ -90,15 +90,15 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         title: 'Make your trips',
         text: 'Only you know your trips. If your tracks link the two cities when the game is over, you get the points. If they don’t, you lose as many. Of three new trips, you keep at least one.',
         start: TICKETS,
-        before: IN_ISTANBUL,
-        then: ['21/2 0'],
+        before: IN_BEIJING,
+        then: ['5/1 0'],
       },
       {
         title: 'The longest path',
         text: 'Whoever can go the longest way along their own tracks when the game is over gets 10 more points. No track counts twice.',
         start: TICKETS,
         before: IN_TOKYO,
-        then: ['20/2 0'],
+        then: ['19/2 0'],
       },
       {
         title: 'Three engines',
@@ -111,8 +111,8 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         title: 'The last round',
         text: 'Once someone has two pieces of track left, or fewer, everyone gets one more turn. Then all trips are opened, and the most points win.',
         start: TICKETS,
-        before: [...IN_TOKYO, '20/2 0', '44/4 0', '17/2 0', 'green 0/red', 'pile/blue'],
-        then: ['14/2 0'],
+        before: [...IN_TOKYO, '19/2 0', 'green 0/red', 'pile/blue', '31/4 0', 'blue 2/black', 'pile/white'],
+        then: ['8/1 0'],
       },
     ],
   },

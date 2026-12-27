@@ -1,84 +1,72 @@
+import { nameOfTrack } from '../shared/rails';
 import type { City } from '../shared/world';
+import { TRACKS } from '../shared/world';
 
-// Where everything is on the map, which is 400 wide. Moved apart by a script until no name hid a track.
+// Where everything is on the map, which is 400 wide. A script moved the cities a little, and bent some tracks, until nothing hid anything else.
 
 /** The middle of each city, and where the middle of its name goes. */
 export const PLACES: Readonly<Record<City, readonly [x: number, y: number, nameX: number, nameY: number]>> = {
-  'San Francisco': [41.5, 103.6, 41.1, 118.1],
-  'New York': [119.7, 91, 151.5, 85.6],
-  Mexico: [94.8, 151.8, 118, 146.9],
-  Lima: [99.7, 232.9, 98.1, 248],
-  Rio: [142.7, 257.2, 140.2, 272.3],
-  Reykjavik: [160.1, 20.9, 127.6, 17.3],
-  London: [193.5, 57.6, 167.6, 60.2],
-  Stockholm: [230.4, 22.9, 230.4, 14.8],
-  Rome: [218.4, 100, 218.4, 92],
-  Istanbul: [266.6, 90.1, 265.7, 82.6],
-  Moscow: [277.9, 39.7, 278.6, 54.3],
-  Cairo: [254.8, 135.6, 256, 150.5],
-  Dakar: [173.3, 162.8, 196.2, 163.5],
-  Nairobi: [247.2, 202.3, 221, 206.7],
-  'Cape Town': [233.3, 286.2, 233.9, 300.7],
-  Yakutsk: [365.4, 22, 365.2, 14.2],
-  Delhi: [303.8, 139.5, 300.8, 154.5],
-  Beijing: [333.5, 98.6, 329.2, 113.6],
-  Tokyo: [382, 108.5, 366.8, 123.1],
-  Bangkok: [339.5, 176.9, 368.6, 179.9],
-  Perth: [332.9, 282.7, 333.7, 297.8],
-  Sydney: [382, 281.6, 363.7, 272.1],
-  Vancouver: [67.6, 50.3, 102.5, 47.3],
-  Honolulu: [18, 166.1, 46.5, 177.2],
+  'San Francisco': [64.2, 105.6, 30.3, 92.1],
+  'New York': [113.9, 94.9, 145.1, 108.2],
+  Mexico: [89, 153.1, 114.3, 149],
+  Lima: [116.2, 230.7, 95.2, 238.4],
+  Rio: [149.7, 258.3, 140.8, 273.2],
+  Reykjavik: [173.5, 22.9, 173.4, 13.4],
+  London: [196.6, 65.4, 170.1, 73.5],
+  Stockholm: [232.4, 33.7, 265.9, 29.2],
+  Rome: [215.7, 90.3, 232.5, 82.4],
+  Istanbul: [255.9, 91.8, 283.7, 84.8],
+  Moscow: [261.5, 45.4, 288, 58.1],
+  Cairo: [253.6, 128.5, 231.5, 137.9],
+  Dakar: [181.9, 164, 205.2, 160.5],
+  Nairobi: [259.2, 202.2, 233, 213.9],
+  'Cape Town': [236.2, 286.5, 200.6, 298.5],
+  Yakutsk: [349, 25.4, 348.9, 17.4],
+  Delhi: [302.5, 138.6, 286.9, 153.5],
+  Beijing: [331.2, 95.9, 300.2, 109.7],
+  Tokyo: [357.2, 111.8, 380.6, 115.1],
+  Bangkok: [326.1, 166.9, 356.2, 164.4],
+  Perth: [335.8, 279.6, 333.6, 294.7],
+  Sydney: [372.2, 281.5, 373.2, 296.4],
+  Vancouver: [60.3, 68, 31.7, 60.2],
+  Honolulu: [16.1, 148.3, 25.9, 163.5],
 };
 
-/** The spaces of each track, in the order of TRACKS: how long they are, how much they lean, and the middle of each. */
-export const SPACES: readonly (readonly [long: number, lean: number, ...at: (readonly [x: number, y: number])[]])[] = [
-  [18.9, -75.4, [260.3, 114.3]],
-  [18.6, -1.2, [358, 282.1]],
-  [18.9, -11.5, [242.6, 95]],
-  [18.4, 59.6, [203.4, 74.5]],
-  [18.3, 4.5, [279.4, 137.5]],
-  [19, 29.5, [121.6, 245.3]],
-  [17.6, -77.3, [272.3, 65]],
-  [18.9, 11.5, [358.7, 103.8]],
-  [19, 47.7, [177.8, 40.3]],
-  [18.7, -54, [313.9, 125.6]],
-  [18.8, -43.3, [212.1, 40.1]],
-  [19, 19.4, [254.1, 31.2]],
-  [18.9, 44.4, [235.4, 116.6]],
-  [18.6, 46.3, [323.2, 159.8]],
-  [18.9, -63.9, [49.7, 86.9], [58.9, 68.1]],
-  [18.9, 53, [278.7, 106.2], [291.3, 122.9]],
-  [19, -67.8, [112.5, 108.6], [104.5, 128]],
-  [19, -69.4, [31.8, 129.5], [24.4, 149.2]],
-  [19, 38, [99.5, 75.3], [83, 62.3]],
-  [19, -83.5, [251.8, 161.9], [249.4, 182.8]],
-  [15.5, 58, [9.5, 144.8], [390.5, 129.9]],
-  [19, 7.2, [289.3, 93], [310.1, 95.7]],
-  [19, 1.6, [184.9, 21.6], [205.9, 22.2]],
-  [17.5, 42.1, [67.9, 127.5], [82.4, 140.6]],
-  [19, 61.7, [243, 46.3], [252.9, 64.8]],
-  [18, -54.4, [208.6, 113.6], [196.9, 129.9], [185.3, 146.1]],
-  [19, -10.6, [77.6, 155], [56.9, 158.8], [36.3, 162.7]],
-  [19, -9.2, [60.1, 100.6], [80.8, 97.3], [101.6, 93.9]],
-  [18.4, 8, [114.2, 154.5], [134.4, 157.4], [154.7, 160.2]],
-  [15.5, -58.1, [366.2, 133.9], [357, 148.8], [347.7, 163.6]],
-  [16.7, -60, [133, 67.8], [142.4, 51.7], [151.7, 35.5]],
-  [19, 86.6, [95.9, 169.7], [97.2, 190.7], [98.4, 211.6]],
-  [19, -67.4, [357.5, 41], [349.4, 60.3], [341.3, 79.7]],
-  [17.8, 28.1, [191.3, 172.5], [208.8, 181.8], [226.3, 191.1]],
-  [19, -80.6, [243.7, 223.3], [240.3, 244], [236.9, 264.7]],
-  [19, -11.4, [297.6, 35.7], [318.2, 31.5], [338.8, 27.4]],
-  [19, 53.3, [133.2, 109.2], [145.8, 126], [158.3, 142.8]],
-  [18.3, 17.7, [159.1, 262.5], [178.5, 268.7], [197.8, 274.9], [217.1, 281.1]],
-  [17.8, -15.4, [265, 197.4], [284.1, 192.1], [303.2, 186.9], [322.3, 181.6]],
-  [19, 5.2, [137.7, 92.6], [158.6, 94.5], [179.5, 96.4], [200.4, 98.3]],
-  [19, -2.1, [250.6, 285.6], [271.6, 284.9], [292.6, 284.1], [313.5, 283.4]],
-  [19, -72, [148.3, 240], [154.7, 220], [161.2, 200.1], [167.7, 180.1]],
-  [15.6, 39.3, [83.4, 219.6], [69.8, 208.4], [56.1, 197.3], [42.5, 186.1]],
-  [15.5, 15.5, [41.8, 43.1], [24.9, 38.5], [9.5, 33.8], [390.5, 29.2]],
-  [18.8, -86.4, [338, 200.1], [336.7, 220.8], [335.5, 241.6], [334.2, 262.3]],
-  [18.3, 43.2, [260.9, 215.2], [275.7, 229], [290.5, 242.9], [305.3, 256.8], [320.2, 270.7]],
-  [15.7, -27.7, [160.3, 248], [176, 239.7], [191.7, 231.5], [207.3, 223.3], [223, 215]],
-  [15.5, -72.7, [10.4, 190.5], [9.5, 207.2], [9.5, 223.9], [390.5, 240.6], [389.6, 257.3]],
-  [15.5, -22.5, [73.2, 243.9], [57, 250.6], [40.9, 257.3], [24.7, 264], [9.5, 270.7]],
-];
+/** How far the middle of a track lies from the straight way between its cities. Those that aren't here are straight. */
+const BENDS: Readonly<Record<string, number>> = {
+  'San Francisco–Vancouver': 4, 'Cairo–Delhi': 3, 'Istanbul–Moscow': -4, 'Delhi–Beijing': 8,
+  'San Francisco–Mexico': 2, 'Istanbul–Delhi': 5, 'New York–Mexico': 8, 'Mexico–Honolulu': 2,
+  'Tokyo–Bangkok': 10, 'Yakutsk–Beijing': 2, 'Rome–Dakar': 11, 'Mexico–Dakar': 8,
+  'Dakar–Nairobi': 2, 'Nairobi–Cape Town': -8, 'New York–Rome': -3, 'Yakutsk–Tokyo': -2,
+  'Bangkok–Perth': 4, 'Bangkok–Sydney': -2,
+};
+
+const COVERED = 6.5; // How much of a track the city at each end covers.
+const [GAP, LONGEST, ROUND] = [3.4, 17, 5.6]; // Between two dashes, the longest one, and how much its round ends add.
+
+type Spot = readonly [x: number, y: number];
+/** How a track goes: its line, the dashes along it that are its spaces, the middle of each of them, and of them all. */
+export interface Way {
+  readonly line: string;
+  readonly dashes: string;
+  readonly middles: readonly Spot[];
+  readonly middle: Spot;
+}
+
+/** The way of each track, in the order of TRACKS. */
+export const WAYS: readonly Way[] = TRACKS.map(([from, to, , spaces], track) => {
+  const [[x, y], [toX, toY], bend] = [PLACES[from], PLACES[to], BENDS[nameOfTrack(track)] ?? 0];
+  const [overX, overY] = [toX - x, toY - y];
+  const straight = Math.hypot(overX, overY);
+  const [asideX, asideY] = [(-overY * bend) / straight, (overX * bend) / straight];
+  const at = (part: number): Spot => [x + overX * part + 4 * part * (1 - part) * asideX, y + overY * part + 4 * part * (1 - part) * asideY];
+  const long = straight + (8 * bend ** 2) / (3 * straight); // Close enough for bends as small as these.
+  const each = (long - 2 * COVERED) / spaces;
+  const dash = Math.min(each - GAP, LONGEST) - ROUND;
+  return {
+    line: `M${x} ${y}Q${(x + toX) / 2 + 2 * asideX} ${(y + toY) / 2 + 2 * asideY} ${toX} ${toY}`,
+    dashes: `0 ${COVERED + (each - dash) / 2}${` ${dash} ${each - dash}`.repeat(spaces)}`, // Such a list can't begin with a gap, so it begins with a dot, which the city covers.
+    middles: Array.from({ length: spaces }, (_, space) => at((COVERED + (space + 0.5) * each) / long)),
+    middle: at(0.5),
+  };
+});

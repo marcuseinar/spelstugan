@@ -23,10 +23,10 @@ const CLIMB = [
   '5 5', '5 5', '5', '10 10', '10', '8 8', '8', 'anchored', '5 5', '11 11', '9 9', '9 9', 'anchored', 'fell', '4 4', '4', 'anchored', '8 8', '7 7', '6 8',
 ];
 
-// Bo has made one of his trips, and has cards for the other. What Anna and Carin have, his phone doesn't know.
+// It's Bo's turn. He has made one of his trips, and has the cards for a track of the other. What Anna and Carin have, his phone doesn't know.
 const TRAVEL = {
-  start: 'white blue green red engine//yellow yellow yellow engine engine blue red red green black black:27 13 0/',
-  moves: 'kept 2,14/2 0,kept 2/27 13,39/3 1,kept 3,10/1 0,23/2 0,2/1 0,11/1 0,26/3 0,21/2 0,35/3 0,16/2 0,green 2/red,pile/green,4/1 0'.split(','),
+  start: 'white blue green red engine//green green green green yellow yellow white white white red red blue black:19 29 14/',
+  moves: 'kept 2,21/3 0,kept 2/19 29,37/4 0,kept 3,17/2 0,24/3 0,2/1 0,6/1 0,30/4 0,23/3 0,34/4 0,42/5 0,5/1 0,blue 1/white,pile,white 0/green,pile'.split(','),
 };
 
 /** Puts a made-up game on Bo's phone, and waits for what only that game has. Returns what makes it go on. */

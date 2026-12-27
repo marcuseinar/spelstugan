@@ -68,7 +68,7 @@ it('shows the win, the summit, the draw and the tracks that it talks about', () 
   expect(last('chess', 'A draw').ended).toEqual({ how: 'stalemate', winner: null });
   expect(last('climb', 'Three summits win').moves.at(-1)).toBe('anchored');
   const [trips, longest, end] = ['Make your trips', 'The longest path', 'The last round'].map((title) => last('rails', title));
-  expect(isMade(railsAt(trips!, trips!.moves.length), 1, 8)).toBe(true);
-  expect([longest!.moves.length - 1, longest!.moves.length].map((ply) => [1, 2].map((player) => longestOf(railsAt(longest!, ply), player)))).toEqual([[11, 11], [13, 11]]);
+  expect(isMade(railsAt(trips!, trips!.moves.length), 1, 19)).toBe(true);
+  expect([longest!.moves.length - 1, longest!.moves.length].map((ply) => [1, 2].map((player) => longestOf(railsAt(longest!, ply), player)))).toEqual([[9, 10], [11, 10]]);
   expect(GAMES.rails.remark(end!)).toBe('Last round');
 });
