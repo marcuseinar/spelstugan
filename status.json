@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Try moves in a chess game",
-  "detail": "Tap any piece while you wait. Is it clear that it isn't real? Still open: a podcast with Sound on, pointing.",
+  "ask": "Try moves with Sound on",
+  "detail": "Is it clear that they aren't real? Do they thump, and does a podcast go on? Still open: pointing.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
