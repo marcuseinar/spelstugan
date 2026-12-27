@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Game } from '../shared/game';
 import { newGame, play } from '../shared/game';
 import type { GroupEvent, Message } from '../shared/protocol';
 import type { GroupState, LocalEvent } from './state';
@@ -106,8 +107,10 @@ describe('what a phone shows', () => {
     expect(spots(point('e4', 0, 2, 1), said(1))).toEqual([]);
     expect(spots(point('e4'), point('d4', 0, 3), { type: 'online', members: [1, 3] })).toEqual([[3, 0, 'd4']]);
     expect(spots(point('e4'), { type: 'disconnected' })).toEqual([]);
-    const played = play(play(newGame('chess', [2, 1]), 2, 'e4')!, 1, 'e5')!;
-    expect(spots(point('e5', 1), point('e4', 0, 3), { type: 'game', channel: 2, game: played })).toEqual([[3, 0, 'e4']]); // Someone who looks back goes on.
+    const first = play(newGame('chess', [2, 1]), 2, 'e4')!;
+    const now = (game: Game): GroupEvent => ({ type: 'game', channel: 2, game });
+    expect(spots(now(first), point('e5', 1), point('e4', 0, 3), now(play(first, 1, 'e5')!))).toEqual([[3, 0, 'e4']]); // Someone who looks back goes on.
+    expect(spots(now(first), point('e5', 1), point('e4', 0, 3), now({ ...first, dice: [1, 2, 3, 4] }))).toHaveLength(2); // A throw of the dice is no move.
   });
 
   it('opens with the latest it saw and what you had not sent yet, but no sign-in code', () => {

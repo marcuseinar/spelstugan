@@ -33,8 +33,6 @@ const heightOf = (step: number): number => GROUND - (step - 0.5) * STEP;
 const ROCK = `M0 ${HIGH}V${topOf(2) + 9}${NUMBERS.map((trail) => `L${middleOf(trail)} ${topOf(trail) - 12}`).join('')}L${WIDE} ${topOf(12) + 9}V${HIGH}Z`;
 const LEDGES = NUMBERS.flatMap((trail) => Array.from({ length: TRAILS[trail]! - 1 }, (_, step) => `M${middleOf(trail) - 15} ${GROUND - (step + 1) * STEP}h30`)).join('');
 const FLAG = 'v-17l12 5l-12 5';
-/** What friends can point at. */
-const PLACES = NUMBERS.flatMap((trail) => Array.from({ length: TRAILS[trail]! }, (_, below) => ({ trail, step: below + 1, name: below + 1 === TRAILS[trail] ? `top of ${trail}` : `${trail}, step ${below + 1}` })));
 
 /** The mountain, with everyone's ropes on it. Each player has a side of their own on every trail, so four fit on one step. */
 function Trails({ climb, players, thick = 3 }: { climb: Climb; players: readonly number[]; thick?: number }) {
@@ -89,7 +87,7 @@ export function Mountain({ game, state, ply, past }: BoardProps) {
           </g>
         );
       })}
-      {PLACES.map(({ trail, step, name }) => <rect key={name} data-place={name} fill="none" x={middleOf(trail) - TRAIL / 2} y={GROUND - step * STEP} width={TRAIL} height={STEP} />)}
+      {NUMBERS.map((trail) => <rect key={trail} data-place={`trail ${trail}`} fill="none" x={middleOf(trail) - TRAIL / 2} y={topOf(trail)} width={TRAIL} height={HIGH - topOf(trail)} />)}
       {climbing.map(([trail, step]) => (
         <g key={trail} className="climber" transform={`translate(${middleOf(trail) + side} ${heightOf(step)})`}>
           <circle r="10.5" fill={color} />

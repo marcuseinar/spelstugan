@@ -106,9 +106,8 @@ export function momentOf(state: GroupState, game: Game, ply: number): string {
 /** What a comment is about: "On Nf3", or "After Bo fell". */
 export const commentOn = (state: GroupState, game: Game, ply: number): string => `${hasNoName(game, ply) ? 'After' : 'On'} ${whatHappened(state, game, ply)}`;
 
-/** What friends point at when that isn't the board you see: "Nf3", or "the board after Bo fell". */
-export const earlierBoard = (state: GroupState, game: Game, ply: number): string =>
-  ply === 0 ? 'the start' : `${hasNoName(game, ply) ? 'the board after ' : ''}${whatHappened(state, game, ply)}`;
+/** What friends point at when that isn't the board you see: "the board after Nf3". */
+export const earlierBoard = (state: GroupState, game: Game, ply: number): string => (ply === 0 ? 'the start' : `the board after ${whatHappened(state, game, ply)}`);
 
 function whatHappened(state: GroupState, game: Game, ply: number): string {
   if (!hasNoName(game, ply)) return nameOf(game, ply - 1);

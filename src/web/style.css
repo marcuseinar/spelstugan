@@ -413,11 +413,12 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .pointing { position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .pointing, .pointing * { touch-action: pinch-zoom; } /* A finger that moves here points, and never scrolls. */
 .pointing :disabled { pointer-events: none; } /* In some browsers they would keep a finger to themselves, and the board wouldn't know. */
-.ring { position: absolute; z-index: 1; border: 4px solid var(--face); border-radius: 50%; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; pointer-events: none; transition: left 0.12s ease-out, top 0.12s ease-out, scale 0.18s var(--glide), border-width 0.18s; animation: pop 0.18s var(--glide); }
+.ring { position: absolute; z-index: 1; border: 4px solid var(--face); border-radius: 999px; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; pointer-events: none; transition: left 0.12s ease-out, top 0.12s ease-out, scale 0.18s var(--glide), border-width 0.18s; animation: pop 0.18s var(--glide); }
 .ring.held { scale: 1.95; border-width: 2.5px; background: color-mix(in srgb, var(--face) 22%, transparent); } /* Wide enough to see around a finger. */
 .ring .face { position: absolute; top: -9px; right: -2px; box-shadow: 0 0 0 2px #fff; } /* Not past its square, or it would be cut off at the edge of a phone. */
 
-.mountain ~ .ring .face { top: -18px; right: -8px; } /* Its steps are too small to share. */
+.mountain ~ .ring { border-width: 3px; box-shadow: 0 0 0 2px #fff; } /* The ropes at its edges stay in sight. */
+.mountain ~ .ring.held { scale: 1.06; background: color-mix(in srgb, var(--face) 40%, transparent); } /* A trail is long enough to see past a finger. */
 
 /* The mountain leaves room for the dice. */
 .game:has(.mountain) { --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 370px, 0.36 * var(--all))); }

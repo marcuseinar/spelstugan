@@ -116,14 +116,16 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, pointing: [...without(state.pointing, event), ...(spot === null ? [] : [{ channel, member, ply, spot }])] };
     }
     case 'read': {
-      const newest = state.channels.find(({ id }) => id === event.channel)?.last?.id ?? 0;
+      const newest = channelWith(state, event.channel)?.last?.id ?? 0;
       return withChannel(state, event.channel, { unread: 0, read: newest });
     }
     case 'channel':
       return { ...state, channels: [...state.channels, event.channel] };
     case 'game': {
+      const before = channelWith(state, event.channel)?.game?.moves.length;
+      const isMove = before !== event.game.moves.length; // A throw of the dice isn't.
       // Whoever pointed at the board as it was before this move is done with that.
-      const pointing = state.pointing.filter(({ channel, ply }) => channel !== event.channel || ply !== event.game.moves.length - 1);
+      const pointing = state.pointing.filter(({ channel, ply }) => !isMove || channel !== event.channel || ply !== before);
       return withChannel({ ...state, pointing }, event.channel, { game: event.game });
     }
     case 'member':
@@ -170,7 +172,7 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   let next = mine ? { ...state, pending: withoutPending(state, nonce) } : state;
   if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
   next = { ...next, writing: without(next.writing, message), pointing: without(next.pointing, message) };
-  const unread = state.channels.find(({ id }) => id === message.channel)?.unread ?? 0;
+  const unread = channelWith(state, message.channel)?.unread ?? 0;
   const reading = !mine ? { unread: unread + 1 } : unread === 0 ? { read: message.id } : {};
   return withChannel(next, message.channel, { last: message, ...reading });
 }
@@ -178,6 +180,8 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);
 
 const without = <T extends Writer>(those: readonly T[], { channel, member }: Writer): T[] => those.filter((one) => one.channel !== channel || one.member !== member);
+
+const channelWith = (state: GroupState, id: number): Channel | undefined => state.channels.find((channel) => channel.id === id);
 
 function withThread(state: GroupState, channel: number, thread: Thread): GroupState {
   return { ...state, threads: { ...state.threads, [channel]: thread } };
