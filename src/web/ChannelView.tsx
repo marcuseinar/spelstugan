@@ -112,9 +112,10 @@ export function ChannelView({ live, state, channel, back }: Props) {
         {game && (
           <Safely
             on={idea ?? then ?? game}
-            instead={(error, again) => (
+            what={`A board in ${GAMES[game.kind]?.title} couldn't be shown`}
+            instead={(failure, again) => (
               <NoBoard
-                error={error}
+                failure={failure}
                 onAgain={() => {
                   look(null); // It may be only that moment.
                   again();

@@ -131,16 +131,26 @@ test('a table that breaks takes nothing else with it', async ({ page, context })
   });
   await page.goto(`/g/${id}/${channel.id}`);
   await reads(page, "This board can't be shown right now");
+  await reads(page, 'send a picture of it'); // Nobody hears of it by themselves here.
   await write(page, 'Can you see the board?');
   expect((await anna.next('said')).message.text).toBe('Can you see the board?');
   await tap(page, 'Back');
   await page.getByRole('button', { name: /^Bo/ }).last().tap();
   await reads(page, "This board can't be shown right now");
 
-  // Something worse, that the app can't work around.
+  // Something worse, that the app can't work around. This time somebody hears of it.
+  const reports: unknown[] = [];
+  await page.route('**/api/groups/trouble', async (route) => {
+    reports.push(route.request().postDataJSON());
+    await route.fulfill({ json: { sent: 'All that we were told' } });
+  });
   damage = ['"kind":"chess"', '"kind":"unheard of"'];
   await page.reload();
   await reads(page, 'Something went wrong');
+  await page.getByText('What was sent').tap();
+  await reads(page, 'All that we were told');
+  expect(reports.at(-1)).toEqual({ what: 'The whole app stopped', error: expect.stringMatching(/^TypeError: /), where: expect.stringMatching(/^\d+:\d+, /), version: expect.stringMatching(/^\w{7,}: ./) });
+  expect(JSON.stringify(reports)).not.toMatch(/e9|Bo|see the board/);
 
   // Once that is mended, nothing the phone has kept is in the way.
   damage = ['', ''];

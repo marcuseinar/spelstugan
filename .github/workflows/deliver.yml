@@ -45,7 +45,7 @@ jobs:
       - run: npm run build
       - run: |
           echo "PUSH_KEYS=$(node tools/push-keys.mjs)" > test-app.env
-          npx wrangler preview --name pr-${{ github.event.number }} --secrets-file test-app.env
+          npx wrangler preview src/server/test-app.ts --name pr-${{ github.event.number }} --secrets-file test-app.env
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -2,6 +2,7 @@ import type { Kind } from '../shared/game';
 import { GAMES, KINDS } from '../shared/game';
 import type { Command } from '../shared/protocol';
 import { LIMITS, REACTIONS } from '../shared/protocol';
+import type { Trouble } from '../shared/trouble';
 
 /** One line of visible text of a sensible length, or null. */
 export function cleanLine(value: unknown, max: number): string | null {
@@ -25,6 +26,13 @@ export function parsePicture(value: unknown): ArrayBuffer | null {
   } catch {
     return null;
   }
+}
+
+/** What went wrong in someone's app, or null if it doesn't say. Anyone can send this, so it is only text, and short. */
+export function parseTrouble(value: Record<string, unknown> | null): Trouble | null {
+  const line = (key: keyof Trouble): string => cleanLine(String(value?.[key] ?? '').slice(0, LIMITS.trouble), LIMITS.trouble) ?? '';
+  const what = line('what');
+  return what === '' ? null : { what, error: line('error'), where: line('where'), version: line('version') };
 }
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;

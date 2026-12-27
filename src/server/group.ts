@@ -3,12 +3,14 @@ import type { Game } from '../shared/game';
 import { GAMES, giveUp, isPlayer, makesSense, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
+import type { Trouble } from '../shared/trouble';
 import { listOf } from '../shared/words';
 import type { Env } from './index';
 import { parseCommand } from './input';
 import type { Address } from './push';
 import { send } from './push';
 import { hash, randomCode } from './secrets';
+import { reportOurs } from './trouble';
 
 const PAGE = 50;
 const LAST = 'id, member, substr(text, 1, 120) AS text, at';
@@ -17,6 +19,8 @@ const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open 
 const SIGN_OF_LIFE = 60_000; // an app that someone looks at sends one every 25 seconds (see live.ts)
 const BURST = { messages: 15, within: 10_000 };
 const IN_A_ROW = 5 * 60_000; // of messages this close together, only the first makes a sound
+const MOST_TROUBLE = 20; // reports a day. Anyone could send them, and by then we know.
+const OUR_FACE = '/icon-180.png';
 const MOST_TOLD = 200; // characters of a message: a notification shows little more, and can hold 4 kB
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped, not even after its delivery was undone. */
@@ -203,7 +207,12 @@ export class Group extends DurableObject<Env> {
     const member = this.memberOn(socket);
     if (!this.exists() || !this.isIn(member)) return; // Sent just before they left or were removed.
     if (!this.allows(command, member)) return this.send(socket, { type: 'refused', reason: "You can't do that in this group." });
-    await this.handle(command, member, socket);
+    try {
+      await this.handle(command, member, socket);
+    } catch (error) {
+      this.send(socket, { type: 'refused', reason: "That didn't work. Try again." });
+      this.ctx.waitUntil(reportOurs(this.env, error));
+    }
   }
 
   override webSocketClose(socket: WebSocket): void {
@@ -297,6 +306,11 @@ export class Group extends DurableObject<Env> {
       )
       .one();
     if (!hasUnread) this.setRead(member, channel, id);
+    this.spread(id, nonce, game);
+  }
+
+  /** Lets everyone have a message that was just written. */
+  private spread(id: number, nonce: string, game?: Game): void {
     const message = this.messages('m.id = ?', id)[0]!;
     this.broadcast({ type: 'said', message, nonce });
     this.passOn(message, game);
@@ -423,7 +437,7 @@ export class Group extends DurableObject<Env> {
   private async leave(member: number, erase: boolean): Promise<void> {
     if (erase) this.eraseMessagesOf(member);
     this.letGo(member, CLOSED.left);
-    if (this.present().length === 0) await this.ctx.storage.deleteAll();
+    if (!this.finds('SELECT 1 FROM logins')) await this.ctx.storage.deleteAll();
   }
 
   /** Forgets someone's name, picture and every way they had in. What they wrote stays. */
@@ -448,6 +462,52 @@ export class Group extends DurableObject<Env> {
     for (const [channel, messages] of Map.groupBy(gone, (message) => message.channel)) {
       this.broadcast({ type: 'deleted', channel, messages: messages.map((message) => message.id), last: this.lastIn(channel) });
     }
+  }
+
+  // ---- What goes wrong in the app -------------------------------------------
+
+  /**
+   * Writes it down here as a message from the app itself, if this is the group that hears of it (see trouble.ts).
+   * The same trouble on another device only counts up, and on the server it is told once.
+   * Gives what this device told us, or null when there was enough of it today.
+   */
+  async hear({ what, error, where, version }: Trouble, device: string | null): Promise<string | null> {
+    if (!this.exists()) return null;
+    const problem = [what, error, where && `At ${where}`, version && `Version ${version}`].filter((line) => line !== '').join('\n');
+    const nonce = await hash(problem);
+    const { kv } = this.ctx.storage;
+    const known = kv.get<{ message: number; devices: string[] }>(`trouble:${nonce}`);
+    if (known && device === null) return problem;
+
+    const today = new Date().toDateString();
+    const heard = kv.get<{ day: string; times: number }>('heard');
+    const times = heard?.day === today ? heard.times : 0;
+    if (times >= MOST_TROUBLE) return null;
+    kv.put('heard', { day: today, times: times + 1 });
+
+    const devices = [...(known?.devices ?? []), ...(device === null ? [] : [device])];
+    const text = device === null ? problem : `${problem}\n${listOf([...new Set(devices)])}, on ${devices.length} device${devices.length === 1 ? '' : 's'}`;
+    const { id, channel } = this.sql
+      .exec<{ id: number; channel: number }>(
+        `INSERT INTO messages (channel, member, text, at, nonce) VALUES ((SELECT min(id) FROM channels), ?, ?, ?, ?)
+         ON CONFLICT DO UPDATE SET text = excluded.text RETURNING id, channel`,
+        this.itself(), text, Date.now(), nonce,
+      )
+      .one();
+    kv.put(`trouble:${nonce}`, { message: id, devices });
+    if (id === known?.message) this.broadcast(this.history(channel));
+    else this.spread(id, nonce);
+    return `${problem}\n${device}`;
+  }
+
+  /** The app as one of the people here, but without a way to sign in. */
+  private itself(): number {
+    const [known] = this.sql.exec<{ member: number }>('SELECT member FROM pictures WHERE address = ?', OUR_FACE).toArray();
+    if (known) return known.member;
+    const id = this.addMember('Spelstugan');
+    this.sql.exec("INSERT INTO pictures (member, address, jpeg) VALUES (?, ?, x'')", id, OUR_FACE);
+    this.broadcast({ type: 'member', member: { id, name: 'Spelstugan', picture: OUR_FACE } });
+    return id;
   }
 
   // ---- Telling those who are away -----------------------------------------

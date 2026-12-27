@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -7,6 +8,7 @@ export default defineConfig({
   plugins: [react(), homeScreenPage()],
   // Files stay files: our security headers refuse anything inlined.
   build: { assetsInlineLimit: 0 },
+  define: { 'import.meta.env.APP_VERSION': JSON.stringify(execFileSync('git', ['log', '-1', '--format=%h: %s'], { encoding: 'utf8' }).trim()) },
 });
 
 /**

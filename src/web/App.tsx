@@ -8,7 +8,12 @@ import { Safely, StartOver } from './Safely';
 
 export function App() {
   const route = useRoute();
-  return <Safely on={route} instead={(error) => <StartOver error={error} />}>{screenAt(route)}</Safely>;
+  return <Safely on={route} what="The whole app stopped" instead={(failure) => <StartOver failure={failure} />}>{screenAt(route)}</Safely>;
+}
+
+/** To try out whether anyone hears of it when the app breaks. */
+function Oops(): never {
+  throw new TypeError('Only a test, from /oops');
 }
 
 function screenAt(route: Route): ReactNode {
@@ -21,6 +26,8 @@ function screenAt(route: Route): ReactNode {
       return <DeviceScreen key={route.group + route.code} {...route} />;
     case 'group':
       return <MainScreen group={route.group} channel={route.channel} />;
+    case 'oops':
+      return <Oops />;
     case 'start':
       return <MainScreen group={null} channel={null} />;
   }
