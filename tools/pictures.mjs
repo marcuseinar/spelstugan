@@ -45,6 +45,11 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
+  captured: async (page) => {
+    const [board, line] = [await page.locator('.board').boundingBox(), await page.locator('.captured').boundingBox()];
+    const top = board.y + board.height / 2;
+    return card(await cut(page, { x: board.x, y: top, width: board.width, height: line.y + line.height - top }), 'left: 24px; width: 352px; top: 25px; border-radius: 18px');
+  },
   look: async (page, dark) => {
     await page.goto(`${BASE}/g/${id}`);
     await page.getByRole('button', { name: 'You and this device' }).tap();

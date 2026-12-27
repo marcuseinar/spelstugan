@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { Game, Kind } from '../shared/game';
-import { ChessBoard, MiniChessBoard } from './ChessBoard';
+import { Captured, ChessBoard, MiniChessBoard } from './ChessBoard';
 import { ClimbControls } from './Dice';
 import { aRoundAgo, beatAfter, buzzOf } from './motion';
 import { MiniMountain, Mountain, ropeOf } from './Mountain';
@@ -34,6 +34,8 @@ interface Look {
   readonly Board: ComponentType<BoardProps>;
   /** A small picture, to know a game by in a list. */
   readonly Mini: ComponentType<MiniBoardProps>;
+  /** What lies along the lower edge of the board. */
+  readonly Edge?: ComponentType<BoardProps>;
   /** What you play with, when that isn't the board itself. */
   readonly Controls?: ComponentType<BoardProps>;
   /** The colour each player has in it, if they get one. */
@@ -48,13 +50,18 @@ interface Look {
 }
 
 const LOOKS: Readonly<Record<Kind, Look>> = {
-  chess: { Board: ChessBoard, Mini: MiniChessBoard },
+  chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
 };
 
 export function Board(props: BoardProps) {
   const { Board } = LOOKS[props.game.kind];
   return <Board {...props} />;
+}
+
+export function Edge(props: BoardProps) {
+  const { Edge } = LOOKS[props.game.kind];
+  return Edge ? <Edge {...props} /> : null;
 }
 
 export function Controls(props: BoardProps) {

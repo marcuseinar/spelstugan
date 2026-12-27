@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'captured',
+    day: '2026-12-27',
+    icon: 'pawn',
+    headline: 'See who has taken what in chess',
+    text: [
+      'The pieces you have taken lie under the board to the left, and the ones your friend has taken to the right. Step back in the game, and they go back too.',
+      'The small number shows who is ahead. A pawn counts for 1, a knight or a bishop for 3, a rook for 5 and a queen for 9.',
+    ],
+    picture: 'The lower half of a chess board. Under it lie a pawn and a knight with the number 2 to the left, and two pawns to the right.',
+  },
+  {
     id: 'look',
     day: '2026-12-27',
     icon: 'moon',

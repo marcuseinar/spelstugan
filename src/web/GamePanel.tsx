@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Game } from '../shared/game';
 import { GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
-import { Board, Controls } from './Board';
+import { Board, Controls, Edge } from './Board';
 import { useStartGame } from './dialogs';
 import type { LiveGroup } from './live';
 import type { PointingProps } from './Pointing';
@@ -63,6 +63,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>
+      <Edge {...board} />
       <div className="status">
         {played > 0 && (
           <div className="steps">

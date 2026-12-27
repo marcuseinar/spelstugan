@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { capturesIn, positionAfter } from './chess';
 import type { Game } from './game';
 import { GAMES, giveUp, howItEnded, newGame, play, playerOf, roundOf, turnOf, wordsFor } from './game';
 
@@ -11,6 +12,27 @@ function after(moves: string): Game {
     return next;
   }, newGame('chess', [ANNA, BO]));
 }
+
+describe('captured pieces', () => {
+  const capturesAfter = (moves: string) => capturesIn(positionAfter(moves.split(' ')));
+
+  it('are none, with nobody ahead, until someone takes something', () => {
+    expect(capturesIn(positionAfter([]))).toEqual({ taken: { w: [], b: [] }, lead: 0 });
+    expect(capturesAfter('e4 d5')).toEqual({ taken: { w: [], b: [] }, lead: 0 });
+  });
+
+  it('go to whoever took them, the smallest first', () => {
+    expect(capturesAfter('e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Bxd5+')).toEqual({ taken: { w: ['p', 'p', 'n'], b: ['p', 'n'] }, lead: 1 });
+  });
+
+  it('count a pawn taken in passing', () => {
+    expect(capturesAfter('e4 a6 e5 d5 exd6')).toEqual({ taken: { w: ['p'], b: [] }, lead: 1 });
+  });
+
+  it('put a new queen in the lead, though nobody took one', () => {
+    expect(capturesAfter('h4 g5 hxg5 h6 gxh6 Nf6 h7 Ng8 hxg8=Q')).toEqual({ taken: { w: ['p', 'p', 'n'], b: [] }, lead: 13 });
+  });
+});
 
 describe('a game of chess', () => {
   it('takes turns, white first', () => {

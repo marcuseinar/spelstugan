@@ -1,9 +1,10 @@
 import type { Color, Move, PieceSymbol, Square } from 'chess.js';
 import { useMemo, useState } from 'react';
-import { positionAfter } from '../shared/chess';
+import { capturesIn, positionAfter } from '../shared/chess';
 import type { Game } from '../shared/game';
 import type { BoardProps, MiniBoardProps } from './Board';
 import { PIECE_SIZE, PIECES } from './pieces';
+import { nameFor } from './state';
 
 const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
@@ -60,6 +61,33 @@ const DARK = SQUARES.map((_, index) => [index % 8, Math.floor(index / 8)] as con
   .filter(([right, down]) => (right + down) % 2 === 1)
   .map(([right, down]) => `M${right * 24} ${down * 24}h24v24h-24Z`)
   .join('');
+
+/** What each side has taken, along the edge of the board: whoever sits below on the left, the other on the right. */
+export function Captured({ game, state, ply, past }: BoardProps) {
+  const { taken, lead } = useMemo(() => capturesIn(positionAfter(game.moves.slice(0, ply))), [game.moves, ply]);
+  // It stays while you look back to before the first capture, or the arrows below would move under your finger.
+  if (!game.moves.some((move) => move.includes('x'))) return null;
+  const sides = [{ player: game.players[0]!, types: taken.w, color: 'b', ahead: lead }, { player: game.players[1]!, types: taken.b, color: 'w', ahead: -lead }] as const;
+  return (
+    <div className={past ? 'captured past' : 'captured'}>
+      {(isFlipped(game, state.you) ? sides.toReversed() : sides).map(({ player, types, color, ahead }) => (
+        <span key={player} role="img" aria-label={`${nameFor(state, player)} took ${inWords(types)}${ahead > 0 ? `, and leads by ${ahead}` : ''}`}>
+          {types.map((type, index) => (
+            <svg key={index} viewBox={`0 0 ${PIECE_SIZE} ${PIECE_SIZE}`} className={type === types[index + 1] ? 'close' : undefined}>
+              {PIECES[color][type]}
+            </svg>
+          ))}
+          {ahead > 0 && <b>+{ahead}</b>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function inWords(types: readonly PieceSymbol[]): string {
+  const kinds = [...new Set(types)].map((type) => [NAMES[type], types.filter((other) => other === type).length] as const);
+  return kinds.length === 0 ? 'nothing' : kinds.map(([name, count]) => (count === 1 ? `a ${name}` : `${count} ${name}s`)).join(', ');
+}
 
 export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove }: BoardProps) {
   const flipped = isFlipped(game, you);

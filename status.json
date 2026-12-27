@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Try Light and Dark: tap your own letter, then Look.",
-  "detail": "Does the clock strip at the top follow along on your phone? Still open: how the fall in Toppstugan feels, and whether holding is the right way to point.",
+  "ask": "Open a chess game: captured pieces lie under the board.",
+  "detail": "Is the small number for who is ahead right? Also new: Light and Dark, under your own letter. Still open: the fall in Toppstugan, and holding to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

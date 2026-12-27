@@ -1,3 +1,4 @@
+import type { Color, PieceSymbol } from 'chess.js';
 import { Chess } from 'chess.js';
 import type { Rules } from './game';
 
@@ -38,6 +39,25 @@ export function positionAfter(moves: readonly string[]): Chess {
   const position = new Chess();
   for (const move of moves) position.move(move);
   return position;
+}
+
+/** What a piece counts for. A king is never taken. */
+const WORTH: Readonly<Record<PieceSymbol, number>> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const BY_WORTH: readonly PieceSymbol[] = ['p', 'n', 'b', 'r', 'q'];
+
+export interface Captures {
+  /** What White and Black have taken, the smallest first. */
+  readonly taken: Readonly<Record<Color, readonly PieceSymbol[]>>;
+  /** How much more White's pieces on the board are worth than Black's, so a pawn that became a queen counts too. */
+  readonly lead: number;
+}
+
+export function capturesIn(position: Chess): Captures {
+  const captures = position.history({ verbose: true }).filter(({ captured }) => captured !== undefined);
+  const takenBy = (side: Color): PieceSymbol[] => BY_WORTH.flatMap((type) => captures.filter(({ color, captured }) => color === side && captured === type).map(() => type));
+  const pieces = position.board().flat().filter((piece) => piece !== null);
+  const worthOf = (side: Color): number => pieces.reduce((sum, { type, color }) => (color === side ? sum + WORTH[type] : sum), 0);
+  return { taken: { w: takenBy('w'), b: takenBy('b') }, lead: worthOf('w') - worthOf('b') };
 }
 
 function endingOf(position: Chess): keyof typeof ENDINGS | null {
