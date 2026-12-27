@@ -25,6 +25,11 @@ const CLIMB = [
 ];
 
 const PICTURES = {
+  pieces: async (page) => {
+    const { x, y, width } = await page.locator('.board').boundingBox();
+    const square = width / 8;
+    return card(await cut(page, { x, y: y + 3 * square, width, height: 5 * square }), 'left: 24px; width: 352px; top: 15px; border-radius: 18px');
+  },
   climbing: async (page) => {
     await page.routeWebSocket(/live/, (app) => {
       app.connectToServer().onMessage((data) => {

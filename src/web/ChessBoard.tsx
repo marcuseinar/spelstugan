@@ -1,17 +1,10 @@
-import type { Move, PieceSymbol, Square } from 'chess.js';
+import type { Color, Move, PieceSymbol, Square } from 'chess.js';
 import { useMemo, useState } from 'react';
 import { positionAfter } from '../shared/chess';
 import type { Game } from '../shared/game';
 import type { BoardProps, MiniBoardProps } from './Board';
+import { PIECE_SIZE, PIECES } from './pieces';
 
-const DRAWN: Readonly<Record<PieceSymbol, string>> = {
-  p: 'M12 5a3 3 0 0 1 1.8 5.4c1.4 2 1.9 4 2.1 6.1H8.1c.2-2.1.7-4.1 2.1-6.1A3 3 0 0 1 12 5ZM7 17.5h10V20H7Z',
-  r: 'M7 4h2.4v2h1.4V4h2.4v2h1.4V4H17v4.5l-1.6 1.5v6.5H8.6V10L7 8.5ZM6.5 17.5h11V20h-11Z',
-  n: 'M8 16.5c0-3.4 3-4.3 3-6.3-1.2.9-2.6 1.6-3.9 1.7L5.8 9.8l3.5-4.2.2-2.1 2.2 1.4c3.8.2 5.8 3.2 5.8 7 0 1.7-.3 3.2-.7 4.6ZM6.5 17.5h11V20h-11Z',
-  b: 'M12 3a1.4 1.4 0 0 1 1 2.4c2 1.4 3.2 3.6 3.2 5.6 0 1.9-.9 3.1-2 3.9l.6 1.6H9.2l.6-1.6c-1.1-.8-2-2-2-3.9 0-2 1.2-4.2 3.2-5.6A1.4 1.4 0 0 1 12 3ZM6.5 17.5h11V20h-11Z',
-  q: 'M4.5 6.5l3.2 4.5L9 5l3 5.5L15 5l1.3 6 3.2-4.5-2 10h-11ZM6.5 17.5h11V20h-11Z',
-  k: 'M11 2.5h2v1.8h1.8v2H13v1.6c2.6-.8 5.5.4 5.5 3.3 0 2-1.4 3.7-2.2 5.3H7.7c-.8-1.6-2.2-3.3-2.2-5.3 0-2.9 2.9-4.1 5.5-3.3V6.3H9.2v-2H11ZM6.5 17.5h11V20h-11Z',
-};
 const NAMES: Readonly<Record<PieceSymbol, string>> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 
 /** Black sees the board from the other side. */
@@ -22,11 +15,11 @@ const SQUARES = [8, 7, 6, 5, 4, 3, 2, 1].flatMap((rank) => FILES.map((file) => `
 
 type From = { readonly right: number; readonly down: number };
 
-function Piece({ type, white, from }: { type: PieceSymbol; white: boolean; from?: From | undefined }) {
+function Piece({ type, color, from }: { type: PieceSymbol; color: Color; from?: From | undefined }) {
   const slide = from && ({ '--right': from.right, '--down': from.down } as React.CSSProperties);
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className={`piece${white ? ' white' : ''}${from ? ' slides' : ''}`} style={slide}>
-      <path d={DRAWN[type]} />
+    <svg aria-hidden="true" viewBox={`0 0 ${PIECE_SIZE} ${PIECE_SIZE}`} className={from ? 'piece slides' : 'piece'} style={slide}>
+      {PIECES[color][type]}
     </svg>
   );
 }
@@ -59,7 +52,7 @@ export function MiniChessBoard({ game, you }: MiniBoardProps) {
       <path className="light" d="M0 0h192v192H0Z" />
       <path className="dark" d={DARK} />
       {last && [last.from, last.to].map((square) => <path key={square} className="last" transform={place(square)} d="M0 0h24v24H0Z" />)}
-      {pieces.map(({ square, type, color }) => <path key={square} className={color === 'w' ? 'white' : 'black'} transform={place(square)} d={DRAWN[type]} />)}
+      {pieces.map(({ square, type, color }) => <g key={square} transform={`${place(square)} scale(${24 / PIECE_SIZE})`}>{PIECES[color][type]}</g>)}
     </svg>
   );
 }
@@ -100,7 +93,7 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
 
   return (
     <div className={past ? 'board past' : 'board'} role="group" aria-label={past ? 'Chess board, earlier in the game' : 'Chess board'}>
-      {(flipped ? SQUARES.toReversed() : SQUARES).map((square) => {
+      {(flipped ? SQUARES.toReversed() : SQUARES).map((square, index) => {
         const piece = position.get(square);
         const dark = (square.charCodeAt(0) + Number(square[1])) % 2 === 0;
         const target = moves.some(({ to }) => to === square);
@@ -118,7 +111,9 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
             disabled={!onMove}
             onClick={() => tap(square)}
           >
-            {piece && <Piece key={moved.has(square) ? `${played.length}${undone ? ' undone' : ''}` : ''} type={piece.type} white={piece.color === 'w'} from={moved.get(square)} />}
+            {index % 8 === 0 && <span className="rank" aria-hidden="true">{square[1]}</span>}
+            {index >= 56 && <span className="file" aria-hidden="true">{square[0]}</span>}
+            {piece && <Piece key={moved.has(square) ? `${played.length}${undone ? ' undone' : ''}` : ''} type={piece.type} color={piece.color} from={moved.get(square)} />}
           </button>
         );
       })}
@@ -134,7 +129,7 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
                 onMove(san);
               }}
             >
-              <Piece type={promotion!} white={turn === 'w'} />
+              <Piece type={promotion!} color={turn} />
             </button>
           ))}
         </div>

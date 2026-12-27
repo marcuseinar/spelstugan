@@ -346,9 +346,10 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .past .square.dark { background: #bdb9ad; }
 .past .square.last { background: #efe3a6; }
 .past .square.dark.last { background: #d8cc86; }
-.piece { position: absolute; inset: 6%; width: 88%; height: 88%; pointer-events: none; }
-.piece path { fill: #23302a; stroke: #23302a; stroke-width: 1; stroke-linejoin: round; }
-.piece.white path { fill: #fff; }
+.piece { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rank, .file { position: absolute; font-size: 9px; line-height: 1; font-weight: 600; color: #1f4034; opacity: 0.75; pointer-events: none; }
+.rank { top: 2px; left: 2px; }
+.file { right: 2px; bottom: 0; }
 .promotion { position: absolute; z-index: 2; inset: 0; margin: auto; width: min(100%, 288px); height: 72px; padding: 4px; display: flex; border-radius: 12px; background: #e6eadf; box-shadow: 0 4px 24px #0006; }
 .promotion button { position: relative; flex: 1; border: 0; }
 .piece.slides { z-index: 1; animation: slide 0.28s var(--glide); }
@@ -406,8 +407,6 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .mini-board .light { fill: #e6eadf; }
 .mini-board .dark { fill: #86a38f; }
 .mini-board .last { fill: #e3d489; }
-.mini-board .white { fill: #fff; stroke: #23302a; }
-.mini-board .black { fill: #23302a; stroke: #23302a; }
 
 /* Pointing at a board, for any game */
 .pointing { position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -526,7 +525,7 @@ dialog[data-closing]::backdrop { opacity: 0; }
 [data-going='back']::view-transition-new(root) { animation-name: aside; animation-direction: reverse; animation-timing-function: cubic-bezier(0.75, 0, 0.75, 0.2); }
 @keyframes over { from { transform: translateX(100%); } }
 @keyframes aside { to { transform: translateX(-28%); filter: brightness(0.9); } }
-@keyframes slide { from { transform: translate(calc(var(--right) * 113.636%), calc(var(--down) * 113.636%)); } } /* a piece is 88% of its square */
+@keyframes slide { from { transform: translate(calc(var(--right) * 100%), calc(var(--down) * 100%)); } }
 [data-going='across'] :is(.scroll, .for-you) { animation: settle 0.28s var(--glide); }
 @keyframes settle { from { opacity: 0; transform: translateX(10px); } }
 @keyframes pop { from { scale: 0; } }

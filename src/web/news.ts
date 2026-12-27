@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'pieces',
+    day: '2026-12-27',
+    icon: 'pawn',
+    headline: 'Play chess with prettier pieces',
+    text: [
+      'Chess now has the pieces you may know from Wikipedia and Lichess. They were drawn by Colin M.L. Burnett, who lets anyone use them.',
+      'The board has letters and numbers along its edges too, so e4 is easy to find.',
+    ],
+    picture: 'A chess board in the middle of a game, with the new black and white pieces, and letters and numbers along its edges.',
+  },
+  {
     id: 'climbing',
     day: '2026-12-27',
     icon: 'mountain',

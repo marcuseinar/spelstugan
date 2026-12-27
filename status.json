@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "In a game, rest a finger on the board and move it.",
-  "detail": "Is holding the right way to point, or would a button be better? Next up is art and motion in Toppstugan.",
+  "ask": "Open a chess game and look at the new pieces.",
+  "detail": "They are the ones Lichess uses. Is pointing by holding still right, or would a button be better? Next up is art and motion in Toppstugan.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
