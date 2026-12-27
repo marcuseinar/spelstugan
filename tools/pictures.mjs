@@ -44,6 +44,11 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
+  landing: async (page) => {
+    await page.goto(`${BASE}/g/${id}`);
+    await page.getByRole('button', { name: 'You and this device' }).tap();
+    return card(await cut(page, page.locator('.sound')), 'left: 24px; width: 352px; top: 50%; translate: 0 -50%; border-radius: 18px');
+  },
   plan: async (page) => {
     for (const place of ['b1', 'c3', 'c6', 'e7', 'd2', 'd4', 'c7', 'c6']) await page.locator(`[data-place=${place}]`).tap();
     const [board, line] = [await page.locator('.pad').boundingBox(), await page.locator('.line').boundingBox()];
