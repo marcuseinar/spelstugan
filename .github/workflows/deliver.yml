@@ -1,6 +1,6 @@
 name: Deliver
 
-# A pull request is tested: the rules, the server, and two pretend friends who play both games in a real browser. Then it gets a test app.
+# A pull request is tested: the rules, the server, and two pretend friends who play both games, in Chrome and in the engine of Safari. Then it gets a test app.
 # What is merged into main is tested once more, put online, and tried out there.
 on:
   pull_request:
@@ -30,6 +30,19 @@ jobs:
       - run: npm run check
       - run: npm run play
 
+  safari: # The same two friends. Beside the test and not in it, because it takes a while to fetch the engine. A Mac has most of it, but can keep us waiting for minutes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run play:safari
+
   test-app: # With groups of its own, and pretend friends in them. Nothing there reaches the real ones.
     needs: test
     if: github.event_name == 'pull_request'
@@ -55,7 +68,7 @@ jobs:
           BASE: https://pr-${{ github.event.number }}-spelstugan-next.marcus-einar.workers.dev
 
   deliver:
-    needs: test
+    needs: [test, safari]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

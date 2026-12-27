@@ -40,9 +40,14 @@ test('two friends meet and play both games', async ({ page: anna, browser }) => 
   const { defaultBrowserType: _, ...android } = devices['Pixel 7']!;
   const bo = await (await browser.newContext(android)).newPage();
   const errors: string[] = [];
+  const complain = (text: string): void => {
+    if (text.includes('interactive-widget')) return; // A word in index.html that Safari doesn't know. It says so, and goes on.
+    console.log(`The browser says: ${text}`); // Often why a button never comes, and we get no further than that.
+    errors.push(text);
+  };
   for (const phone of [anna, bo]) {
-    phone.on('pageerror', (error) => errors.push(error.message));
-    phone.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    phone.on('pageerror', (error) => complain(error.message));
+    phone.on('console', (message) => message.type() === 'error' && complain(message.text()));
   }
 
   await anna.goto('/');
