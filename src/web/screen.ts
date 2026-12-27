@@ -1,5 +1,4 @@
 import { inApp, onIPhone } from './device';
-import { report } from './report';
 
 const { documentElement: page } = document;
 const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
@@ -22,7 +21,6 @@ export function startFillingScreen(): void {
   const settle = (): void => {
     follow(seen);
     if (innerWidth !== width) [width, asked] = [innerWidth, 0]; // Opened, closed or turned.
-    if (location.hostname.startsWith('pr-')) tell(seen, whole, asked);
     // In landscape the clock is beside the page or gone, but iOS can still keep its strip above the page, 47 to 82 pixels high.
     const strip = (Math.max(innerHeight, whole.offsetHeight) - page.clientHeight) * seen.scale;
     const lost = seen.height < 1 || (innerWidth > innerHeight && strip > 40 && strip < 100);
@@ -74,20 +72,4 @@ function askForWholeScreen(then: () => void): void {
     viewport.content = WANTED;
     then();
   }, 50);
-}
-
-/** Only while this is tried out on a real phone: a test app writes the numbers in its first channel. Goes before this ships. */
-function tell(seen: VisualViewport, whole: HTMLElement, asked: number): void {
-  whole.style.padding = ['top', 'right', 'bottom', 'left'].map((side) => `env(safe-area-inset-${side})`).join(' ');
-  const parts = {
-    window: [innerWidth, innerHeight],
-    page: [page.clientWidth, page.clientHeight],
-    all: [whole.offsetHeight],
-    seen: [seen.width, seen.height, seen.offsetTop, seen.pageTop, seen.scale],
-    scroll: [scrollY],
-    outer: [outerWidth, outerHeight],
-    safe: getComputedStyle(whole).padding.split(' ').map(parseFloat),
-  };
-  const numbers = Object.entries(parts).map(([part, of]) => `${part} ${of.map((it) => Math.round(it * 100) / 100).join(' ')}`).join(', ');
-  void report(`My screen, asked ${asked} times`, new RangeError(numbers));
 }
