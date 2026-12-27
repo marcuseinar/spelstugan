@@ -30,8 +30,8 @@ jobs:
       - run: npm run check
       - run: npm run play
 
-  safari: # The same two friends, on a Mac: closest to an iPhone, and Linux takes half a minute longer to get ready. Free for as long as the repository is public.
-    runs-on: macos-latest
+  safari: # The same two friends. Beside the test and not in it, because it takes a while to fetch the engine. A Mac has most of it, but can keep us waiting for minutes.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -40,7 +40,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install webkit
+      - run: npx playwright install --with-deps webkit
       - run: npm run play:safari
 
   test-app: # With groups of its own, and pretend friends in them. Nothing there reaches the real ones.
