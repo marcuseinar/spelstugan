@@ -8,7 +8,7 @@ import { MiniMountain, Mountain, ropeOf } from './Mountain';
 import { Safely } from './Safely';
 import type { Beat, Place } from './show';
 import type { GroupState } from './state';
-import { MiniWorld, trainOf, Travellers, World } from './World';
+import { MiniWorld, paintOf, Travellers, World } from './World';
 
 export interface BoardProps {
   readonly game: Game;
@@ -66,7 +66,7 @@ interface Look {
 const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured, questionOf },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
-  rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: trainOf },
+  rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: paintOf },
 };
 
 export function Board(props: BoardProps) {

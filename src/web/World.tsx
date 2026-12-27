@@ -1,24 +1,23 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { useRef } from 'react';
 import { isPlayer, playerOf } from '../shared/game';
 import type { Rails } from '../shared/rails';
-import { choicesIn, isMade, nameOfTrack, railsAt, totalOf, trackOf } from '../shared/rails';
+import { choicesIn, isMade, nameOfTrack, railsAt, scoresIn, trackOf } from '../shared/rails';
 import type { City, Color, Track } from '../shared/world';
 import { CITIES, TRACKS, TRIPS } from '../shared/world';
 import { Face, handingOut, initial } from './art';
 import type { BoardProps, MiniBoardProps } from './Board';
-import { Wagon } from './fluent';
 import land from './land.svg';
 import { PLACES, SPACES } from './places';
 import { memberWith, nameFor } from './state';
 
-/** The colour of a line, and of the wagons that pay for it. */
+/** The colour of a free track, and of the wagons that pay for it. */
 export const PAINT: Readonly<Record<Color, string>> = { red: '#c62f2a', yellow: '#f4c420', green: '#4bb37c', blue: '#2459ad', black: '#22282c', white: '#ffffff' };
 
 // They stand out from each other and from the sea, also for someone who is colour-blind, and none looks like the orange of your turn.
 const [VIOLET, PINK, BROWN, OLIVE] = ['#6a3fb5', '#cf4488', '#7a4a1e', '#8a8d00'] as const;
-/** The colour of someone's trains. */
-export const trainOf = handingOut([VIOLET, PINK, BROWN, OLIVE], [OLIVE, PINK, VIOLET, BROWN, OLIVE, PINK, VIOLET, BROWN]);
+/** The colour of someone's tracks. */
+export const paintOf = handingOut([VIOLET, PINK, BROWN, OLIVE], [OLIVE, PINK, VIOLET, BROWN, OLIVE, PINK, VIOLET, BROWN]);
 
 /** Whose cards and trips you see: your own, or those of a friend you picked once the game is over. Nobody's while you only watch. */
 export function shownIn({ seats }: Rails, you: number, picked: string | null): number | null {
@@ -37,8 +36,7 @@ const endsOf = (trip: number): readonly City[] => TRIPS[trip]!.slice(0, 2) as Ci
 // ---- The map -------------------------------------------------------------------
 
 const [WIDE, HIGH] = [400, 324];
-const THICK = 9.2;
-const NEAR = 20; // How far from a line a finger may land.
+const NEAR = 20; // How far from a track a finger may land.
 const ON_CITY = 11;
 
 /** Straight from one city to the other, or over the edge of the map, where it shows on both sides. */
@@ -49,33 +47,27 @@ function threadOf([from, to, , , crosses]: Track): string {
 }
 const THREADS = TRACKS.map(threadOf).join('');
 
-/** The same thing in every space of a line, leaning the way it runs. */
-function InSpaces({ track, each }: { track: number; each: (long: number, space: number) => ReactNode }) {
+/** A track that nobody has laid yet: one dash for each space, in the colour of its cards. They are pale while others are for you to lay and this one isn't. */
+function Free({ track, isPale }: { track: number; isPale: boolean }) {
   const [long, lean, ...middles] = SPACES[track]!;
-  return middles.map(([x, y], space) => <g key={space} transform={`translate(${x} ${y}) rotate(${lean})`}>{each(long, space)}</g>);
+  const width = long - 3.6;
+  return middles.map(([x, y], space) => <rect key={space} className={isPale ? 'pale' : undefined} transform={`translate(${x} ${y}) rotate(${lean})`} x={-width / 2} y="-2.8" width={width} height="5.6" rx="2.2" fill={PAINT[TRACKS[track]![2]]} />);
 }
 
-const Box = ({ long, more = 0, ...rest }: { long: number; more?: number } & React.ComponentProps<'rect'>) => (
-  <rect x={-(long + more) / 2} y={-(THICK + more) / 2} width={long + more} height={THICK + more} rx={2.6 + more / 3} {...rest} />
-);
-
-/** A row of someone's wagons, with their letter on the one in the middle. They arrive one after another. */
-function Train({ track, color, letter, arrives }: { track: number; color: string; letter: string; arrives: number | null }) {
-  const middle = TRACKS[track]![3] >> 1;
+/** A track that someone laid: all in one piece, in their colour and with their letter. A new one grows from city to city. */
+function Laid({ track, color, letter, arrives }: { track: number; color: string; letter: string; arrives: number | null }) {
+  const [thread, [, , ...middles], spaces] = [threadOf(TRACKS[track]!), SPACES[track]!, TRACKS[track]![3]];
+  const [x, y] = middles[spaces >> 1]!;
   return (
-    <InSpaces
-      track={track}
-      each={(long, space) => (
-        <g className={arrives === null ? undefined : 'arrives'} style={arrives === null ? undefined : { animationDelay: `${arrives * 400 + space * 90}ms` }}>
-          <Box long={long} more={1.4} fill={color} stroke="#fff" strokeWidth="1.3" />
-          {space === middle ? <text className="letter" y="2.9">{letter}</text> : [2.6 - long / 2, 1.2].map((x) => <rect key={x} x={x} y="-2" width={long / 2 - 3.8} height="3.7" rx="0.8" fill="#ffe9a0" />)}
-        </g>
-      )}
-    />
+    <g className={arrives === null ? 'laid' : 'laid arrives'} style={{ color, '--after': `${(arrives ?? 0) * 500}ms` } as CSSProperties}>
+      <path className="bed" d={thread} pathLength="1" />
+      <path d={thread} pathLength="1" />
+      <g className="whose"><circle cx={x} cy={y} r="6.4" /><text x={x} y={y + 2.9}>{letter}</text></g>
+    </g>
   );
 }
 
-/** What a tap on the map means: your trip to that city, or else the nearest line. Tapping it again leads to your next trip there, and then puts it away. */
+/** What a tap on the map means: your trip to that city, or else the nearest track. Tapping it again leads to your next trip there, and then puts it away. */
 function tapped(x: number, y: number, trips: readonly number[], picked: string | null): string | null {
   const far = ([toX, toY]: readonly [number, number, ...unknown[]]): number => Math.hypot(toX - x, toY - y);
   const here = trips.filter((trip) => endsOf(trip).some((city) => far(PLACES[city]) < ON_CITY));
@@ -85,7 +77,7 @@ function tapped(x: number, y: number, trips: readonly number[], picked: string |
   return distance > NEAR || picked === `lay ${nearest}` ? null : `lay ${nearest}`;
 }
 
-/** The lines you haven't seen arrive yet, in the order they were laid: all that friends laid after your last move, or the one that was just laid. */
+/** The tracks you haven't seen arrive yet, in the order they were laid: all that friends laid after your last move, or the one that was just laid. */
 function arrivingIn({ game, state: { you }, ply, past }: BoardProps): number[] {
   const yours = past || !isPlayer(game, you) ? ply : game.moves.findLastIndex((_, move) => playerOf(game, move) === you) + 1;
   return game.moves.slice(Math.max(0, Math.min(ply - 1, yours)), ply).map(trackOf).filter((track) => track !== null);
@@ -107,8 +99,11 @@ export function World(props: BoardProps) {
   const marks = new Map<City, 'made' | 'to-make'>();
   for (const trip of trips) for (const city of endsOf(trip)) if (marks.get(city) !== 'to-make') marks.set(city, isMade(rails, who!, trip) ? 'made' : 'to-make');
 
+  const canLayAny = [...choices].some((choice) => choice.startsWith('lay'));
+  const inOrder = [...TRACKS.keys()].toSorted((one, other) => Number(one in laid) - Number(other in laid)); // What is laid covers what is free.
+
   const pick = (what: string | null): void => void (choosing || game.ended || onPick?.(what));
-  // Chrome moves the click after a tap to the nearest button, which here is a line. The finger itself landed where it was meant to.
+  // Chrome moves the click after a tap to the nearest button, which here is a track. The finger itself landed where it was meant to.
   const finger = useRef<{ readonly clientX: number; readonly clientY: number } | null>(null);
   const tap = (event: MouseEvent<SVGSVGElement>): void => {
     const { left, top, width } = event.currentTarget.getBoundingClientRect();
@@ -119,8 +114,8 @@ export function World(props: BoardProps) {
   return (
     <svg className={past ? 'world past' : 'world'} viewBox={`0 0 ${WIDE} ${HIGH}`} role="group" aria-label="The map" onPointerDown={({ clientX, clientY }) => void (finger.current = { clientX, clientY })} onClick={tap}>
       <image href={land} width={WIDE} height={HIGH} />
-      <path className="threads" d={THREADS} />
-      {TRACKS.map(([, , color, spaces], track) => {
+      {inOrder.map((track) => {
+        const [, , color, spaces] = TRACKS[track]!;
         const owner = laid[track];
         const [isPicked, canLay] = [picked === `lay ${track}`, choices.has(`lay ${track}`)];
         const order = arriving.indexOf(track);
@@ -138,12 +133,8 @@ export function World(props: BoardProps) {
               pick(isPicked ? null : `lay ${track}`);
             }}
           >
-            {(isPicked || canLay) && [6.6, 4.4].map((more) => <InSpaces key={more} track={track} each={(long) => <Box long={long} more={more} className={more > 5 ? 'edge' : 'frame'} />} />)}
-            {owner === undefined ? (
-              <InSpaces track={track} each={(long) => <Box long={long} className="space" fill={PAINT[color]} />} />
-            ) : (
-              <Train track={track} color={trainOf(game.players, owner)!} letter={initial(memberWith(state, owner)?.name)} arrives={order < 0 ? null : order} />
-            )}
+            <path className="glow" d={threadOf(TRACKS[track]!)} />
+            {owner === undefined ? <Free track={track} isPale={canLayAny && !canLay && !isPicked} /> : <Laid track={track} color={paintOf(game.players, owner)!} letter={initial(memberWith(state, owner)?.name)} arrives={order < 0 ? null : order} />}
           </g>
         );
       })}
@@ -172,7 +163,7 @@ export function MiniWorld({ game }: MiniBoardProps) {
     <svg className="mini-board world" aria-hidden="true" viewBox={`${(WIDE - HIGH) / 2} 0 ${HIGH} ${HIGH}`}>
       <image href={land} width={WIDE} height={HIGH} />
       <path className="threads" d={THREADS} />
-      {Object.entries(laid).map(([track, player]) => <path key={track} d={threadOf(TRACKS[Number(track)]!)} stroke={trainOf(game.players, player)} />)}
+      {Object.entries(laid).map(([track, player]) => <path key={track} d={threadOf(TRACKS[Number(track)]!)} stroke={paintOf(game.players, player)} />)}
     </svg>
   );
 }
@@ -188,25 +179,25 @@ export function Travellers({ game, state, ply, past, onMove, picked = null, onPi
   return (
     <ul className="travellers">
       {game.players.map((player) => {
-        const { wagons, points, cards, trips } = rails.seats[player]!;
-        const total = isOver && !past ? totalOf(rails, player) : points;
+        const { pieces, points, cards, trips } = rails.seats[player]!;
+        const total = isOver && !past ? scoresIn(rails)[player]!.total : points;
         const isPicked = isOver ? who === player : picked === `friend ${player}`;
-        const [color, isTurn] = [trainOf(game.players, player)!, player === rails.player && (past || !isOver)];
+        const [color, isTurn] = [paintOf(game.players, player)!, player === rails.player && (past || !isOver)];
         return (
           <li key={player} className={rails.gone.includes(player) ? 'gone' : undefined}>
             <button
               type="button"
               className={isTurn ? 'turn' : undefined}
               aria-pressed={isPicked}
-              aria-label={`${nameFor(state, player)}: ${total} points, ${wagons} wagons left, ${cards} cards, ${trips} trips`}
+              aria-label={`${nameFor(state, player)}: ${total} points, ${pieces} pieces of track left, ${cards} cards, ${trips} trips`}
               onClick={() => choosing || onPick?.(isPicked ? null : `friend ${player}`)}
             >
               <strong>
                 <Face member={memberWith(state, player)} size="tiny" color={color} look={state.online.includes(player) && player !== state.you ? 'lit' : 'plain'} />
                 <span>{nameFor(state, player)}</span>
-                <b>{total}</b>
+                <b>{String(total).replace('-', '−')}</b>
               </strong>
-              <span><i><Wagon color={color} />{wagons}</i><i><Cards />{cards}</i><i><Trips />{trips}</i></span>
+              <span><i><b className="rail" style={{ background: color }} />{pieces}</i><i><Cards />{cards}</i><i><Trips />{trips}</i></span>
             </button>
           </li>
         );

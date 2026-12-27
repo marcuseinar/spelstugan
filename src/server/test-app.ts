@@ -31,13 +31,13 @@ const CHOICES: Readonly<Record<Kind, (game: Game) => readonly string[]>> = {
     if (game.dice) return pairingsFor(now, game.dice).flatMap(({ choices }) => choices.map((trails) => trails.join(' ')));
     return Object.keys(now.climbing).length > 0 ? ['roll', 'anchor'] : ['roll'];
   },
-  /** By chance alone they would never get far, so here they save up for long lines. */
+  /** By chance alone they would never get far, so here they save up for long tracks. */
   rails(game) {
     const now = railsAt(game, game.moves.length);
-    const { wagons, cards } = now.seats[now.player]!;
+    const { pieces, cards } = now.seats[now.player]!;
     const choices = choicesIn(now).filter((choice) => choice !== 'ask');
     const spacesOf = (choice: string): number => TRACKS[Number(choice.slice(4))]![3];
-    const long = choices.filter((choice) => choice.startsWith('lay') && (spacesOf(choice) > 2 || wagons < 6 || cards > 9));
+    const long = choices.filter((choice) => choice.startsWith('lay') && (spacesOf(choice) > 2 || pieces < 6 || cards > 9));
     return long.length > 0 ? long : choices.filter((choice) => !choice.startsWith('lay'));
   },
 };

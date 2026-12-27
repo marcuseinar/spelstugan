@@ -28,10 +28,12 @@ const CLIMBED = ['6 8/2435', 'anchored', '7 7/3434', 'anchored', '6 8/2435', '7/
 const HALFWAY = ['6 6/3333', '8 8/4444', '8 8/4435', 'anchored', '7 7/3434', '7 7/3434', 'anchored', '6 6/3333', '6 6/3333', '8 8/4444', 'anchored', '6 7/2434', 'anchored', '5 5/2323', '7 7/3434', 'anchored', '6 8/2435', 'anchored'];
 const NEARLY_UP = [...Array<string>(4).fill('7 7/3434'), '4 7/1334', '4 4/2222', 'anchored', '6 6/3333', 'anchored', '4 4/2222'];
 
-// A made-up game where the reader has just the cards that it takes to go around the world.
-const TICKETS = 'green red blue white yellow/green green engine yellow yellow yellow yellow yellow yellow blue blue red red white white black black:8 16 11/black black black black black green green green blue blue blue blue blue blue white:22 1 35';
-const ABROAD = ['kept 2/8 11', '27/2 1', '39/4 0', 'kept 2/22 1', '41/4 0', '33/3 0'];
-const HALF_AROUND = [...ABROAD, '2/1 0', '21/2 0', '19/2 0', '4/1 0', '7/1 0', '17/2 0', '13/1 0', '44/4 0'];
+// A made-up game where the reader has just the cards that it takes to go from San Francisco to Honolulu the long way.
+const HANDS = '/green green engine yellow yellow yellow yellow yellow yellow blue blue red red white white black black:8 16 11/black black black black black green green green blue blue blue blue blue blue white:22 1 35';
+const TICKETS = `green red blue white yellow${HANDS}`;
+const SET_OUT = ['kept 2/8 11', '27/2 1', 'kept 2/22 1', '41/4 0'];
+const IN_ISTANBUL = [...SET_OUT, '39/4 0', '33/3 0', '2/1 0', '19/2 0'];
+const IN_TOKYO = [...IN_ISTANBUL, '21/2 0', '4/1 0', '7/1 0', '13/1 0'];
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
 
@@ -71,38 +73,45 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
     name: 'Tågluff',
     rules: [
       {
-        title: 'Two things a turn',
-        text: 'Each of them can be to take two cards: open ones, or from the pile where nobody else sees what you get. An open engine counts as both.',
+        title: 'One thing a turn',
+        text: 'Take two cards, lay one track, or ask for new trips. A card is an open one, or comes from the pile where nobody else sees it. An open engine counts as both.',
         start: TICKETS,
-        before: ABROAD,
+        before: SET_OUT,
         then: ['red 1/green', 'pile/white'],
       },
       {
-        title: 'Lay lines',
-        text: 'Or you lay a line. It costs as many cards as it has spaces, in its colour, and an engine goes with any colour. Long lines give more points.',
+        title: 'Lay a track',
+        text: 'It costs as many cards as it has spaces, in its colour, and an engine goes with any colour. One to five spaces give 1, 2, 4, 7 and 10 points.',
         start: TICKETS,
-        before: ABROAD.slice(0, 1),
-        then: ABROAD.slice(1, 3),
+        before: SET_OUT.slice(0, 1),
+        then: SET_OUT.slice(1, 2),
       },
       {
         title: 'Make your trips',
-        text: 'Only you know your trips. If your lines link the two cities when the game is over, you get the points. If they don’t, you lose as many. Asking for new trips is also one of your two things.',
+        text: 'Only you know your trips. If your tracks link the two cities when the game is over, you get the points. If they don’t, you lose as many. Of three new trips, you keep at least one.',
         start: TICKETS,
-        before: [...ABROAD, '2/1 0'],
+        before: IN_ISTANBUL,
         then: ['21/2 0'],
       },
       {
-        title: 'Around the world',
-        text: 'The first whose lines go all the way around gets 20 points.',
+        title: 'The longest path',
+        text: 'Whoever can go the longest way along their own tracks when the game is over gets 10 more points. No track counts twice.',
         start: TICKETS,
-        before: HALF_AROUND,
+        before: IN_TOKYO,
         then: ['20/2 0'],
       },
       {
+        title: 'Three engines',
+        text: 'When three of the open cards are engines, all five make way for new ones.',
+        start: `green engine blue engine yellow${HANDS}`,
+        before: SET_OUT,
+        then: ['blue 2/engine red white green yellow black', 'white 1/blue'],
+      },
+      {
         title: 'The last round',
-        text: 'Once someone has two wagons left, or fewer, everyone gets one more turn after that round. Then all trips are opened, and the most points win.',
+        text: 'Once someone has two pieces of track left, or fewer, everyone gets one more turn. Then all trips are opened, and the most points win.',
         start: TICKETS,
-        before: [...HALF_AROUND, '20/2 0'],
+        before: [...IN_TOKYO, '20/2 0', '44/4 0', '17/2 0', 'green 0/red', 'pile/blue'],
         then: ['14/2 0'],
       },
     ],

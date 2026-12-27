@@ -148,7 +148,7 @@ describe('being told that it is your turn', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0); // Anna goes first, and every card is red.
     anna.send({ type: 'new-game', kind: 'rails', against: [BO] });
     const { id: channel } = (await anna.next('channel')).channel;
-    for (const [ply, move] of ['keep 0 1', 'take', 'take', 'take', 'take'].entries()) {
+    for (const [ply, move] of ['keep 0 1', 'take', 'take'].entries()) {
       expect(sent).toHaveLength(0);
       anna.send({ type: 'move', channel, ply, move });
       await anna.next('game');

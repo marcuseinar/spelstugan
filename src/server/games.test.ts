@@ -232,7 +232,7 @@ describe('a game with secrets', () => {
       if (index + 1 === first) expect(moves).toEqual([expect.stringMatching(/^kept 2\/\d+ \d+$/), expect.stringMatching(/^pile\/\w+$/)]);
       else expect(moves).toEqual(['kept 2', 'pile']);
     }
-    const wagon = dealt[0]!.start!.split(' ').findIndex((card) => card !== 'engine'); // An engine can't be the second card.
+    const wagon = dealt[0]!.start!.split('/')[0]!.split(' ').slice(-5).findIndex((card) => card !== 'engine'); // An engine can't be the second card.
     const taken = (await plays(2, `take ${wagon}`)).map(({ moves }) => moves[2]);
     expect(new Set(taken).size).toBe(1); // What lies open is no secret.
   });

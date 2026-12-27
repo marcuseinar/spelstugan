@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { playerOf, roundOf } from '../shared/game';
-import type { Card } from '../shared/rails';
-import { AROUND, cardOf, choicesIn, isMade, nameOfTrack, POINTS, priceOf, railsAt, totalOf } from '../shared/rails';
+import type { Card, Score } from '../shared/rails';
+import { cardOf, choicesIn, isMade, nameOfTrack, POINTS, priceOf, railsAt, scoresIn } from '../shared/rails';
 import type { Color } from '../shared/world';
 import { COLORS, TRACKS, TRIPS } from '../shared/world';
 import type { BoardProps } from './Board';
@@ -22,7 +22,7 @@ export function RailsControls({ game, state, ply, past, onMove, picked = null, o
   const rails = railsAt(game, ply);
   const { open, player, seats } = rails;
   const who = shownIn(rails, state.you, picked);
-  const { hand, kept, points: forLines } = seats[who ?? player]!;
+  const { hand, kept } = seats[who ?? player]!;
   const { offered } = seats[player]!;
   const choices = new Set(onMove ? choicesIn(rails) : []);
   const isOver = game.ended !== null && !past;
@@ -35,7 +35,7 @@ export function RailsControls({ game, state, ply, past, onMove, picked = null, o
       ) : (
         !isOver && (
           <div className={onMove || past || who === null ? 'market' : 'market waits'} role="group" aria-label="On the table">
-            {open.map((card, place) => (
+            {open.map((card, place) => card === null ? <span key={place} /> : (
               <button key={`${place} ${card}`} type="button" disabled={!choices.has(`take ${place}`)} aria-label={`Take ${card === 'engine' ? 'an engine' : `a ${card} card`}`} onClick={() => onMove?.(`take ${place}`)}><Picture of={card} /></button>
             ))}
             <button type="button" className="pile" disabled={!choices.has('take')} aria-label="Take a card from the pile" onClick={() => onMove?.('take')}>?</button>
@@ -46,9 +46,7 @@ export function RailsControls({ game, state, ply, past, onMove, picked = null, o
       {who !== null && hand && kept && (
         <div className="kept">
           {isOver ? (
-            <p className="tally">
-              <strong>{nameFor(state, who)}</strong> got {forLines - (rails.around === who ? AROUND : 0)} for lines{rails.around === who && `, ${AROUND} for going around the world`} and {signed(totalOf(rails, who) - forLines)} for trips
-            </p>
+            <Tally name={nameFor(state, who)} score={scoresIn(rails)[who]!} />
           ) : (
             <ul className="hand" aria-label={who === state.you ? 'Your hand' : `${nameFor(state, who)}'s hand`}>
               {(['engine', ...COLORS] as const).map((card) => (
@@ -72,6 +70,11 @@ export function RailsControls({ game, state, ply, past, onMove, picked = null, o
     </>
   );
 }
+
+/** What someone got their points for, once the game is over. */
+const Tally = ({ name, score: { tracks, longest, trips } }: { name: string; score: Score }) => (
+  <p className="tally"><strong>{name}</strong> got {tracks} for tracks{longest > 0 && `, ${longest} for the longest path`} and {signed(trips)} for trips</p>
+);
 
 /** The trips you may choose from. The ones you tap show on the map. */
 function Offer({ offered, chosen, onChoose }: { offered: readonly number[]; chosen: readonly number[]; onChoose: (places: number[]) => void }) {
@@ -115,33 +118,33 @@ function wordsAbout({ game, state, ply, past, onMove }: BoardProps, picked: stri
   const { half, laid, seats } = rails;
   const [what, first] = picked.split(' ') as [string, string?];
   const number = Number(first);
-  if (what === 'ask') return ['You are offered three new trips, and have to keep at least one.', 'Ask'];
+  if (what === 'ask') return ['It takes your turn: you are offered three new trips, and have to keep at least one.', 'Ask'];
   if (what === 'keep') {
     return ["Nobody else sees them. If you don't make a trip, you lose its points.", `Keep ${keeping(picked).length}`];
   }
   if (what === 'friend') {
-    const { wagons, cards: inHand, trips } = seats[number]!;
-    return [<><strong>{nameFor(state, number)}</strong>: {wagons} wagons left, {inHand} card{inHand === 1 ? '' : 's'} and {trips} secret trip{trips === 1 ? '' : 's'}.</>];
+    const { pieces, cards: inHand, trips } = seats[number]!;
+    return [<><strong>{nameFor(state, number)}</strong>: {pieces} piece{pieces === 1 ? '' : 's'} of track left, {inHand} card{inHand === 1 ? '' : 's'} and {trips} secret trip{trips === 1 ? '' : 's'}.</>];
   }
   if (what === 'trip') {
     const [from, to, worth] = TRIPS[number]!;
     const name = <strong>{from}–{to}</strong>;
-    return [isMade(rails, state.you, number) ? <>{name} is done. It gives {points(worth)} in the end.</> : <>{name} gives {points(worth)} if your lines link them, or −{worth} if not.</>];
+    return [isMade(rails, state.you, number) ? <>{name} is done. It gives {points(worth)} in the end.</> : <>{name} gives {points(worth)} if your tracks link them, or −{worth} if not.</>];
   }
 
-  const line = TRACKS[number]!;
-  const [, , color, spaces] = line;
+  const track = TRACKS[number]!;
+  const [, , color, spaces] = track;
   const name = <strong>{nameOfTrack(number)}</strong>;
   const owner = laid[number];
-  if (owner !== undefined) return [<>{name} is {owner === state.you ? 'your' : `${nameFor(state, owner)}'s`} line.</>];
+  if (owner !== undefined) return [<>{name} is {owner === state.you ? 'your' : `${nameFor(state, owner)}'s`} track.</>];
   const costs = <>{name} costs {cards(spaces, color)} and gives {points(POINTS[spaces]!)}.</>;
-  const { hand = null, wagons = 0 } = seats[state.you] ?? {};
+  const { hand = null, pieces = 0 } = seats[state.you] ?? {};
   if (!hand || past) return [costs];
-  if (wagons < spaces) return [<>{name} takes {spaces} wagons. You have {wagons} left.</>];
-  const price = priceOf(hand, line);
+  if (pieces < spaces) return [<>{name} takes {spaces} pieces of track. You have {pieces} left.</>];
+  const price = priceOf(hand, track);
   if (!price) return [<>{costs} You need {spaces - hand[color] - hand.engine} more.</>];
   if (!onMove) return [<>{costs} You have the cards.</>];
-  if (half) return [<>{costs} Take your second card first.</>];
+  if (half) return [<>{costs} You can lay it next turn.</>];
   const pay = [price[0] > 0 && cards(price[0], color), price[1] > 0 && cards(price[1], 'engine')].filter(Boolean).join(' and ');
   return [<>{name} gives {points(POINTS[spaces]!)}. You pay {pay}.</>, 'Lay it'];
 }

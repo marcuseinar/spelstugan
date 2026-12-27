@@ -164,20 +164,23 @@ test('two friends travel by train, and only see what the other has when it is ov
     await tap(phone, 'Take a card from the pile');
     await reads(phone, 'Take one more card');
     await tap(phone, 'Take a card from the pile');
-    await reads(phone, 'One more thing to do');
-    await phone.locator('.track[tabindex="0"][aria-label*=", 1 "]').first().tap(); // Every colour has a line with a single space.
-    await tap(phone, 'Lay it');
     await expect(phone.getByText('Your turn')).toBeHidden();
   }
+  for (const phone of [first, second]) {
+    await reads(phone, 'Your turn');
+    await phone.locator('.track[tabindex="0"][aria-label*=", 1 "]').first().tap(); // Every colour has a track with a single space.
+    await tap(phone, 'Lay it');
+    await expect(phone.getByText('Your turn')).toBeHidden(); // One track is a whole turn.
+  }
   await reads(first, 'Your turn');
-  await expect(second.getByRole('button', { name: friend })).toHaveAccessibleName(/: 1 points, 17 wagons left, 5 cards, 2 trips$/);
+  await expect(second.getByRole('button', { name: friend })).toHaveAccessibleName(/: 1 points, 17 pieces of track left, 5 cards, 2 trips$/);
   await second.getByRole('button', { name: friend }).tap();
   await expect(second.getByLabel('Your hand')).toBeVisible();
 
   await giveUp(first);
   await reads(second, 'You won as the last one travelling');
   await second.getByRole('button', { name: friend }).tap();
-  await reads(second, /(Anna|Bo) got 1 for lines/);
+  await reads(second, /(Anna|Bo) got 1 for tracks/);
   await expect(tripsOf(second)).toHaveCount(2);
 
   expect(errors).toEqual([]);

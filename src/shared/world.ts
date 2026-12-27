@@ -1,6 +1,6 @@
 /**
- * The world that trains cross: its cities, the lines between them, and the trips someone can be given.
- * Games refer to lines and trips by their place in these lists. So add only at the end, and change nothing that is already there.
+ * The world that trains cross: its cities, the tracks between them, and the trips someone can be given.
+ * Games refer to tracks and trips by their place in these lists. So add only at the end, and change nothing that is already there.
  */
 
 export const COLORS = ['red', 'yellow', 'green', 'blue', 'black', 'white'] as const;
@@ -13,7 +13,7 @@ export const CITIES = [
 ] as const;
 export type City = (typeof CITIES)[number];
 
-/** A line between two cities, which costs as many cards of its colour as it has spaces. */
+/** A track between two cities, which costs as many cards of its colour as it has spaces. */
 export type Track = readonly [from: City, to: City, color: Color, spaces: number, crosses?: 'over the edge'];
 
 /** Those that go over the edge go west from the first city, off the left side of the map and in from the right: the world is round. */

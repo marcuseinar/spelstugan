@@ -1,6 +1,6 @@
 import type { City } from '../shared/world';
 
-// Where everything is on the map, which is 400 wide. Moved apart by a script until no name hid a line.
+// Where everything is on the map, which is 400 wide. Moved apart by a script until no name hid a track.
 
 /** The middle of each city, and where the middle of its name goes. */
 export const PLACES: Readonly<Record<City, readonly [x: number, y: number, nameX: number, nameY: number]>> = {
@@ -30,7 +30,7 @@ export const PLACES: Readonly<Record<City, readonly [x: number, y: number, nameX
   Honolulu: [18, 166.1, 46.5, 177.2],
 };
 
-/** The spaces of each line, in the order of TRACKS: how long they are, how much they lean, and the middle of each. */
+/** The spaces of each track, in the order of TRACKS: how long they are, how much they lean, and the middle of each. */
 export const SPACES: readonly (readonly [long: number, lean: number, ...at: (readonly [x: number, y: number])[]])[] = [
   [18.9, -75.4, [260.3, 114.3]],
   [18.6, -1.2, [358, 282.1]],
