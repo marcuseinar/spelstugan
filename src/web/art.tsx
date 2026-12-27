@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Member } from '../shared/protocol';
 
 const COLORS = ['#0F6E6E', '#8A2F7A', '#2456C7', '#9A4A12', '#4B6B1E', '#A32A4B', '#5A44B0', '#3B5A78'];
@@ -8,10 +9,25 @@ export const initial = (name: string | null | undefined): string => Array.from(n
 
 export const colorOf = (member: Member | undefined): string => (member?.name ? COLORS[member.id % COLORS.length]! : '#6B7076');
 
-/** A friend's window in the cottage: lit while they are here, dark while they are away. Plain where neither matters. */
-export function Face({ member, look = 'plain', size = 'medium', color = colorOf(member) }: { member: Member | undefined; look?: 'lit' | 'dark' | 'plain'; size?: 'tiny' | 'small' | 'medium' | 'large'; color?: string | undefined }) {
+interface FaceProps {
+  readonly member: Member | undefined;
+  readonly look?: 'lit' | 'dark' | 'plain';
+  readonly size?: 'tiny' | 'small' | 'medium' | 'large' | 'huge';
+  /** Their colour in a game, which also frames their picture. */
+  readonly color?: string | undefined;
+}
+
+/** A friend's window in the cottage: lit while they are here, dark while they are away. Plain where neither matters. Shows their picture, or else their letter. */
+export function Face({ member, look = 'plain', size = 'medium', color }: FaceProps) {
+  const [missing, setMissing] = useState<string | null>(null);
+  const picture = member?.picture;
+  const style = { '--face': color ?? colorOf(member) } as React.CSSProperties;
+  // At its smallest a picture is only a smudge, and the letter isn't.
+  if (picture && picture !== missing && size !== 'tiny') {
+    return <img src={picture} alt="" draggable={false} className={`face ${look} ${size}${color ? ' framed' : ''}`} style={style} onError={() => setMissing(picture)} />;
+  }
   return (
-    <span className={`face ${look} ${size}`} aria-hidden="true" style={{ '--face': color } as React.CSSProperties}>
+    <span className={`face ${look} ${size}`} aria-hidden="true" style={style}>
       {initial(member?.name) || '–'}
     </span>
   );

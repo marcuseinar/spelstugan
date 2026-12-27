@@ -1,8 +1,8 @@
 // Pretend friends, for the scripts that use a running copy of the app. BASE says where it runs.
 export const BASE = new URL(process.env.BASE).origin;
 
-export const post = async (path, body) => {
-  const response = await fetch(`${BASE}/api/groups${path}`, { method: 'POST', headers: { origin: BASE }, body: JSON.stringify(body) });
+export const post = async (path, body, cookie = '') => {
+  const response = await fetch(`${BASE}/api/groups${path}`, { method: 'POST', headers: { origin: BASE, cookie }, body: JSON.stringify(body) });
   if (!response.ok) throw new Error(`${path || '/'} answered ${response.status}: ${await response.text()}`);
   return { ...(await response.json()), cookie: response.headers.get('set-cookie')?.split(';')[0] };
 };

@@ -3,12 +3,14 @@ import type { Game, Kind } from './game';
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says, or should look new right away. It then fetches the new one by itself. */
-export const VERSION = 7;
+export const VERSION = 8;
 
 export interface Member {
   readonly id: number;
   /** Null once they have left: their name is deleted, their id stays on old messages. */
   readonly name: string | null;
+  /** Where their picture is, if they have one. Only friends in the group are told. */
+  readonly picture?: string | null;
 }
 
 /** Who may rename the group, remove people and replace the invite link. */

@@ -51,6 +51,7 @@ const MIGRATIONS = [
   `UPDATE games SET game = json_set(game, '$.kind', 'chess', '$.players', json_array(json_extract(game, '$.white'), json_extract(game, '$.black')))
    WHERE json_extract(game, '$.players') IS NULL;`,
   `ALTER TABLE messages ADD COLUMN spot TEXT;`,
+  `CREATE TABLE pictures (member INTEGER PRIMARY KEY, address TEXT NOT NULL, jpeg BLOB NOT NULL);`,
 ];
 
 /** What a table is called while this version can't follow its game. Its chat goes on. */
@@ -156,6 +157,25 @@ export class Group extends DurableObject<Env> {
       'INSERT OR REPLACE INTO devices (endpoint, login, member, keys, home, turns, messages) VALUES (?, ?, ?, ?, ?, ?, ?)',
       address.endpoint, login, member, JSON.stringify(address.keys), home, Number(turns), Number(messages),
     );
+  }
+
+  /** Shows the others what you look like, or with null only your letter again. */
+  async setPicture(jpeg: ArrayBuffer | null, address: string, token: string): Promise<void> {
+    const member = await this.memberWith(token);
+    if (member === null) return;
+    if (jpeg === null) this.sql.exec('DELETE FROM pictures WHERE member = ?', member);
+    else this.sql.exec('INSERT OR REPLACE INTO pictures (member, address, jpeg) VALUES (?, ?, ?)', member, address, jpeg);
+    this.broadcast({ type: 'member', member: { id: member, name: this.nameOf(member), picture: jpeg && address } });
+  }
+
+  /** Your own picture, to bring along to another group. */
+  async pictureOf(token: string): Promise<ArrayBuffer | null> {
+    return this.pictureWhere('member = ?', await this.memberWith(token));
+  }
+
+  /** Anyone's picture, but only for someone who is in the group. */
+  async pictureAt(address: string, token: string): Promise<ArrayBuffer | null> {
+    return (await this.memberWith(token)) === null ? null : this.pictureWhere('address = ?', address);
   }
 
   // ---- Live connection --------------------------------------------------
@@ -401,11 +421,11 @@ export class Group extends DurableObject<Env> {
     if (this.present().length === 0) await this.ctx.storage.deleteAll();
   }
 
-  /** Forgets someone's name and every way they had in. What they wrote stays. */
+  /** Forgets someone's name, picture and every way they had in. What they wrote stays. */
   private letGo(member: number, why: number): void {
     for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
     this.sql.exec('UPDATE members SET name = NULL, manages = 0 WHERE id = ?', member);
-    for (const table of ['logins', 'device_codes', 'reads', 'devices']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
+    for (const table of ['logins', 'device_codes', 'reads', 'devices', 'pictures']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
     for (const socket of this.ctx.getWebSockets()) {
       if (this.memberOn(socket) === member) socket.close(why);
     }
@@ -492,7 +512,9 @@ export class Group extends DurableObject<Env> {
       you: member,
       ...this.about(),
       ...this.roles(),
-      members: this.sql.exec<{ id: number; name: string | null }>('SELECT id, name FROM members ORDER BY id').toArray(),
+      members: this.sql
+        .exec<{ id: number; name: string | null; picture: string | null }>('SELECT id, name, address AS picture FROM members LEFT JOIN pictures ON member = id ORDER BY id')
+        .toArray(),
       channels: this.channelsFor(member),
       online: this.online(),
     };
@@ -550,6 +572,10 @@ export class Group extends DurableObject<Env> {
   /** The people here now, without those who have left. */
   private present(): Member[] {
     return this.sql.exec<{ id: number; name: string }>('SELECT id, name FROM members WHERE name IS NOT NULL').toArray();
+  }
+
+  private pictureWhere(condition: string, value: SqlStorageValue): ArrayBuffer | null {
+    return this.sql.exec<{ jpeg: ArrayBuffer }>(`SELECT jpeg FROM pictures WHERE ${condition}`, value).toArray()[0]?.jpeg ?? null;
   }
 
   private isIn(member: number): boolean {

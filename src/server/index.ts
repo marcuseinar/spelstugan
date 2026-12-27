@@ -1,6 +1,6 @@
 import { LIMITS } from '../shared/protocol';
 import type { Entry, Group } from './group';
-import { cleanLine } from './input';
+import { cleanLine, parsePicture } from './input';
 import { parseAddress } from './push';
 import { randomCode } from './secrets';
 
@@ -14,15 +14,22 @@ export interface Env {
 }
 
 const GROUP_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/(invite|join|device|live)$/;
+const PICTURE_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/pictures\/[a-z0-9]{16}$/;
 const LOGIN_COOKIE = /(?:^|;\s*)__Host-login-([a-z0-9]{12})=([a-z0-9]{32})(?=;|$)/g;
 const LOGIN_LIFETIME = 400 * 24 * 60 * 60; // the longest a browser will keep a cookie
 const LARGEST_BODY = 2000;
+const LARGEST_PICTURE = 100_000; // most take 10 to 20 thousand characters (see Picture.tsx)
+const PICTURE_LIFETIME = 30 * 24 * 60 * 60; // on a friend's device. A new picture gets a new address.
 const MOST_GROUPS = 40; // a free Worker may ask 50 others per request
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // Everything here changes something or opens a live connection, so only our own pages may ask.
+    // A page doesn't say where it comes from when it asks for a picture. The login does: a browser only sends that from our own pages.
+    const [, home] = PICTURE_ROUTE.exec(url.pathname) ?? [];
+    if (home !== undefined && request.method === 'GET') return showPicture(request, env, home, url.pathname);
+
+    // Everything else changes something or opens a live connection, so only our own pages may ask.
     if (request.headers.get('origin') !== url.origin) return problem(403, 'Open the app itself to do that.');
 
     if (url.pathname === '/api/groups' && request.method === 'POST') return startGroup(request, env);
@@ -32,6 +39,8 @@ export default {
     if (url.pathname === '/api/groups/mine/codes' && request.method === 'POST') return codesForMine(request, env);
 
     if (url.pathname === '/api/groups/mine/push' && request.method === 'POST') return reachMe(request, env);
+
+    if (url.pathname === '/api/groups/mine/picture' && request.method === 'POST') return changePicture(request, env);
 
     if (url.pathname === '/api/groups/push-key' && request.method === 'POST') {
       return env.PUSH_KEYS ? Response.json({ key: env.PUSH_KEYS.split('.')[0] }) : problem(404, "Notifications don't work here yet.");
@@ -58,7 +67,7 @@ export default {
 
     const name = cleanLine(body?.name, LIMITS.name);
     if (name === null) return problem(400, `Pick a name of up to ${LIMITS.name} characters.`);
-    return signedIn(id, await group.join(code, name));
+    return arrive(request, env, id, await group.join(code, name));
   },
 } satisfies ExportedHandler<Env>;
 
@@ -68,7 +77,7 @@ async function startGroup(request: Request, env: Env): Promise<Response> {
   const name = cleanLine(body?.name, LIMITS.name);
   if (groupName === null || name === null) return problem(400, 'Give the group a name, and yourself one too.');
   const id = randomCode(12);
-  return signedIn(id, await groupWith(env, id).create(groupName, name));
+  return arrive(request, env, id, await groupWith(env, id).create(groupName, name));
 }
 
 /** The groups this browser is signed in to. Logins that no longer work are cleared away. */
@@ -103,6 +112,42 @@ async function reachMe(request: Request, env: Env): Promise<Response> {
   return Response.json({});
 }
 
+async function showPicture(request: Request, env: Env, id: string, address: string): Promise<Response> {
+  const jpeg = await groupWith(env, id).pictureAt(address, loginsOf(request).get(id) ?? '');
+  if (jpeg === null) return problem(404, 'There is no picture here.');
+  return new Response(jpeg, {
+    headers: {
+      'content-type': 'image/jpeg',
+      'cache-control': `private, max-age=${PICTURE_LIFETIME}, immutable`,
+      'x-content-type-options': 'nosniff',
+      'cross-origin-resource-policy': 'same-origin',
+    },
+  });
+}
+
+/** Shows your new picture in every group this browser is signed in to, or takes it away in all of them. */
+async function changePicture(request: Request, env: Env): Promise<Response> {
+  const body = await readBody(request, LARGEST_PICTURE);
+  const jpeg = parsePicture(body?.picture);
+  if (jpeg === null && body?.picture !== null) return problem(400, "That picture can't be used. Try another one.");
+  await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => groupWith(env, id).setPicture(jpeg, newAddressIn(id), login)));
+  return Response.json({});
+}
+
+/** Lets someone in, with the picture they already have in another group. */
+async function arrive(request: Request, env: Env, id: string, entry: Entry): Promise<Response> {
+  if ('token' in entry) await bringPicture(request, env, id, entry.token).catch(() => {}); // They are in, with or without it.
+  return signedIn(id, entry);
+}
+
+async function bringPicture(request: Request, env: Env, id: string, login: string): Promise<void> {
+  const pictures = await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([other, there]) => groupWith(env, other).pictureOf(there)));
+  const jpeg = pictures.find((one) => one !== null);
+  if (jpeg) await groupWith(env, id).setPicture(jpeg, newAddressIn(id), login);
+}
+
+const newAddressIn = (id: string): string => `/api/groups/${id}/pictures/${randomCode(16)}`;
+
 function groupWith(env: Env, id: string): DurableObjectStub<Group> {
   // Local tools can't pin data to a region, so only the deployed app asks for it.
   const groups = env.JURISDICTION ? env.GROUPS.jurisdiction(env.JURISDICTION as DurableObjectJurisdiction) : env.GROUPS;
@@ -124,9 +169,9 @@ function loginsOf(request: Request): Map<string, string> {
   return new Map(Array.from(cookies.matchAll(LOGIN_COOKIE), ([, id, login]) => [id as string, login as string]));
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown> | null> {
+async function readBody(request: Request, largest = LARGEST_BODY): Promise<Record<string, unknown> | null> {
   const raw = await request.text();
-  if (raw.length > LARGEST_BODY) return null;
+  if (raw.length > largest) return null;
   try {
     const body: unknown = JSON.parse(raw);
     return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
