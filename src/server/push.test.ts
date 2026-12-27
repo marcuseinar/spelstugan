@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runDurableObjectAlarm } from 'cloudflare:test';
 import type { Wishes } from '../shared/protocol';
+import type { Time } from '../shared/time';
 import type { Notice } from './push';
-import { annasGroup, post } from './testing';
+import { annasGroup, groupWith, post } from './testing';
 
 const BO = 2;
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -63,9 +65,9 @@ describe('being told that it is your turn', () => {
   async function boIsAway() {
     const group = await annasGroup();
     const { phone: bo, device, reach, look } = await goesAway('Bo', group, {});
-    const start = async (first: 'Anna' | 'Bo') => {
+    const start = async (first: 'Anna' | 'Bo', time?: Time) => {
       vi.spyOn(Math, 'random').mockReturnValue(first === 'Anna' ? 0 : 0.9);
-      group.anna.send({ type: 'new-game', kind: 'chess', against: [BO] });
+      group.anna.send({ type: 'new-game', kind: 'chess', against: [BO], time });
       return (await group.anna.next('channel')).channel.id;
     };
     const annaPlays = async (channel: number, ply: number, move: string) => {
@@ -94,6 +96,36 @@ describe('being told that it is your turn', () => {
     await start('Bo');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(await device.read(sent[0]!.body)).toMatchObject({ title: 'Anna wants to play', body: 'You make the first move · Friday games' });
+  });
+
+  it('reminds you once when little time is left, and says so when you get more', async () => {
+    const { id, anna, device, start } = await boIsAway();
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const channel = await start('Bo', { each: 86_400_000 });
+    const hears = async (count: number) => {
+      await vi.waitFor(() => expect(sent).toHaveLength(count));
+      return device.read(sent.at(-1)!.body);
+    };
+    expect(await hears(1)).toMatchObject({ title: 'Anna wants to play' });
+    now += 16 * 3_600_000;
+    expect(await runDurableObjectAlarm(groupWith(id))).toBe(true);
+    expect(await hears(2)).toMatchObject({ title: '8 hours left to move', body: 'Your turn against Anna · Friday games', navigate: `https://spelstugan.test/g/${id}/${channel}` });
+    now += 9 * 3_600_000;
+    await runDurableObjectAlarm(groupWith(id)); // Nothing for Bo, but Anna may choose now.
+    anna.send({ type: 'more-time', channel });
+    expect(await hears(3)).toMatchObject({ title: 'Your turn against Anna', body: 'Anna gave you more time · Friday games' });
+  });
+
+  it('tells whoever waits that they can choose what happens', async () => {
+    const { id, device, start } = await boIsAway();
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    await start('Anna', { each: 86_400_000 });
+    now += 86_400_000;
+    await runDurableObjectAlarm(groupWith(id));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(await device.read(sent[0]!.body)).toMatchObject({ title: "Anna's time is up", body: 'You choose what happens · Friday games' });
   });
 
   it('waits until a climber has stopped or fallen', async () => {

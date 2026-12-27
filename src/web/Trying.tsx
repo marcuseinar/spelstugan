@@ -3,6 +3,7 @@ import type { Game, Line } from '../shared/game';
 import { nameOf, playerOf, turnOf, withLine } from '../shared/game';
 import { LIMITS } from '../shared/protocol';
 import { Board, Edge, MiniBoard } from './Board';
+import { Clocks } from './Clock';
 import type { Idea } from './line';
 import { endOf, inWords, numbered } from './line';
 import { playLanding } from './sound';
@@ -78,6 +79,7 @@ export function Trying({ state, game, idea, onTry, onShow }: Props) {
         </p>
         <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onTry(null)}>{yours ? 'Make your move' : 'Done'}</button>
       </div>
+      <Clocks state={state} game={game} />
       {moves.length === 0 ? (
         <p className="line quiet">Move pieces for both sides. Only you see it.</p>
       ) : (

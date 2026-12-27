@@ -23,9 +23,8 @@ const CLIMB = [
   '5 5', '5 5', '5', '10 10', '10', '8 8', '8', 'anchored', '5 5', '11 11', '9 9', '9 9', 'anchored', 'fell', '4 4', '4', 'anchored', '8 8', '7 7', '6 8',
 ];
 
-/** Puts a made-up climb on Bo's phone. Returns what makes it go on. */
-async function climb(page, more) {
-  const game = { kind: 'climb', players: [1, 2, 3], ended: null, ...more };
+/** Puts a made-up game on Bo's phone, and waits for what only that game has. Returns what makes it go on. */
+async function pretend(page, game, shows) {
   let phone;
   await page.routeWebSocket(/live/, (app) => {
     phone = app;
@@ -39,11 +38,25 @@ async function climb(page, more) {
     });
   });
   await page.reload();
-  await page.locator('.game .mountain').waitFor();
-  return (...moves) => phone.send(JSON.stringify({ type: 'game', channel: table.id, game: { ...game, moves: [...game.moves, ...moves] } }));
+  await page.locator(shows).waitFor();
+  return (more) => phone.send(JSON.stringify({ type: 'game', channel: table.id, game: { ...game, ...more } }));
 }
+const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  clock: async (page, dark) => {
+    const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];
+    const moves = [...MOVES, 'Nc3'];
+    const goOn = await pretend(page, { ...table.game, moves, time: bonus, left: { 1: 204_000, 2: 251_000 }, since }, '.clocks');
+    goOn({ moves: [...moves, 'Ncb4'], left: { 1: 204_000, 2: 247_000 }, since });
+    await page.locator('.clocks .paid').waitFor();
+    const clocks = await cut(page, page.locator('.clocks'));
+    await page.getByRole('button', { name: 'Back', exact: true }).tap();
+    for (const name of ['New table', 'No time limit', '5 min']) await page.getByRole('button', { name, exact: true }).tap();
+    const [first, last] = [await page.locator('.time-choice h3').last().boundingBox(), await page.getByRole('group', { name: 'Bonus time' }).boundingBox()];
+    const choices = await cut(page, { x: last.x - 12, y: first.y - 4, width: last.width + 24, height: last.y + last.height + 12 - first.y + 4 });
+    return card(clocks, 'left: 24px; width: 352px; top: 26px; padding: 10px 0 0; border-radius: 18px; background: ' + (dark ? '#161d1a' : '#f4f5f1')) + card(choices, 'left: 24px; width: 352px; bottom: 22px; border-radius: 18px');
+  },
   landing: async (page) => {
     await page.goto(`${BASE}/g/${id}`);
     await page.getByRole('button', { name: 'You and this device' }).tap();
@@ -109,10 +122,11 @@ const PICTURES = {
   },
   falling: async (page) => {
     await page.clock.install();
-    const goOn = await climb(page, { moves: [...CLIMB, '7', '6 6', '6'] });
+    const moves = [...CLIMB, '7', '6 6', '6'];
+    const goOn = await climb(page, { moves });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.clock.pauseAt(Date.now() + 5_000);
-    goOn('fell/1121');
+    goOn({ moves: [...moves, 'fell/1121'] });
     await page.locator('.mountain[data-busy]').waitFor();
     await page.clock.runFor(2_080); // In the middle of the fall.
     const { x, y, width } = await page.locator('.game .mountain').boundingBox();

@@ -2,6 +2,8 @@ import type { Kind } from '../shared/game';
 import { GAMES, KINDS } from '../shared/game';
 import type { Command } from '../shared/protocol';
 import { LIMITS, REACTIONS } from '../shared/protocol';
+import type { Time } from '../shared/time';
+import { TIMES } from '../shared/time';
 import type { Trouble } from '../shared/trouble';
 
 /** One line of visible text of a sensible length, or null. */
@@ -45,6 +47,14 @@ function isPartyFor(kind: Kind, others: unknown): others is number[] {
   const [fewest, most] = GAMES[kind].seats;
   if (!Array.isArray(others) || !others.every(isId) || new Set(others).size !== others.length) return false;
   return others.length + 1 >= fewest && others.length + 1 <= most;
+}
+
+/** One of the limits you can choose from, or null if it isn't. */
+function parseTime(value: unknown): Time | null {
+  const { each, back } = (value ?? {}) as Partial<Time>;
+  const time = TIMES.find((one) => one.time.each === each)?.time;
+  if (!time || (back !== time.back && !(back === 0 && time.back !== undefined))) return null;
+  return back === undefined ? { each: time.each } : { each: time.each, back };
 }
 
 /** Turns whatever arrived on a socket into a command, or null if it isn't one. */
@@ -94,11 +104,14 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
     }
     case 'new-game': {
       const kind = KINDS.find((one) => one === input.kind);
-      return kind && isPartyFor(kind, input.against) ? { type, kind, against: input.against } : null;
+      const time = input.time === undefined ? undefined : parseTime(input.time);
+      return kind && isPartyFor(kind, input.against) && time !== null ? { type, kind, against: input.against, time } : null;
     }
     case 'move':
       return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= 10 ? { type, channel, ply, move } : null;
     case 'resign':
+    case 'more-time':
+    case 'time-out':
       return isId(channel) ? { type, channel } : null;
     case 'rename': {
       const name = cleanLine(input.name, LIMITS.groupName);

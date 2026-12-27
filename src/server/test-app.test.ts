@@ -1,8 +1,9 @@
 import { runDurableObjectAlarm } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Kind } from '../shared/game';
 import { turnOf } from '../shared/game';
 import { CLOSED } from '../shared/protocol';
+import type { Time } from '../shared/time';
 import { annasGroup, cookieOf, groupWith, Phone, post } from './testing';
 
 const [CIA, ANNA, BO] = [1, 2, 3];
@@ -11,8 +12,8 @@ async function ciasGroup() {
   const created = await post('/api/groups', { group: 'Try-out', name: 'Cia' });
   const { id } = (await created.json()) as { id: string };
   const cia = await Phone.open(id, cookieOf(created));
-  const start = async (kind: Kind, against: number[]) => {
-    cia.send({ type: 'new-game', kind, against });
+  const start = async (kind: Kind, against: number[], time?: Time) => {
+    cia.send({ type: 'new-game', kind, against, time });
     const { channel } = await cia.next('channel');
     return { channel: channel.id, game: channel.game! };
   };
@@ -48,6 +49,30 @@ describe('the pretend friends in a test app', () => {
     expect(game.moves).toHaveLength(ply + 2);
     expect(turnOf(game)).toBe(CIA);
     expect(await wait()).toBe(false);
+  });
+
+  it('share the one alarm with the clocks, which run on for you', async () => {
+    const { cia, start, wait } = await ciasGroup();
+    let { channel, game } = await start('chess', [BO], { each: 300_000, back: 0 });
+    const next = async () => ({ game } = await cia.next('game'));
+    if (turnOf(game) === CIA) {
+      cia.send({ type: 'move', channel, ply: 0, move: 'e4' });
+      await next();
+    }
+    await wait();
+    await next(); // Bo has answered,
+    if (game.since === undefined) {
+      cia.send({ type: 'move', channel, ply: 1, move: 'a6' });
+      await next();
+      await wait();
+      await next();
+    }
+    expect(turnOf(game)).toBe(CIA);
+    vi.spyOn(Date, 'now').mockReturnValue(game.since! + 300_000);
+    expect(await wait()).toBe(true); // and now nobody waits for him, only for you.
+    await next();
+    vi.restoreAllMocks();
+    expect(game.ended).toEqual({ how: 'time', winner: BO });
   });
 
   it('play Toppstugan by the rules, to the end', async () => {
