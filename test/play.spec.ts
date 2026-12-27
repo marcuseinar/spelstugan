@@ -29,6 +29,27 @@ async function movePiece(page: Page, from: string, to: string): Promise<void> {
   await expect(page.getByText('Your turn')).toBeHidden();
 }
 
+/** What goes wrong in someone's browser, now and from here on. */
+function complaintsOf(...phones: Page[]): readonly string[] {
+  const errors: string[] = [];
+  const complain = (text: string): void => {
+    if (text.includes('interactive-widget')) return; // A word in index.html that Safari doesn't know. It says so, and goes on.
+    console.log(`The browser says: ${text}`); // Often why a button never comes, and we get no further than that.
+    errors.push(text);
+  };
+  for (const phone of phones) {
+    phone.on('pageerror', (error) => complain(error.message));
+    phone.on('console', (message) => message.type() === 'error' && complain(message.text()));
+  }
+  return errors;
+}
+
+async function giveUp(page: Page): Promise<void> {
+  await tap(page, 'More');
+  await page.getByRole('menuitem', { name: 'Give up' }).tap();
+  await page.getByRole('dialog').getByRole('button', { name: 'Give up' }).tap();
+}
+
 /** Nobody falls on the first roll of the first turns: every trail is still free. */
 async function climbOnce(page: Page): Promise<void> {
   await tap(page, 'Roll the dice');
@@ -36,19 +57,11 @@ async function climbOnce(page: Page): Promise<void> {
   await tap(page, 'Anchor and stop');
 }
 
-test('two friends meet and play both games', async ({ page: anna, browser }) => {
-  const { defaultBrowserType: _, ...android } = devices['Pixel 7']!;
-  const bo = await (await browser.newContext(android)).newPage();
-  const errors: string[] = [];
-  const complain = (text: string): void => {
-    if (text.includes('interactive-widget')) return; // A word in index.html that Safari doesn't know. It says so, and goes on.
-    console.log(`The browser says: ${text}`); // Often why a button never comes, and we get no further than that.
-    errors.push(text);
-  };
-  for (const phone of [anna, bo]) {
-    phone.on('pageerror', (error) => complain(error.message));
-    phone.on('console', (message) => message.type() === 'error' && complain(message.text()));
-  }
+const { defaultBrowserType: _, ...ANDROID } = devices['Pixel 7']!;
+
+test('two friends meet, and play chess and Toppstugan', async ({ page: anna, browser }) => {
+  const bo = await (await browser.newContext(ANDROID)).newPage();
+  const errors = complaintsOf(anna, bo);
 
   await anna.goto('/');
   await anna.getByLabel('What is the group called?').fill('Friday games');
@@ -116,10 +129,56 @@ test('two friends meet and play both games', async ({ page: anna, browser }) => 
   await climbOnce(second);
   await reads(first, 'Your turn');
   await expect(first.getByLabel('Clocks')).toHaveText(/^You4:5\d(Anna|Bo)5:00$/);
-  await tap(first, 'More');
-  await first.getByRole('menuitem', { name: 'Give up' }).tap();
-  await first.getByRole('dialog').getByRole('button', { name: 'Give up' }).tap();
+  await giveUp(first);
   await reads(second, 'You won as the last one on the mountain');
+
+  expect(errors).toEqual([]);
+});
+
+test('two friends travel by train, and only see what the other has when it is over', async ({ page: anna, browser }) => {
+  const bo = await (await browser.newContext(ANDROID)).newPage();
+  const errors = complaintsOf(anna, bo);
+  const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
+  const { invite } = await connect(id, annas).next('welcome');
+  const { cookie: bos } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  await signIn(anna.context(), annas);
+  await signIn(bo.context(), bos);
+  await anna.goto(`/g/${id}`);
+  await startTable(anna, 'Tågluff', 'Bo');
+  await tap(anna, 'Play Tågluff with Bo');
+  await bo.goto(`/g/${id}`);
+  await bo.getByRole('button', { name: /to move|first move/ }).tap();
+  await reads(anna, /Your turn|Bo to move/);
+  const [first, second] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
+  const friend = /^(Anna|Bo):/;
+  const tripsOf = (page: Page) => page.getByRole('group', { name: 'Trips', exact: true }).getByRole('button');
+
+  for (const phone of [first, second]) {
+    const offered = phone.getByRole('group', { name: 'Trips to choose from' }).getByRole('button');
+    await expect(offered).toHaveCount(3);
+    await offered.first().tap();
+    await expect(phone.getByRole('button', { name: 'Keep 1' })).toBeDisabled();
+    await offered.last().tap();
+    await tap(phone, 'Keep 2');
+    await expect(tripsOf(phone)).toHaveCount(2);
+    await tap(phone, 'Take a card from the pile');
+    await reads(phone, 'Take one more card');
+    await tap(phone, 'Take a card from the pile');
+    await reads(phone, 'One more thing to do');
+    await phone.locator('.track[tabindex="0"][aria-label*=", 1 "]').first().tap(); // Every colour has a line with a single space.
+    await tap(phone, 'Lay it');
+    await expect(phone.getByText('Your turn')).toBeHidden();
+  }
+  await reads(first, 'Your turn');
+  await expect(second.getByRole('button', { name: friend })).toHaveAccessibleName(/: 1 points, 17 wagons left, 5 cards, 2 trips$/);
+  await second.getByRole('button', { name: friend }).tap();
+  await expect(second.getByLabel('Your hand')).toBeVisible();
+
+  await giveUp(first);
+  await reads(second, 'You won as the last one travelling');
+  await second.getByRole('button', { name: friend }).tap();
+  await reads(second, /(Anna|Bo) got 1 for lines/);
+  await expect(tripsOf(second)).toHaveCount(2);
 
   expect(errors).toEqual([]);
 });

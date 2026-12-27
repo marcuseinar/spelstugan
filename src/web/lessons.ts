@@ -18,8 +18,8 @@ interface Lessons {
   /** The game's name in the middle of a sentence. */
   readonly name: string;
   readonly rules: readonly Lesson[];
-  /** An ordinary turn, to see your settings on. */
-  readonly example: Lesson;
+  /** An ordinary turn, to see your settings on, if there are any. */
+  readonly example?: Lesson;
   /** How each piece moves, if there are pieces. */
   readonly pieces?: Readonly<Record<PieceName, Lesson>>;
 }
@@ -27,6 +27,11 @@ interface Lessons {
 const CLIMBED = ['6 8/2435', 'anchored', '7 7/3434', 'anchored', '6 8/2435', '7/3412', 'anchored', '8 8/4435', 'anchored'];
 const HALFWAY = ['6 6/3333', '8 8/4444', '8 8/4435', 'anchored', '7 7/3434', '7 7/3434', 'anchored', '6 6/3333', '6 6/3333', '8 8/4444', 'anchored', '6 7/2434', 'anchored', '5 5/2323', '7 7/3434', 'anchored', '6 8/2435', 'anchored'];
 const NEARLY_UP = [...Array<string>(4).fill('7 7/3434'), '4 7/1334', '4 4/2222', 'anchored', '6 6/3333', 'anchored', '4 4/2222'];
+
+// A made-up game where the reader has just the cards that it takes to go around the world.
+const TICKETS = 'green red blue white yellow/green green engine yellow yellow yellow yellow yellow yellow blue blue red red white white black black:8 16 11/black black black black black green green green blue blue blue blue blue blue white:22 1 35';
+const ABROAD = ['kept 2/8 11', '27/2 1', '39/4 0', 'kept 2/22 1', '41/4 0', '33/3 0'];
+const HALF_AROUND = [...ABROAD, '2/1 0', '21/2 0', '19/2 0', '4/1 0', '7/1 0', '17/2 0', '13/1 0', '44/4 0'];
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
 
@@ -59,6 +64,46 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         text: 'Anchor at the top, and that trail is yours. Nobody else can climb it.',
         before: NEARLY_UP,
         then: ['4 4/2222', 'anchored'],
+      },
+    ],
+  },
+  rails: {
+    name: 'Tågluff',
+    rules: [
+      {
+        title: 'Two things a turn',
+        text: 'Each of them can be to take two cards: open ones, or from the pile where nobody else sees what you get. An open engine counts as both.',
+        start: TICKETS,
+        before: ABROAD,
+        then: ['red 1/green', 'pile/white'],
+      },
+      {
+        title: 'Lay lines',
+        text: 'Or you lay a line. It costs as many cards as it has spaces, in its colour, and an engine goes with any colour. Long lines give more points.',
+        start: TICKETS,
+        before: ABROAD.slice(0, 1),
+        then: ABROAD.slice(1, 3),
+      },
+      {
+        title: 'Make your trips',
+        text: 'Only you know your trips. If your lines link the two cities when the game is over, you get the points. If they don’t, you lose as many. Asking for new trips is also one of your two things.',
+        start: TICKETS,
+        before: [...ABROAD, '2/1 0'],
+        then: ['21/2 0'],
+      },
+      {
+        title: 'Around the world',
+        text: 'The first whose lines go all the way around gets 20 points.',
+        start: TICKETS,
+        before: HALF_AROUND,
+        then: ['20/2 0'],
+      },
+      {
+        title: 'The last round',
+        text: 'Once someone has two wagons left, or fewer, everyone gets one more turn after that round. Then all trips are opened, and the most points win.',
+        start: TICKETS,
+        before: [...HALF_AROUND, '20/2 0'],
+        then: ['14/2 0'],
       },
     ],
   },

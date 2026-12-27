@@ -1,5 +1,6 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Game, Kind } from '../shared/game';
+import { aboutPicked, RailsControls } from './Cards';
 import { Captured, ChessBoard, MiniChessBoard, questionOf } from './ChessBoard';
 import { ClimbControls } from './Dice';
 import { aRoundAgo, beatAfter, buzzOf } from './motion';
@@ -7,6 +8,7 @@ import { MiniMountain, Mountain, ropeOf } from './Mountain';
 import { Safely } from './Safely';
 import type { Beat, Place } from './show';
 import type { GroupState } from './state';
+import { MiniWorld, trainOf, Travellers, World } from './World';
 
 export interface BoardProps {
   readonly game: Game;
@@ -27,6 +29,9 @@ export interface BoardProps {
   readonly onOther?: (() => void) | undefined;
   /** A place to show all possible moves from, to teach them. */
   readonly from?: string | undefined;
+  /** Something you tapped to know more about it, in the game's own words. A move you could make is called what it is called there. */
+  readonly picked?: string | null;
+  readonly onPick?: (what: string | null) => void;
 }
 
 export interface MiniBoardProps {
@@ -43,6 +48,8 @@ interface Look {
   readonly Edge?: ComponentType<BoardProps>;
   /** What you play with, when that isn't the board itself. */
   readonly Controls?: ComponentType<BoardProps>;
+  /** What stands in the place of whose turn it is while you have picked something, if that needs saying. */
+  readonly about?: (props: BoardProps) => ReactNode;
   /** Asks about a move, for those who want to be asked before they make one. */
   readonly questionOf?: (move: string) => string;
   /** The colour each player has in it, if they get one. */
@@ -59,6 +66,7 @@ interface Look {
 const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured, questionOf },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
+  rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: trainOf },
 };
 
 export function Board(props: BoardProps) {
@@ -85,6 +93,7 @@ export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Be
 export const buzzIn = (game: Game, beat: Beat): number[] => LOOKS[game.kind].motion?.buzzOf(game, beat) ?? [];
 export const catchUpFrom = (game: Game): number => LOOKS[game.kind].motion?.catchUpFrom(game) ?? game.moves.length;
 
+export const aboutPick = (props: BoardProps): ReactNode => LOOKS[props.game.kind].about?.(props) ?? null;
 export const questionIn = (game: Game, move: string): string | undefined => LOOKS[game.kind].questionOf?.(move);
 
 /** The colour someone has in a game, if the game gives them one. */

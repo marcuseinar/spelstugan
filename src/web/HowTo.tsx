@@ -43,7 +43,7 @@ export function Demo({ state, game: { kind, players }, lesson, onEnd }: DemoProp
   return (
     <div className="demo" aria-hidden="true">
       <Board {...board} />
-      {kind === 'climb' && <div className="demo-dice"><Controls {...board} /></div>}
+      {kind !== 'chess' && <div className={kind === 'climb' ? 'demo-dice' : 'demo-cards'}><Controls {...board} /></div>}
     </div>
   );
 }

@@ -4,8 +4,7 @@ import type { Game } from '../shared/game';
 import type { Command, Mine } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import { TIMES } from '../shared/time';
-import type { Phone } from './testing';
-import { annasGroup, groupWith, post } from './testing';
+import { annasGroup, groupWith, Phone, post } from './testing';
 
 const ANNA = 1;
 const BO = 2;
@@ -195,6 +194,66 @@ describe('climbing with friends', () => {
     }
     anna.send({ type: 'new-game', kind: 'chess', against: [BO, CIA] });
     await anna.next('refused');
+  });
+});
+
+describe('a game with secrets', () => {
+  const [CARIN, DAVID] = [3, 4];
+
+  /** Anna, Bo and Carin travel, and David watches. */
+  async function travelling() {
+    const { id, anna, cookie, arrive } = await annasGroup();
+    const [bo, carin, david] = [await arrive('Bo'), await arrive('Carin'), await arrive('David')];
+    const phones: Readonly<Record<number, Phone>> = { [ANNA]: anna, [BO]: bo.phone, [CARIN]: carin.phone, [DAVID]: david.phone };
+    const cookies: Readonly<Record<number, string>> = { [ANNA]: cookie, [BO]: bo.cookie, [CARIN]: carin.cookie, [DAVID]: david.cookie };
+    anna.send({ type: 'new-game', kind: 'rails', against: [BO, CARIN] });
+    const seen = await Promise.all(Object.values(phones).map(async (phone) => (await phone.next('channel')).channel));
+    const { id: channel, game } = seen[0]!;
+    const plays = async (ply: number, move: string): Promise<Game[]> => {
+      phones[game!.players[0]!]!.send({ type: 'move', channel, ply, move });
+      return Promise.all(Object.values(phones).map(async (phone) => (await phone.next('game')).game));
+    };
+    return { id, channel, phones, cookies, players: game!.players, plays, dealt: seen.map((one) => one.game!) };
+  }
+  /** Which players' cards and trips a phone was told when they were dealt. */
+  const known = ({ start, players }: Game): number[] => start!.split('/').slice(1).flatMap((part, seat) => (part === '' ? [] : [players[seat]!]));
+
+  it('deals everyone cards that only their own phone is told', async () => {
+    const { dealt } = await travelling();
+    expect(dealt.map(known)).toEqual([[ANNA], [BO], [CARIN], []]);
+    expect(new Set(dealt.map(({ start }) => start!.split('/')[0])).size).toBe(1); // The open cards are for all to see.
+  });
+
+  it('tells the others that something was taken or kept, but not what', async () => {
+    const { players, plays, dealt } = await travelling();
+    const first = players[0]!;
+    await plays(0, 'keep 0 2');
+    for (const [index, { moves }] of (await plays(1, 'take')).entries()) {
+      if (index + 1 === first) expect(moves).toEqual([expect.stringMatching(/^kept 2\/\d+ \d+$/), expect.stringMatching(/^pile\/\w+$/)]);
+      else expect(moves).toEqual(['kept 2', 'pile']);
+    }
+    const wagon = dealt[0]!.start!.split(' ').findIndex((card) => card !== 'engine'); // An engine can't be the second card.
+    const taken = (await plays(2, `take ${wagon}`)).map(({ moves }) => moves[2]);
+    expect(new Set(taken).size).toBe(1); // What lies open is no secret.
+  });
+
+  it('hides as much from someone who comes back or only just joined, until it is over', async () => {
+    const { id, channel, phones, cookies, players, plays } = await travelling();
+    await plays(0, 'keep 0 1');
+    const [first, second, third] = players as [number, number, number];
+    const comesBack = async (member: number): Promise<Game> => {
+      const { channels } = await (await Phone.open(id, cookies[member]!)).next('welcome');
+      return channels.find((one) => one.id === channel)!.game!;
+    };
+    expect([known(await comesBack(first)), known(await comesBack(second)), known(await comesBack(DAVID))]).toEqual([[first], [second], []]);
+    expect((await comesBack(second)).moves).toEqual(['kept 2']);
+
+    phones[second]!.send({ type: 'resign', channel });
+    expect((await phones[third]!.next('game')).game.start!.split('/').slice(1).filter(Boolean)).toHaveLength(1);
+    phones[first]!.send({ type: 'resign', channel });
+    const { game } = await phones[DAVID]!.next('game').then(() => phones[DAVID]!.next('game'));
+    expect([game.ended, known(game), game.moves[0]]).toEqual([{ how: 'resigned', winner: third }, players, expect.stringMatching(/^kept 2\//)]);
+    expect(known(await comesBack(DAVID))).toEqual(players);
   });
 });
 

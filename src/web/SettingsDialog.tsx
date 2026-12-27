@@ -21,7 +21,7 @@ interface Props {
 
 /** Your own look and habits for a game, with a board on top that already has them. */
 export function SettingsDialog({ state, game, onClose }: Props & { onClose: () => void }) {
-  const Choices = CHOICES[game.kind];
+  const Choices = CHOICES[game.kind]!;
   return (
     <Dialog title={`${GAMES[game.kind].title} settings`} onClose={onClose}>
       <Choices state={state} game={game} />
@@ -30,7 +30,7 @@ export function SettingsDialog({ state, game, onClose }: Props & { onClose: () =
   );
 }
 
-const CHOICES: Readonly<Record<Kind, ComponentType<Props>>> = {
+const CHOICES: Readonly<Partial<Record<Kind, ComponentType<Props>>>> = {
   chess: (props) => (
     <>
       <OneMove {...props} />
@@ -44,13 +44,15 @@ const CHOICES: Readonly<Record<Kind, ComponentType<Props>>> = {
   ),
   climb: (props) => (
     <>
-      <Demo {...props} lesson={LESSONS.climb.example} onEnd={() => {}} />
+      <Demo {...props} lesson={LESSONS.climb.example!} onEnd={() => {}} />
       <Pick of="season" title="Mountain" all={{ summer: ['Summer', <View season="summer" />], autumn: ['Autumn', <View season="autumn" />], winter: ['Winter', <View season="winter" />], evening: ['Evening', <View season="evening" />] }} />
       <Pick of="pace" title="Dice and climbers" all={{ slow: ['Slow'], normal: ['Normal'], fast: ['Fast'] }} />
       <Switch of="missed" title="Play what I missed" text="When you come back, your friends’ turns play out first." />
     </>
   ),
 };
+
+export const hasSettings = (kind: Kind): boolean => kind in CHOICES;
 
 const TURNS = { before: 2_000, asked: 1_700, after: 1_700 };
 
@@ -67,7 +69,7 @@ function OneMove({ state, game: { kind, players } }: Props) {
     return () => clearTimeout(timer);
   }, [now]);
   const other = players.find((id) => id !== state.you)!;
-  const { start, then, from } = LESSONS.chess.example;
+  const { start, then, from } = LESSONS.chess.example!;
   const moves = at === 'before' ? [] : then;
   const game: Game = { kind, players: [state.you, other], moves, ended: null, ...(start && { start }) };
   return (

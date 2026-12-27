@@ -17,6 +17,18 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'travelling',
+    day: '2026-12-27',
+    icon: 'train',
+    headline: 'Travel the world by train',
+    text: [
+      "Tågluff is a new game for two to four. Collect cards, lay train lines between the cities, and link the ones on your trips. The points of a trip you don't make are lost.",
+      'It is our first game with secrets. Your cards and trips only show on your own phone, and those who watch see nobody\'s. When the game is over, everything opens.',
+      'Tap New table and choose Tågluff.',
+    ],
+    picture: 'A map of the world with train lines in three colours, and under it the cards in your hand and your two trips, one of them done.',
+  },
+  {
     id: 'clock',
     day: '2026-12-27',
     icon: 'clock',

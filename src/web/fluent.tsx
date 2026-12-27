@@ -27,6 +27,37 @@ export const Climber = ({ color }: { color: string }) => (
   </svg>
 );
 
+/** A wagon in any colour. The roof and the doors are a shade darker, unless you say another. */
+export const Wagon = ({ color, shade = `color-mix(in srgb, ${color} 70%, #000)` }: { color: string; shade?: string | undefined }) => (
+  <svg className="wagon" aria-hidden="true" viewBox="1.5 1.5 29 29">
+    <path fill="#23323b" d="M22.006 30.006a2.006 2.006 0 1 0 0-4.012a2.006 2.006 0 0 0 0 4.012M10 30a2 2 0 1 0 0-4a2 2 0 0 0 0 4" />
+    <path fill="#23323b" d="M5.003 24.453a.5.5 0 0 1 .5-.5H26.5a.5.5 0 0 1 .5.5V27.5a.5.5 0 0 1-.5.5H5.503a.5.5 0 0 1-.5-.5z" />
+    <path fill="#636363" d="M14.265 2.727a.5.5 0 0 1 .27-.08h2.958a.5.5 0 0 1 .276.084l4.33 2.872a.5.5 0 0 1-.043.858L16.95 9.172a.5.5 0 0 1-.235.059h-1.363a.5.5 0 0 1-.229-.056l-5.285-2.71a.5.5 0 0 1-.042-.866zm.417.92l-3.615 2.324l4.405 2.26h1.119l4.255-2.26l-3.504-2.324z" />
+    <path fill="#212121" d="M15 2a.998.998 0 0 0 0 1.995h2.002a.998.998 0 0 0 0-1.995zm-3.005 5.994a1 1 0 0 0-1 1V11a1 1 0 0 0 1 1H20a1 1 0 0 0 1-1V8.994a1 1 0 0 0-1-1z" />
+    <path style={{ fill: shade }} d="M5.294 10a3.294 3.294 0 0 0 0 6.588H26.71a3.294 3.294 0 0 0 0-6.588zM1.999 25v-1.1L16 23l14.004.9V25a1 1 0 0 1-1 1H2.999a1 1 0 0 1-1-1" />
+    <path fill={color} d="M1.999 12.97h28.005V24H1.999z" />
+    <path style={{ fill: shade }} d="M22.75 14a.75.75 0 0 0-.75.75V24h6v-9.25a.75.75 0 0 0-.75-.75z" />
+    <path fill="#fff3c4" d="M5.006 16.75a.75.75 0 0 1 .75-.75H8.25a.75.75 0 0 1 .75.75v2.5a.75.75 0 0 1-.75.75H5.756a.75.75 0 0 1-.75-.75zm8.994 0a.75.75 0 0 1 .75-.75h2.494a.75.75 0 0 1 .75.75v2.5a.75.75 0 0 1-.75.75H14.75a.75.75 0 0 1-.75-.75zm9.744-.75a.75.75 0 0 0-.75.75v2.5c0 .414.336.75.75.75h2.494a.75.75 0 0 0 .75-.75v-2.5a.75.75 0 0 0-.75-.75z" />
+    <path d="M2 12.5V24.5M30 12.5V24.5" stroke="#23323b" strokeOpacity="0.35" strokeWidth="0.7" />
+  </svg>
+);
+
+/** An engine that goes with all of these colours, so they are all on it. */
+export const Engine = ({ colors }: { colors: readonly string[] }) => (
+  <svg className="wagon" aria-hidden="true" viewBox="1.5 1.5 29 29">
+    <path fill="#ffb02e" d="M6.527 20a1.5 1.5 0 1 0 0-3a1.5 1.5 0 0 0 0 3" />
+    <path fill="#1c1c1c" d="M29.027 28h-21v-4h21z" />
+    <path fill="#636363" d="M7.027 9.41V7h10v2.41c0 .38-.15.74-.42 1.01L15.027 12v3.004H9.004V12l-1.557-1.58c-.27-.27-.42-.63-.42-1.01" />
+    <path fill="#636363" d="M7.027 6L12 7l5.027-1V4c0-.55-.45-1-1-1h-8c-.55 0-1 .45-1 1z" />
+    {colors.map((color, index) => <path key={color} fill={color} d={index === 0 ? 'M8.4 14A2.4 2.4 0 0 0 6 16.4v5.2A2.4 2.4 0 0 0 8.4 24z' : `M${5.9 + index * 2.2} 14h2.3v10h-2.3z`} />)}
+    <path fill="#55666f" d="M29.017 24h-9.99V7.76c0-.97.78-1.75 1.75-1.75h6.49c.97 0 1.75.78 1.75 1.75zm-2.89-10c.49 0 .9-.4.9-.9V8.9c0-.5-.4-.9-.9-.9h-4.2c-.5 0-.9.4-.9.9v4.2c0 .5.4.9.9.9zm-19.1 15h-4.3c-.65 0-.97-.78-.51-1.24L7.027 23l1 1v5z" />
+    <path fill="#d3d3d3" d="M29.027 22h-23v2h23z" />
+    <path fill="#ffb02e" d="M17.027 6h-10v2h10z" />
+    <path fill="#636363" d="M21 29a3 3 0 0 0 3-3a3 3 0 1 0 6 0a3 3 0 0 0-6 0a3 3 0 1 0-3 3m-8-2a2 2 0 1 1-4 0a2 2 0 0 1 4 0m2 2a2 2 0 1 1 0-4a2 2 0 0 1 0 4" />
+    <path fill="#d3d3d3" d="M21 28a2 2 0 1 0 0-4a2 2 0 0 0 0 4m-6-2h-4c-.55 0-1 .45-1 1s.45 1 1 1h4c.55 0 1-.45 1-1s-.45-1-1-1m14 0a2 2 0 1 1-4 0a2 2 0 0 1 4 0" />
+  </svg>
+);
+
 interface Placed {
   /** The middle of its foot. */
   readonly x: number;

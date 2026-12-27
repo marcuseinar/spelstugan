@@ -16,9 +16,9 @@ THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS "AS IS" AND ANY EXPRESS
 The bold chess pieces are icons from Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), with an outline that we added.
 They are shared under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
-Toppstugan
-----------
-The climbers, trees and clouds in Toppstugan come from Fluent Emoji
+Toppstugan and Tågluff
+----------------------
+The climbers, trees and clouds in Toppstugan and the wagons and engines in Tågluff come from Fluent Emoji
 (https://github.com/microsoft/fluentui-emoji), some of them recoloured.
 
 MIT License
@@ -42,6 +42,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The map in Tågluff
+------------------
+Made with Natural Earth (https://www.naturalearthdata.com). Public domain, so this is only to say thank you.
 
 The sound of a chess piece that lands
 -------------------------------------

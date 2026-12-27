@@ -84,6 +84,15 @@ describe('the pretend friends in a test app', () => {
     expect(game.ended?.how).toBe('summits');
   });
 
+  it('play Tågluff by the rules, to the end', async () => {
+    const { cia, start, wait } = await ciasGroup();
+    let { channel, game } = await start('rails', [ANNA, BO]);
+    cia.send({ type: 'resign', channel });
+    ({ game } = await cia.next('game'));
+    while (await wait()) ({ game } = await cia.next('game'));
+    expect(game.ended?.how).toBe('points');
+  });
+
   it('are gone with the last person', async () => {
     const { id, cia, cookie, start, wait } = await ciasGroup();
     await start('climb', [ANNA, BO]);

@@ -23,6 +23,12 @@ const CLIMB = [
   '5 5', '5 5', '5', '10 10', '10', '8 8', '8', 'anchored', '5 5', '11 11', '9 9', '9 9', 'anchored', 'fell', '4 4', '4', 'anchored', '8 8', '7 7', '6 8',
 ];
 
+// Bo has made one of his trips, and has cards for the other. What Anna and Carin have, his phone doesn't know.
+const TRAVEL = {
+  start: 'white blue green red engine//yellow yellow yellow engine engine blue red red green black black:27 13 0/',
+  moves: 'kept 2,14/2 0,23/2 0,kept 2/27 13,39/3 1,2/1 0,kept 3,10/1 0,11/1 0,26/3 0,16/2 0,21/2 0,green 2/red,pile/green,35/3 0,4/1 0'.split(','),
+};
+
 /** Puts a made-up game on Bo's phone, and waits for what only that game has. Returns what makes it go on. */
 async function pretend(page, game, shows) {
   let phone;
@@ -44,6 +50,11 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  travelling: async (page, dark) => {
+    await pretend(page, { kind: 'rails', players: [1, 2, 3], ended: null, ...TRAVEL }, '.game .world');
+    const { x, y, width } = await page.locator('.game .world').boundingBox();
+    return card(await cut(page, { x, y, width, height: width * 0.462 }), 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.kept')), 'left: 32px; width: 336px; bottom: 8px; padding: 9px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
+  },
   clock: async (page, dark) => {
     const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];
     const moves = [...MOVES, 'Nc3'];

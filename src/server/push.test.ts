@@ -143,6 +143,20 @@ describe('being told that it is your turn', () => {
     expect(await device.read(sent[0]!.body)).toMatchObject({ title: 'Your turn against Anna', body: 'Anna anchored · Friday games' });
   });
 
+  it('says nothing of a card that only the player has seen', async () => {
+    const { anna, device } = await boIsAway();
+    vi.spyOn(Math, 'random').mockReturnValue(0); // Anna goes first, and every card is red.
+    anna.send({ type: 'new-game', kind: 'rails', against: [BO] });
+    const { id: channel } = (await anna.next('channel')).channel;
+    for (const [ply, move] of ['keep 0 1', 'take', 'take', 'take', 'take'].entries()) {
+      expect(sent).toHaveLength(0);
+      anna.send({ type: 'move', channel, ply, move });
+      await anna.next('game');
+    }
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(await device.read(sent[0]!.body)).toMatchObject({ title: 'Your turn against Anna', body: 'Anna took a card from the pile · Friday games' });
+  });
+
   it('leaves you alone while you look at the app, and after you turned it off', async () => {
     const { look, reach, start, annaPlays } = await boIsAway();
     const [first, second] = [await start('Anna'), await start('Anna')];
