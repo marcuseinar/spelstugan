@@ -387,10 +387,16 @@ export class Group extends DurableObject<Env> {
   private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
     const game = this.games().get(channel);
     if (!game || game.moves.length !== ply) return; // Already played, or overtaken; the game they were sent since then says so.
+    if (!this.playFor(member, channel, game, move)) this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
+  }
+
+  /** Whether the move was allowed. */
+  protected playFor(member: number, channel: number, game: Game, move: string): boolean {
     const next = play(game, member, move);
-    if (!next) return this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
+    if (!next) return false;
     this.save(channel, next);
     if (turnOf(next) !== member) this.callToMove(channel, next);
+    return true;
   }
 
   private endGame(channel: number, member: number, how: 'resigned' | 'left'): void {
@@ -402,7 +408,7 @@ export class Group extends DurableObject<Env> {
   }
 
   /** By channel, and only those this version can follow. */
-  private games(): Map<number, Game> {
+  protected games(): Map<number, Game> {
     const rows = this.sql.exec<{ channel: number; game: string }>('SELECT channel, game FROM games').toArray();
     const games = rows.map(({ channel, game }): [number, Game] => [channel, JSON.parse(game)]);
     return new Map(games.filter(([, game]) => makesSense(game)));
@@ -601,7 +607,7 @@ export class Group extends DurableObject<Env> {
     return listOf(members.map((member) => this.nameOf(member)));
   }
 
-  private addMember(name: string): number {
+  protected addMember(name: string): number {
     const { id } = this.sql.exec<{ id: number }>('INSERT INTO members (name, joined) VALUES (?, ?) RETURNING id', name, Date.now()).one();
     // Someone new starts caught up instead of with a wall of unread messages.
     this.sql.exec('INSERT INTO reads (member, channel, message) SELECT ?, channel, max(id) FROM messages GROUP BY channel', id);
@@ -635,7 +641,7 @@ export class Group extends DurableObject<Env> {
     return this.finds('SELECT 1 FROM channels WHERE id = ?', channel);
   }
 
-  private finds(query: string, ...values: SqlStorageValue[]): boolean {
+  protected finds(query: string, ...values: SqlStorageValue[]): boolean {
     return this.sql.exec(query, ...values).toArray().length > 0;
   }
 
@@ -685,7 +691,7 @@ export class Group extends DurableObject<Env> {
 
   // ---- Storage --------------------------------------------------------------
 
-  private exists(): boolean {
+  protected exists(): boolean {
     return this.ctx.storage.kv.get('schema') !== undefined;
   }
 
