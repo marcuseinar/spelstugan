@@ -34,7 +34,7 @@ export function parseRoute(url: URL): Route {
     const codes = (url.searchParams.get('in') ?? '').matchAll(/([a-z0-9]{12})\.([a-z0-9]{16})/g);
     return { at: 'home', codes: Array.from(codes, ([, group, code]) => ({ group: group as string, code: code as string })) };
   }
-  if (url.pathname === '/oops') return { at: 'oops' };
+  if (/\/oops\/?$/i.test(url.pathname)) return { at: 'oops' }; // Typed by hand, on a phone, after whatever address was there.
   const [, kind, group, channel] = /^\/([gjd])\/([a-z0-9]{12})(?:\/(\d+))?\/?$/.exec(url.pathname) ?? [];
   if (group === undefined) return { at: 'start' };
   if (kind === 'g') return { at: 'group', group, channel: channel === undefined ? null : Number(channel) };
