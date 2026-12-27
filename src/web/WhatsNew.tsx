@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { darkWhen, useLook } from './look';
 import type { Story } from './news';
 import { countNew, markSeen, STORIES } from './news';
 import { Dialog, Icon } from './ui';
@@ -39,10 +40,11 @@ export function WhatsNew({ onOpen }: { onOpen: (story: Story) => void }) {
 }
 
 export function StoryDialog({ story: { id, headline, text, picture }, onClose }: { story: Story; onClose: () => void }) {
+  const look = useLook();
   return (
     <Dialog title={headline} onClose={onClose}>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcSet={`/news/${id}-dark.webp`} />
+        <source media={darkWhen(look)} srcSet={`/news/${id}-dark.webp`} />
         <img className="picture" src={`/news/${id}.webp`} alt={picture} width={1200} height={750} />
       </picture>
       {text.map((line) => <p key={line}>{line}</p>)}

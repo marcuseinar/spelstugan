@@ -7,6 +7,8 @@ import { Face } from './art';
 import { inApp, onIPhone } from './device';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
+import type { Look } from './look';
+import { choose, LOOKS, useLook } from './look';
 import { go, linkTo } from './route';
 import type { GroupState } from './state';
 import { nameFor } from './state';
@@ -64,7 +66,7 @@ export function NewGameDialog({ live, state, onClose, against }: Props & { again
   const pick = (member: number): void => setPicked(picked.includes(member) ? picked.filter((id) => id !== member) : [...picked, member]);
   return (
     <Dialog title="New table" onClose={onClose}>
-      <div className="views games" role="group" aria-label="Game">
+      <div className="views wide" role="group" aria-label="Game">
         {KINDS.map((one) => <button key={one} type="button" aria-pressed={one === kind} onClick={() => setKind(one)}>{GAMES[one].title}</button>)}
       </div>
       <p className="quiet">{pitch}</p>
@@ -129,6 +131,7 @@ export function AddChannelDialog({ live, state, onClose }: Props) {
 export function YouDialog({ live, onClose }: Pick<Props, 'live' | 'onClose'>) {
   return (
     <Dialog title="You and this device" onClose={onClose}>
+      <LookChoice />
       <TellSwitches live={live} />
       {onIPhone && !inApp && (
         <button type="button" className="soft" onClick={() => void moveToHomeScreen().then((text) => live.apply({ type: 'notice', text }))}>
@@ -172,5 +175,17 @@ export function LeaveDialog({ live, state, onClose }: Props) {
       )}
       <button type="button" className="danger" onClick={() => live.send({ type: 'leave', erase })}>{alone ? 'Delete the group' : 'Leave'}</button>
     </Dialog>
+  );
+}
+
+function LookChoice() {
+  const look = useLook();
+  return (
+    <div className="field">
+      <strong id="look">Look</strong>
+      <div className="views wide" role="group" aria-labelledby="look">
+        {(Object.keys(LOOKS) as Look[]).map((one) => <button key={one} type="button" aria-pressed={one === look} onClick={() => choose(one)}>{LOOKS[one]}</button>)}
+      </div>
+    </div>
   );
 }

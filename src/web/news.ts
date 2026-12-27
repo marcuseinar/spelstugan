@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'look',
+    day: '2026-12-27',
+    icon: 'moon',
+    headline: 'Choose light or dark',
+    text: [
+      'Tap your own letter at the bottom left, and choose Light or Dark under Look. System follows what your phone or computer is set to, as before.',
+      'The choice is only for the device you make it on.',
+    ],
+    picture: 'The word Look above three choices: System, Light and Dark.',
+  },
+  {
     id: 'pieces',
     day: '2026-12-27',
     icon: 'pawn',

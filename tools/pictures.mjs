@@ -45,6 +45,12 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
+  look: async (page, dark) => {
+    await page.goto(`${BASE}/g/${id}`);
+    await page.getByRole('button', { name: 'You and this device' }).tap();
+    await page.getByRole('button', { name: dark ? 'Dark' : 'Light', exact: true }).tap();
+    return card(await cut(page, page.locator('.dialog .field')), 'left: 24px; width: 352px; top: 50%; translate: 0 -50%; border-radius: 18px; padding: 16px; box-sizing: border-box; background: ' + (dark ? '#1e2723; color: #e9eeea' : '#ffffff; color: #1d2623'));
+  },
   pieces: async (page) => {
     const { x, y, width } = await page.locator('.board').boundingBox();
     const square = width / 8;

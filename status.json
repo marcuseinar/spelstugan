@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Open Toppstugan and roll until someone falls.",
-  "detail": "Does the fall feel right on your phone? Chess has new pieces too. Still open: is holding the right way to point, or would a button be better?",
+  "ask": "Try Light and Dark: tap your own letter, then Look.",
+  "detail": "Does the clock strip at the top follow along on your phone? Still open: how the fall in Toppstugan feels, and whether holding is the right way to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"
