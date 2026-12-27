@@ -62,6 +62,8 @@ export interface Rules {
   readonly wordsFor: (move: string) => string;
   /** Something the players shouldn't miss right now, such as a check. */
   readonly remark: (game: Game) => string | null;
+  /** Whether someone could still win. If not, it is a draw when the other's time is up. Left out where everyone always can. */
+  readonly canWin?: (game: Game, member: number) => boolean;
   readonly givingUp: string;
   /** How it can end, after "Bo won" or "Draw". */
   readonly endings: Readonly<Record<string, string>>;
@@ -86,6 +88,8 @@ export const wordsFor = (game: Game, move: number): string => GAMES[game.kind].w
 export function turnOf(game: Game): number | null {
   return game.ended ? null : playerOf(game, game.moves.length);
 }
+
+export const canWin = (game: Game, member: number): boolean => GAMES[game.kind].canWin?.(game, member) ?? true;
 
 export const canTry = (game: Game): boolean => GAMES[game.kind].tryOut !== undefined;
 
@@ -116,7 +120,7 @@ export function giveUp(game: Game, member: number, how: 'resigned' | 'left' | 't
   const playing = stillIn(game);
   if (game.ended || !playing.includes(member)) return null;
   const left = playing.filter((player) => player !== member);
-  if (left.length === 1) return { ...game, dice: undefined, ended: { how, winner: left[0]! } };
+  if (left.length === 1) return { ...game, dice: undefined, ended: { how, winner: how !== 'time' || canWin(game, left[0]!) ? left[0]! : null } };
   const dice = turnOf(game) === member ? undefined : game.dice;
   return { ...game, dice, out: [...(game.out ?? []), { player: member, ply: game.moves.length }] };
 }

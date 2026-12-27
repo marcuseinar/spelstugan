@@ -98,7 +98,9 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
     case 'said':
       return said(state, event.message, event.nonce);
     case 'deleted': {
-      const next = withChannel(state, event.channel, { last: event.last });
+      const { unread = 0, read = 0 } = channelWith(state, event.channel) ?? {};
+      const wasNew = event.member === state.you ? [] : event.messages.filter((id) => id > read);
+      const next = withChannel(state, event.channel, { last: event.last, unread: Math.max(0, unread - wasNew.length) });
       const thread = state.threads[event.channel];
       if (!thread) return next;
       const isGone = (id: number | undefined): boolean => id !== undefined && event.messages.includes(id);
@@ -172,11 +174,11 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
 function said(state: GroupState, message: Message, nonce: string): GroupState {
   const mine = message.member === state.you;
   const thread = state.threads[message.channel];
-  const isNew = !thread || message.id > (thread.messages.at(-1)?.id ?? 0);
+  const { last, unread = 0 } = channelWith(state, message.channel) ?? {};
   let next = mine ? { ...state, pending: withoutPending(state, nonce) } : state;
-  if (thread && isNew) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
+  if (thread && message.id > (thread.messages.at(-1)?.id ?? 0)) next = withThread(next, message.channel, { ...thread, messages: [...thread.messages, message] });
   next = { ...next, writing: without(next.writing, message), pointing: without(next.pointing, message) };
-  const unread = channelWith(state, message.channel)?.unread ?? 0;
+  if (message.id <= (last?.id ?? 0)) return next; // Sent again after a lost connection, but it had arrived the first time.
   const reading = !mine ? { unread: unread + 1 } : unread === 0 ? { read: message.id } : {};
   return withChannel(next, message.channel, { last: message, ...reading });
 }

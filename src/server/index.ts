@@ -98,17 +98,22 @@ async function startGroup(request: Request, env: Env): Promise<Response> {
   return arrive(request, env, id, await groupWith(env, id).create(groupName, name));
 }
 
-/** The groups this browser is signed in to. Logins that no longer work are cleared away. */
+/** The groups this browser is signed in to. Logins that no longer work are cleared away, and the others last for another 400 days. */
 async function myGroups(request: Request, env: Env): Promise<Response> {
   const headers = new Headers();
-  const groups = await Promise.all(
+  const answers = await Promise.allSettled(
     [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => {
       const mine = await groupWith(env, id).mine(login);
-      if (mine === null) headers.append('set-cookie', loginCookie(id, '', 0));
+      headers.append('set-cookie', mine === null ? loginCookie(id, '', 0) : loginCookie(id, login, LOGIN_LIFETIME));
       return mine && { id, ...mine };
     }),
   );
-  return Response.json(groups.filter((group) => group !== null), { headers });
+  const groups = answers.flatMap((answer) => (answer.status === 'fulfilled' && answer.value ? [answer.value] : []));
+  // One group in trouble doesn't keep you from the others.
+  const failed = answers.find((answer) => answer.status === 'rejected');
+  if (failed && groups.length === 0) throw failed.reason;
+  if (failed) await reportOurs(env, failed.reason);
+  return Response.json(groups, { headers });
 }
 
 /** One code for each group this browser is signed in to, so that all of them can move to another place at once. */

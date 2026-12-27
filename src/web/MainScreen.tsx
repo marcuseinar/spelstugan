@@ -68,7 +68,7 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
           </>
         )}
       </div>
-      <Notice groups={all} here={here} />
+      <Notice groups={all} here={here} asked={asked} />
     </div>
   );
 }
@@ -86,9 +86,9 @@ function Opening() {
 
 const WORTH_TELLING = 2_000;
 
-function Notice({ groups, here }: { groups: readonly MyGroup[]; here: MyGroup | undefined }) {
+function Notice({ groups, here, asked }: { groups: readonly MyGroup[]; here: MyGroup | undefined; asked: boolean }) {
   const [lost, setLost] = useState(false);
-  const connected = here ? here.state.connected : groups.length === 0 || groups.some(({ state }) => state.connected);
+  const connected = here ? here.state.connected : groups.length === 0 ? asked : groups.some(({ state }) => state.connected);
   useEffect(() => {
     if (connected) return setLost(false);
     const timer = setTimeout(() => setLost(true), WORTH_TELLING);

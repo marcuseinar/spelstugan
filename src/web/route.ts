@@ -45,7 +45,7 @@ export function parseRoute(url: URL): Route {
 export function parseLink(text: string): string | null {
   const url = URL.parse(text.trim());
   if (url === null || url.origin !== location.origin || parseRoute(url).at === 'start') return null;
-  return url.pathname + url.hash;
+  return url.pathname + url.search + url.hash;
 }
 
 export function go(path: string, { replace = false } = {}): void {

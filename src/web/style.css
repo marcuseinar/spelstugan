@@ -547,7 +547,7 @@ p.line { font-size: 15px; }
 .about::before { content: ''; position: absolute; inset: -10px -6px -10px -11px; } /* Easier to hit than it looks. */
 .about[aria-pressed='true'] { border: 0; background: var(--pine); color: var(--on-pine); }
 .about span { overflow: hidden; text-overflow: ellipsis; }
-.about span + .icon { flex: none; }
+.about .icon { flex: none; }
 /* The hidden copy of the text gives the field its height, in every browser. */
 .grows { flex: 1; min-width: 0; display: grid; }
 .grows::after { content: attr(data-text) ' '; visibility: hidden; }

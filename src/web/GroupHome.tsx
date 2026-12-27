@@ -31,6 +31,7 @@ interface Props {
 /** One group: who is in it, the games waiting for you, and then its channels and games, each in a place of their own. */
 export function GroupHome({ live, state, open }: Props) {
   const [dialog, setDialog] = useState<Open>(null);
+  const [looksBack, setLooksBack] = useState(false);
   const close = (): void => setDialog(null);
   const props = { live, state, onClose: close };
   const manages = canManage(state, state.you);
@@ -104,9 +105,9 @@ export function GroupHome({ live, state, open }: Props) {
           </>
         )}
         {finished.length > 0 && (
-          <details open={finished.some(({ id }) => id === open)}>
+          <details open={finished.some(({ id }) => id === open)} onToggle={({ currentTarget }) => setLooksBack(currentTarget.open)}>
             <summary>Finished tables <span>{finished.length}</span></summary>
-            <ul>{finished.map(gameRow)}</ul>
+            {looksBack && <ul>{finished.map(gameRow)}</ul>}
           </details>
         )}
         {onIPhone && !inApp && (
@@ -182,7 +183,7 @@ function Windows({ state, onPick, onInvite }: { state: GroupState; onPick: (memb
 const BoardOf = ({ state, channel: { game } }: { state: GroupState; channel: Channel }) =>
   game && <MiniBoard game={game} you={state.you} />;
 
-const Unread = ({ channel: { unread } }: { channel: Channel }) =>
+export const Unread = ({ channel: { unread } }: { channel: Channel }) =>
   unread > 0 && <span className="count" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>;
 
 interface ConversationProps {

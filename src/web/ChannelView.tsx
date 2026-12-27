@@ -4,7 +4,7 @@ import type { Game, Line } from '../shared/game';
 import { GAMES, isPlayer, nameOf, opponentsOf, playerOf, roundOf } from '../shared/game';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
-import { listOf } from '../shared/words';
+import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
 import { colorIn } from './Board';
 import type { Moment } from './GamePanel';
@@ -27,7 +27,7 @@ import { NoBoard, Safely } from './Safely';
 import type { GroupState } from './state';
 import { memberWith, momentOf, nameFor, othersHere, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
-import { dayOf, timeOf } from './words';
+import { dayOf, LINK, timeOf } from './words';
 
 const SAME_BREATH = 5 * 60_000;
 const TELL_TYPING_EVERY = 3_000;
@@ -289,7 +289,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
         ) : (
           <div className="thread">
             {thread?.more && (
-              <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]!.id })}>Earlier messages</button>
+              <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]?.id })}>Earlier messages</button>
             )}
             {thread && messages.length + pending.length === 0 && !(view === 'both' && game?.moves.length) && <p className="quiet empty">Nothing here yet. Say hello.</p>}
             <MessageMenu live={live} you={state.you} messages={messages} onReply={setAnswering} composer={composer}>
@@ -391,7 +391,7 @@ function AboutTag({ state, game, shown, about, unmarked, onAbout }: Pick<TalkPro
       onMouseDown={keepKeyboard}
       onClick={() => onAbout(spot ? unmarked : about ? null : { ply, spot })}
     >
-      {spot && <Icon of="ring" />}{label}
+      {spot && <Icon of="ring" />}<span>{label}</span>
     </button>
   );
 }
@@ -514,8 +514,9 @@ interface ComposerProps {
 function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps) {
   const [text, setText] = useState('');
   const told = useRef(0);
+  const isEmpty = oneLine(text) === '';
   const send = (): void => {
-    if (text.trim() === '') return;
+    if (isEmpty) return;
     onSay(text.trim());
     setText('');
     told.current = 0;
@@ -557,13 +558,13 @@ function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps
           />
         </div>
       </div>
-      <IconButton icon="send" label="Send" type="submit" disabled={text.trim() === ''} onMouseDown={keepKeyboard} />
+      <IconButton icon="send" label="Send" type="submit" disabled={isEmpty} onMouseDown={keepKeyboard} />
     </form>
   );
 }
 
 function withLinks(text: string): ReactNode[] {
-  return text.split(/(https?:\/\/[^\s<>"]+[^\s<>".,!?:;)'\]])/).map((part, index) =>
+  return text.split(LINK).map((part, index) =>
     index % 2 === 1 ? <a key={index} href={part} target="_blank" rel="noreferrer">{part}</a> : part,
   );
 }

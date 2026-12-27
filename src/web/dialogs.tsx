@@ -4,7 +4,7 @@ import { GAMES, isPlayer, KINDS } from '../shared/game';
 import { canManage, LIMITS } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import { TIMES } from '../shared/time';
-import { listOf } from '../shared/words';
+import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
 import { inApp, onIPhone } from './device';
 import { moveToHomeScreen } from './home';
@@ -163,7 +163,8 @@ export function AddChannelDialog({ live, state, onClose }: Props) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          const name = String(new FormData(event.currentTarget).get('name')).replace(/\s+/g, ' ').trim();
+          const name = oneLine(String(new FormData(event.currentTarget).get('name')));
+          if (name === '') return;
           live.send({ type: 'add-channel', name });
           setAsked(name);
         }}

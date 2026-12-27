@@ -48,6 +48,17 @@ describe('what a phone shows', () => {
     expect(reduce(waiting, said(1, 1, 'x')).pending).toHaveLength(0);
   });
 
+  it('knows an old message when it hears of it again after a lost connection', () => {
+    const [channel] = after(said(1), { type: 'read', channel: 1 }, said(2, 1), said(3, 1), said(2, 1)).channels;
+    expect(channel).toMatchObject({ last: { id: 3 }, read: 3, unread: 0 });
+  });
+
+  it('no longer counts an unread message once it is deleted', () => {
+    const deleted = (member: number, ...messages: number[]): GroupEvent => ({ type: 'deleted', channel: 1, member, messages, last: null });
+    const unread = (...events: GroupEvent[]) => after(said(1), { type: 'read', channel: 1 }, said(2), said(3), said(4, 1), ...events).channels[0]?.unread;
+    expect([unread(), unread(deleted(2, 3)), unread(deleted(2, 2, 3)), unread(deleted(2, 1)), unread(deleted(1, 4))]).toEqual([2, 1, 0, 2, 2]);
+  });
+
   it('marks a refused message instead of losing it', () => {
     const state = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null, line: null } }, { type: 'refused', reason: 'Slow down', nonce: 'x' });
     expect(state.pending[0]?.refused).toBe('Slow down');
@@ -62,7 +73,7 @@ describe('what a phone shows', () => {
   });
 
   it('removes deleted messages, and the name of someone who left', () => {
-    const state = after(page([1, 2]), { type: 'deleted', channel: 1, messages: [1], last: null }, { type: 'member', member: { id: 2, name: null } });
+    const state = after(page([1, 2]), { type: 'deleted', channel: 1, member: 2, messages: [1], last: null }, { type: 'member', member: { id: 2, name: null } });
     expect(shown(state)).toEqual([2]);
     expect(state.members.find(({ id }) => id === 2)?.name).toBeNull();
   });
@@ -92,7 +103,7 @@ describe('what a phone shows', () => {
     const state = after(page([1, 2]), answer, { type: 'reacted', channel: 1, message: 2, reactions: [{ member: 1, emoji: '🔥' }] });
     expect(state.threads[1]?.messages.map(({ reactions }) => reactions.length)).toEqual([0, 1, 0]);
     expect(state.threads[1]?.messages[2]?.replyTo?.id).toBe(1);
-    const gone = reduce(state, { type: 'deleted', channel: 1, messages: [1], last: null });
+    const gone = reduce(state, { type: 'deleted', channel: 1, member: 2, messages: [1], last: null });
     expect(gone.threads[1]?.messages[1]?.replyTo).toBeNull();
   });
 

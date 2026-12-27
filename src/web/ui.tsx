@@ -113,12 +113,12 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 
 /** Hands a link to the phone's share sheet, or copies it where there isn't one. */
 export function ShareLink({ link, title }: { link: string; title: string }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const share = async (): Promise<void> => {
     try {
       if (navigator.share) return await navigator.share({ title, url: link });
       await navigator.clipboard.writeText(link);
-      setCopied(true);
+      setCopied(link);
     } catch {
       // Closing the share sheet lands here too; the link is on screen either way.
     }
@@ -127,7 +127,7 @@ export function ShareLink({ link, title }: { link: string; title: string }) {
     <>
       <input className="link" aria-label="Link" readOnly value={link} onFocus={(event) => event.target.select()} />
       <button type="button" className="primary" onClick={share}>
-        {'share' in navigator ? 'Send link' : copied ? 'Copied' : 'Copy link'}
+        {'share' in navigator ? 'Send link' : copied === link ? 'Copied' : 'Copy link'}
       </button>
     </>
   );

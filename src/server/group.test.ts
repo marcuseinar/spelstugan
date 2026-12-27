@@ -1,5 +1,6 @@
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
+import type { Mine } from '../shared/protocol';
 import { CLOSED } from '../shared/protocol';
 import { annasGroup, cookieOf, groupWith, Phone, post } from './testing';
 
@@ -26,6 +27,8 @@ describe('getting in', () => {
   it('refuses a name that is already taken, whatever its capitals', async () => {
     const { join } = await annasGroup();
     expect((await join(' anna ')).status).toBe(409);
+    expect((await join('Åsa')).status).toBe(200);
+    expect((await join('A\u030asa')).status).toBe(409); // Looks the same, but written with a separate ring.
   });
 
   it('stops the old link from working once it is replaced', async () => {
@@ -59,6 +62,22 @@ describe('getting in', () => {
     const mine = await post('/api/groups/mine', {}, cookies);
     expect(await mine.json()).toMatchObject([{ id: stay.id, name: 'Friday games', you: 1, unread: 0, turns: [] }]);
     expect(mine.headers.get('set-cookie')).toContain(`__Host-login-${gone.id}=; Path=/; Max-Age=0`);
+  });
+
+  it('keeps you signed in for as long as you come back', async () => {
+    const { cookie } = await annasGroup();
+    const again = await post('/api/groups/mine', {}, cookie);
+    expect(cookieOf(again)).toBe(cookie);
+    expect(again.headers.get('set-cookie')).toMatch(/Max-Age=[1-9]/);
+  });
+
+  it('shows your other groups when one of them fails', async () => {
+    const [broken, fine] = [await annasGroup(), await annasGroup()];
+    await runInDurableObject(groupWith(broken.id), (_, { storage }) => void storage.sql.exec('DROP TABLE reads'));
+    const mine = await post('/api/groups/mine', {}, `${broken.cookie}; ${fine.cookie}`);
+    expect((await mine.json<Mine[]>()).map(({ id }) => id)).toEqual([fine.id]);
+    expect(mine.headers.get('set-cookie')).not.toContain(broken.id); // Still signed in there.
+    expect((await post('/api/groups/mine', {}, broken.cookie)).status).toBe(500);
   });
 
   it('says so when a group does not exist', async () => {
@@ -173,6 +192,16 @@ describe('talking', () => {
     expect(await unread()).toBe(0);
   });
 
+  it('has nothing left to read when all that was new is deleted', async () => {
+    const { anna, arrive } = await annasGroup();
+    const { phone: bo } = await arrive('Bo');
+    const { id } = await anna.say('Oops');
+    anna.send({ type: 'delete', message: id });
+    expect(await bo.next('deleted')).toMatchObject({ member: 1, messages: [id], last: null });
+    bo.send({ type: 'read', channel: 1 });
+    expect((await bo.next('read')).channel).toBe(1);
+  });
+
   // The free plan counts every row that is read. When a day's worth is gone, no group opens until midnight.
   it('takes no more reading to open, however much has been written', async () => {
     const { id, cookie } = await annasGroup();
@@ -227,7 +256,7 @@ describe('talking', () => {
 
   it('refuses nonsense and floods without losing the connection', async () => {
     const { anna } = await annasGroup();
-    for (const raw of ['nonsense', 'null', '{"type":"say","channel":1,"text":"  ","nonce":"a"}', '{"type":"say","channel":9,"text":"a","nonce":"a"}']) {
+    for (const raw of ['nonsense', 'null', '{"type":"say","channel":1,"text":"  ","nonce":"a"}', '{"type":"say","channel":1,"text":"\\u200b","nonce":"a"}', '{"type":"say","channel":9,"text":"a","nonce":"a"}']) {
       anna.sendRaw(raw);
       await anna.next('refused');
     }

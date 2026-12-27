@@ -43,14 +43,14 @@ describe('a game of chess', () => {
   });
 
   it('refuses moves that are not chess', () => {
-    for (const move of ['e5', 'Ke2', 'nonsense', '']) expect(play(newGame('chess', [ANNA, BO]), ANNA, move)).toBeNull();
+    for (const move of ['e5', 'Ke2', 'nonsense', '', '--']) expect(play(newGame('chess', [ANNA, BO]), ANNA, move)).toBeNull();
   });
 
   it('lets you try moves for both sides, from any moment, as long as they are chess', () => {
     const tryOut = (before: string[], moves: string[]) => GAMES.chess.tryOut!(before, moves);
     expect(tryOut(['e4', 'e5'], ['Ng1-f3', 'Nc6', 'Bb5'])).toEqual(['Nf3', 'Nc6', 'Bb5']);
     expect(tryOut([], ['f3', 'e5', 'g4', 'Qh4#'])).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
-    for (const moves of [['Nf6'], ['Nf3', 'Nf6', 'Ke3'], ['nonsense'], ['']]) expect(tryOut(['e4', 'e5'], moves)).toBeNull();
+    for (const moves of [['Nf6'], ['Nf3', 'Nf6', 'Ke3'], ['nonsense'], [''], ['--'], ['Nf3', '--']]) expect(tryOut(['e4', 'e5'], moves)).toBeNull();
   });
 
   it('ends at checkmate, with a winner and no more moves', () => {
@@ -83,6 +83,12 @@ describe('a game of chess', () => {
   it('ends in a draw at stalemate', () => {
     const game = after('e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6');
     expect(game.ended).toEqual({ how: 'stalemate', winner: null });
+  });
+
+  it('is lost when your time is up, but a draw against a king alone, who could never win', () => {
+    const [loses, draws] = [BO, ANNA].map((late) => giveUp({ ...newGame('chess', [ANNA, BO]), start: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1' }, late, 'time')!.ended);
+    expect([loses, draws]).toEqual([{ how: 'time', winner: ANNA }, { how: 'time', winner: null }]);
+    expect(giveUp(after('e4'), ANNA, 'time')?.ended?.winner).toBe(BO);
   });
 
   it('lets a player give up once, and nobody else', () => {

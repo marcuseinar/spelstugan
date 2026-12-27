@@ -48,7 +48,10 @@ const wins = (game: Game, move: number): boolean => game.ended?.how === 'summits
 /** What a phone that can vibrate does meanwhile: a wait, a buzz, and so on. */
 export function buzzOf(game: Game, { kind, from }: Beat): number[] {
   if (kind === 'roll') return [0, 700, 12];
-  if (kind === 'fall') return [0, Math.min(...fallOf(climbAt(game, from)).climbers.map(({ lands }) => lands)), 60];
+  if (kind === 'fall') {
+    const { climbers, leaves } = fallOf(climbAt(game, from));
+    return [0, Math.min(leaves, ...climbers.map(({ lands }) => lands)), 60];
+  }
   return kind === 'anchor' ? [0, SET, 18] : [];
 }
 
@@ -136,7 +139,7 @@ function fallOf(before: Climb) {
     const lands = drops + 200 + 39 * Math.sqrt(Math.max(1, to - y));
     return { trail, from: y, to, onRope: step > 0, way: index % 2 ? -1 : 1, drops, lands, rests: lands + (step ? SWING : 140) };
   });
-  const leaves = Math.max(...climbers.map(({ rests }) => rests)) + 260;
+  const leaves = Math.max(SHAKE + SLIP, ...climbers.map(({ rests }) => rests)) + 260; // Nobody climbs yet when the first roll fails.
   return { climbers, leaves, ends: leaves + FADE };
 }
 
