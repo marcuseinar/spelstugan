@@ -55,9 +55,10 @@ if (game.moves.join() !== 'e4') throw new Error(`Unexpected moves: ${game.moves.
 white.send({ type: 'point', channel: channel.id, ply: 1, spot: 'e4' });
 const { spot } = await step('the other sees where they point', other.next('pointing'));
 if (spot !== 'e4') throw new Error(`They point at ${spot}.`);
-white.send({ type: 'say', channel: channel.id, text: 'My favourite', nonce: 'smoke comment', about: 1, spot: 'e4' });
-const { message: comment } = await step('a comment with a mark arrives', other.next('said'));
+white.send({ type: 'say', channel: channel.id, text: 'My favourite', nonce: 'smoke comment', about: 1, spot: 'e4', line: ['e5', 'Nf3'] });
+const { message: comment } = await step('a comment with a mark and a plan arrives', other.next('said'));
 if (comment.about !== 1 || comment.spot !== 'e4') throw new Error(`The comment is about move ${comment.about}, at ${comment.spot}.`);
+if (comment.line?.join() !== 'e5,Nf3') throw new Error(`The plan became ${comment.line}.`);
 
 for (const [name, phone] of Object.entries({ Bo: bo, Anna: anna })) {
   phone.send({ type: 'leave', erase: true });

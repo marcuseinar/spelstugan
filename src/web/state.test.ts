@@ -6,14 +6,14 @@ import type { GroupState, LocalEvent } from './state';
 import { pack, unpack } from './kept';
 import { EMPTY, isYourTurn, reduce, titleOf, writingIn } from './state';
 
-const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id, ply: null, about: null, spot: null, replyTo: null, reactions: [] });
+const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id, ply: null, about: null, spot: null, line: null, replyTo: null, reactions: [] });
 const said = (id: number, member = 2, nonce = `n${id}`): GroupEvent => ({ type: 'said', message: message(id, member), nonce });
 const page = (ids: number[], before?: number): GroupEvent => ({
   type: 'history', channel: 1, more: true, messages: ids.map((id) => message(id)), ...(before === undefined ? {} : { before }),
 });
 
 const welcome: GroupEvent = {
-  type: 'welcome', version: 8, you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
+  type: 'welcome', version: 9, you: 1, name: 'Friday games', invite: 'abc', online: [1], owner: 1, managers: [],
   members: [{ id: 1, name: 'Anna' }, { id: 2, name: 'Bo' }],
   channels: [
     { id: 1, name: 'general', unread: 0, read: 0, game: null, last: null },
@@ -41,7 +41,7 @@ describe('what a phone shows', () => {
   });
 
   it('keeps what you wrote until the server has it, also across a lost connection', () => {
-    const waiting = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null } }, { type: 'disconnected' }, welcome);
+    const waiting = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null, line: null } }, { type: 'disconnected' }, welcome);
     expect(waiting.pending).toHaveLength(1);
     // Someone else's message can't confirm yours, even with the same nonce.
     expect(reduce(waiting, said(1, 2, 'x')).pending).toHaveLength(1);
@@ -49,7 +49,7 @@ describe('what a phone shows', () => {
   });
 
   it('marks a refused message instead of losing it', () => {
-    const state = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null } }, { type: 'refused', reason: 'Slow down', nonce: 'x' });
+    const state = after({ type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null, line: null } }, { type: 'refused', reason: 'Slow down', nonce: 'x' });
     expect(state.pending[0]?.refused).toBe('Slow down');
     expect(state.notice).toBeNull();
   });
@@ -122,7 +122,7 @@ describe('what a phone shows', () => {
 
   it('opens with the latest it saw and what you had not sent yet, but no sign-in code', () => {
     const many = Array.from({ length: 60 }, (_, index) => index + 1);
-    const state = after(page(many), { type: 'device-code', code: 'secret' }, { type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null } });
+    const state = after(page(many), { type: 'device-code', code: 'secret' }, { type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null, line: null } });
     const kept = pack(state);
     expect(kept).not.toContain('secret');
     const opened = unpack(kept);

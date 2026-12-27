@@ -1,12 +1,13 @@
 import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
-import type { Game } from '../shared/game';
-import { GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import type { Game, Line } from '../shared/game';
+import { canTry, GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import { Board, Controls, Edge, questionIn } from './Board';
 import { useStartGame } from './dialogs';
 import { HowToDialog } from './HowTo';
 import { SettingsDialog } from './SettingsDialog';
 import { useSettings } from './settings';
+import type { Idea } from './line';
 import type { LiveGroup } from './live';
 import type { PointingProps } from './Pointing';
 import { Pointing } from './Pointing';
@@ -14,7 +15,7 @@ import { useShow } from './show';
 import { playLanding } from './sound';
 import type { GroupState } from './state';
 import { memberWith, nameFor } from './state';
-import { Dialog, Icon, IconButton } from './ui';
+import { Dialog, Icon, IconButton, useArrows } from './ui';
 
 /** An earlier moment in a game, as how many moves had been played. */
 export interface Moment {
@@ -32,6 +33,9 @@ interface Props {
   readonly then: Moment | null;
   readonly onLook: (moment: Moment | null) => void;
   readonly pointing: PointingProps;
+  /** Moves you tried before, that can still be played. */
+  readonly plan: Line | null;
+  readonly onTry: (idea: Idea) => void;
 }
 
 /** A move that is on your board, but not made yet. After you took it back it stays a while, so that the piece can slide home. */
@@ -41,7 +45,7 @@ interface Tried {
   readonly undone: boolean;
 }
 
-export function GamePanel({ live, state, channel, game, then, onLook, pointing }: Props) {
+export function GamePanel({ live, state, channel, game, then, onLook, pointing, plan, onTry }: Props) {
   const played = game.moves.length;
   const ply = then?.ply ?? played;
   const [resigning, setResigning] = useState(false);
@@ -71,15 +75,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
     heard.current = played;
   }, [played]);
 
-  useEffect(() => {
-    const step = ({ key, target }: KeyboardEvent): void => {
-      if ((target as Element).closest('input, textarea, [role=menu], dialog')) return;
-      if (key === 'ArrowLeft') back();
-      if (key === 'ArrowRight') forward();
-    };
-    document.addEventListener('keydown', step);
-    return () => document.removeEventListener('keydown', step);
-  });
+  useArrows(back, forward);
 
   const canMove = yours && !then && !beat;
   const trying = canMove && tried?.ply === played ? tried : null;
@@ -89,6 +85,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
     setTried({ move: name, ply: played, undone: false });
     if (game.kind === 'chess') void playLanding();
   };
+  const tryMoves = (...moves: string[]): void => onTry({ ply, moves, at: moves.length, by: null });
+  const tries = canTry(game) && !canMove && !beat; // On your turn a move is a real one, and then you find this in the menu.
   const board = {
     game: trying ? { ...game, moves: [...game.moves, trying.move] } : game,
     state,
@@ -97,7 +95,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
     undone: trying?.undone ?? then?.undone ?? false,
     beat,
     onSkip: show.skip,
-    onMove: canMove && !question ? tryOut : undefined,
+    onMove: tries ? tryMoves : canMove && !question ? tryOut : undefined,
+    onOther: tries ? () => tryMoves() : undefined,
   };
   return (
     <section className="game" aria-label="Game">
@@ -126,7 +125,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
           {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
           {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
           {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
-          {then === null && !show.behind && <GameMenu givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={() => setChoosing(true)} onGiveUp={() => setResigning(true)} />}
+          {then === null && !beat && plan && <button type="button" className="small" onClick={() => onTry({ ...plan, at: 0, by: null })}>Your plan</button>}
+          {then === null && !show.behind && <GameMenu onTry={canTry(game) ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={() => setChoosing(true)} onGiveUp={() => setResigning(true)} />}
         </div>
       )}
       <Controls {...board} />
@@ -152,7 +152,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
 }
 
 /** What you seldom need in a game. */
-function GameMenu({ givingUp, onLearn, onChoose, onGiveUp }: { givingUp: string | null; onLearn: () => void; onChoose: () => void; onGiveUp: () => void }) {
+function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; givingUp: string | null; onLearn: () => void; onChoose: () => void; onGiveUp: () => void }) {
   return (
     <Menu.Root>
       <Menu.Trigger className="icon-button" aria-label="More"><Icon of="more" /></Menu.Trigger>
@@ -160,6 +160,7 @@ function GameMenu({ givingUp, onLearn, onChoose, onGiveUp }: { givingUp: string 
         <Menu.Backdrop className="menu-backdrop" />
         <Menu.Positioner className="menu-place" positionMethod="fixed" align="end" sideOffset={4} collisionPadding={12}>
           <Menu.Popup className="menu short">
+            {onTry && <Menu.Item className="choice" onClick={onTry}><Icon of="branch" />Try moves</Menu.Item>}
             <Menu.Item className="choice" onClick={onLearn}><Icon of="rules" />How to play</Menu.Item>
             <Menu.Item className="choice" onClick={onChoose}><Icon of="settings" />Settings</Menu.Item>
             {givingUp !== null && <Menu.Item className="choice bad" onClick={onGiveUp}><Icon of="leave" />{givingUp}</Menu.Item>}

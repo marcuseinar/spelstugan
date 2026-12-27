@@ -1,4 +1,4 @@
-import type { Kind } from '../shared/game';
+import type { Kind, Line } from '../shared/game';
 import { makesSense } from '../shared/game';
 import type { GroupState } from './state';
 import { EMPTY, lastActive } from './state';
@@ -9,6 +9,7 @@ const MOST = { channels: 8, messages: 50 };
 const PREFIX = 'group:';
 const ORDER = 'groups';
 const SHOWN = 'shown:';
+const PLANS = 'plans:';
 const KNOWN = 'known:';
 const keyFor = (group: string): string => PREFIX + group;
 
@@ -44,7 +45,7 @@ export const trying = <T>(use: () => T): T | null => {
 };
 export const recall = (group: string): GroupState => unpack(trying(() => localStorage.getItem(keyFor(group))));
 export const keep = (group: string, state: GroupState): void => void trying(() => localStorage.setItem(keyFor(group), pack(state)));
-export const forget = (group: string): void => void trying(() => [keyFor(group), SHOWN + group].forEach((key) => localStorage.removeItem(key)));
+export const forget = (group: string): void => void trying(() => [keyFor(group), SHOWN + group, PLANS + group].forEach((key) => localStorage.removeItem(key)));
 
 /** Leaves only what you wrote and nobody has got yet. What this device kept may be what went wrong, and then opening the app again wouldn't help. */
 export function startOver(): void {
@@ -55,10 +56,17 @@ export function startOver(): void {
   }
 }
 
-/** How many moves of each game your board has shown on this device, by channel. */
-const allShown = (group: string): Record<number, number> => trying(() => JSON.parse(localStorage.getItem(SHOWN + group) ?? '{}')) ?? {};
-export const recallShown = (group: string, channel: number): number => allShown(group)[channel] ?? 0;
-export const keepShown = (group: string, channel: number, ply: number): void => void trying(() => localStorage.setItem(SHOWN + group, JSON.stringify({ ...allShown(group), [channel]: ply })));
+/** Something about each game in a group, by channel. */
+const byChannel = <T>(key: string): Record<number, T> => trying(() => JSON.parse(localStorage.getItem(key) ?? '{}')) ?? {};
+const keepFor = (key: string, channel: number, value: unknown): void => void trying(() => localStorage.setItem(key, JSON.stringify({ ...byChannel(key), [channel]: value })));
+
+/** How many moves of a game your board has shown on this device. */
+export const recallShown = (group: string, channel: number): number => byChannel<number>(SHOWN + group)[channel] ?? 0;
+export const keepShown = (group: string, channel: number, ply: number): void => keepFor(SHOWN + group, channel, ply);
+
+/** The moves you last tried in a game, for as long as it goes the way you thought. Nobody else gets them. */
+export const recallPlan = (group: string, channel: number): Line | null => byChannel<Line>(PLANS + group)[channel] ?? null;
+export const keepPlan = (group: string, channel: number, { ply, moves }: Line): void => keepFor(PLANS + group, channel, { ply, moves });
 
 /** The games whose rules you don't need to be offered on this device. */
 export const knowsRules = (kind: Kind): boolean => trying(() => localStorage.getItem(KNOWN + kind)) !== null;

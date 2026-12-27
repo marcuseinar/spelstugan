@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { Game } from '../shared/game';
-import { GAMES, isPlayer, nameOf, playerOf, roundOf } from '../shared/game';
+import type { Game, Line } from '../shared/game';
+import { GAMES, isPlayer, nameOf, opponentsOf, playerOf, roundOf } from '../shared/game';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf } from '../shared/words';
@@ -10,7 +10,9 @@ import { colorIn } from './Board';
 import type { Moment } from './GamePanel';
 import { commentOn, GamePanel, momentOf as nameMoment } from './GamePanel';
 import { isNewTo, NewToIt } from './HowTo';
-import { keepKnown, knowsRules } from './kept';
+import { keepKnown, keepPlan, knowsRules, recallPlan } from './kept';
+import type { Idea } from './line';
+import { numbered, restOf } from './line';
 import type { LiveGroup } from './live';
 import { movesBetween } from './log';
 import { MenuButton, MessageMenu } from './MessageMenu';
@@ -19,6 +21,7 @@ import { MoveLine, MoveList, useView, ViewSwitch } from './Moves';
 import type { About } from './Pointing';
 import { marksOn, PointsElsewhere, useMarked, useShowing } from './Pointing';
 import { TellOffer } from './TellMe';
+import { LineCard, Trying } from './Trying';
 import { goBack } from './route';
 import { NoBoard, Safely } from './Safely';
 import type { GroupState } from './state';
@@ -70,11 +73,26 @@ export function ChannelView({ live, state, channel, back }: Props) {
   const [about, setAbout] = useState<About | null>(null);
   const [marked, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
+  /** The moves you try, or a friend's that you look at. They take the board's place. */
+  const [idea, setIdea] = useState<Idea | null>(null);
+  const [plan, setPlan] = useState(() => recallPlan(live.id, channel.id));
+  const composer = useRef<HTMLTextAreaElement>(null);
   useShowing(live, channel.id, about, state.online);
   const look = (moment: Moment | null, message: number | null = null): void => {
+    setIdea(null);
     setThen(moment);
     if (moment?.ply !== then?.ply) setAbout(moment?.ply ? { ply: moment.ply, spot: null } : null); // Looking back is for talking about it. The start isn't a move.
     showMarkOf(message);
+  };
+  const tryOut = (next: Idea | null): void => {
+    if (!next || !game) return look(null);
+    setIdea(next);
+    setThen(next.ply < game.moves.length ? { ply: next.ply, undone: false } : null);
+    setAbout(null);
+    showMarkOf(null);
+    if (next.by !== null || next.moves === plan?.moves || !restOf(game, next)) return;
+    setPlan(next);
+    keepPlan(live.id, channel.id, next);
   };
   const unmarked = then && about?.ply ? { ...about, spot: null } : null;
   const pointing = {
@@ -93,7 +111,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
       <div className="table">
         {game && (
           <Safely
-            on={then ?? game}
+            on={idea ?? then ?? game}
             instead={(error, again) => (
               <NoBoard
                 error={error}
@@ -104,10 +122,23 @@ export function ChannelView({ live, state, channel, back }: Props) {
               />
             )}
           >
-            <GamePanel live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} />
+            {idea ? (
+              <Trying
+                state={state}
+                game={game}
+                idea={idea}
+                onTry={tryOut}
+                onShow={() => {
+                  composer.current?.focus(); // Within the tap, or an iPhone won't open its keyboard.
+                  setIdea({ ...idea, shared: true, plays: false });
+                }}
+              />
+            ) : (
+              <GamePanel live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} plan={restOf(game, plan)} onTry={tryOut} />
+            )}
           </Safely>
         )}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} />
+        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
       </div>
     </main>
   );
@@ -147,13 +178,15 @@ interface TalkProps {
   readonly onAbout: (about: About | null) => void;
   readonly view: View;
   readonly onView: (view: View) => void;
+  readonly composer: RefObject<HTMLTextAreaElement | null>;
+  readonly idea: Idea | null;
+  readonly onTry: (idea: Idea | null) => void;
 }
 
-function Talk({ live, state, channel, title, then, shown, marked, onLook, about, unmarked, onAbout, view, onView }: TalkProps) {
+function Talk({ live, state, channel, title, then, shown, marked, onLook, about, unmarked, onAbout, view, onView, composer, idea, onTry }: TalkProps) {
   const { connected } = state;
   const { game } = channel;
   const scroller = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLTextAreaElement>(null);
   const closesKeyboard = useRef(false);
   const [answering, setAnswering] = useState<Message | null>(null);
   const [farUp, setFarUp] = useState(false);
@@ -163,6 +196,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   const messages = thread?.messages ?? [];
   const pending = state.pending.filter((message) => message.channel === channel.id);
   const writing = writingIn(state, channel.id);
+  const shared = idea?.shared ? idea : null;
   const firstNew = line === null ? undefined : messages.find(({ id, member }) => id > line && member !== state.you)?.id;
 
   useEffect(() => {
@@ -177,9 +211,10 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   }, []);
   const say = (text: string): void => {
     const replyTo = answering && { id: answering.id, member: answering.member, text: answering.text };
-    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about: about?.ply ?? null, spot: about?.spot ?? null });
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about: (shared ?? about)?.ply ?? null, spot: about?.spot ?? null, line: shared?.moves ?? null });
     setAnswering(null);
-    onAbout(unmarked);
+    if (shared) onTry(null);
+    else onAbout(unmarked);
     if (view === 'moves' && !about?.ply) onView('chat'); // Where you can see it. A comment shows beside its move.
     clearLine();
     toLatest('instant');
@@ -239,7 +274,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
       ) : (
         <TellOffer live={live} state={state} channel={channel} />
       )}
-      {game && <PointsElsewhere state={state} channel={channel.id} game={game} shown={shown} onLook={onLook} />}
+      {game && <PointsElsewhere state={state} channel={channel.id} game={game} shown={idea ? null : shown} onLook={onLook} />}
       <div key={view === 'moves' ? 'moves' : 'chat'} className="scroller" ref={scroller} onScroll={({ currentTarget }) => setFarUp(currentTarget.scrollTop < -FAR_UP)}>
         {game && view === 'moves' ? (
           <MoveList
@@ -279,6 +314,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
                         follows={follows}
                         chosen={message.id === chosen || message.id === marked?.id || (then !== null && momentOf(message) === then.ply)}
                         onTap={(event) => chosen === null && look(event, message)}
+                        onTry={onTry}
                       >
                         {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
                         {game && lines[index] && <MoveLine {...moves} stretch={lines[index]} />}
@@ -323,8 +359,8 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
         </div>
       )}
       <Composer
-        name={about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
-        tag={game && <AboutTag state={state} game={game} shown={shown} about={about} unmarked={unmarked} onAbout={onAbout} />}
+        name={shared && game ? (isPlayer(game, state.you) && !game.ended ? `${listOf(opponentsOf(game, state.you).map((id) => nameFor(state, id)))} will see it too` : 'What is your idea?') : about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
+        tag={game && (shared ? <LineTag game={game} line={shared} onRemove={() => onTry({ ...shared, shared: false })} /> : !idea && <AboutTag state={state} game={game} shown={shown} about={about} unmarked={unmarked} onAbout={onAbout} />)}
         input={composer}
         onSay={say}
         onTyping={() => live.typing(channel.id)}
@@ -359,6 +395,13 @@ function AboutTag({ state, game, shown, about, unmarked, onAbout }: Pick<TalkPro
   );
 }
 
+/** The moves that go with your message. */
+const LineTag = ({ game, line, onRemove }: { game: Game; line: Line; onRemove: () => void }) => (
+  <button type="button" className="about" aria-pressed="true" aria-label="Don't show these moves" onMouseDown={keepKeyboard} onClick={onRemove}>
+    <span>{numbered(game, line).map(({ name }) => name).join(' ')}</span><Icon of="close" />
+  </button>
+);
+
 const Dots = () => <span className="dots" aria-hidden="true"><i /><i /><i /></span>;
 
 function Quoted({ state, quote }: { state: GroupState; quote: Quote }) {
@@ -385,12 +428,13 @@ interface RowProps {
   /** Whether the moves stand between the messages. Then only a comment needs to say which one it is about. */
   readonly movesShown: boolean;
   readonly onTap: (event: MouseEvent) => void;
+  readonly onTry: (idea: Idea) => void;
   /** What stands above the message in the list. */
   readonly children: ReactNode;
 }
 
-function MessageRow({ live, state, game, message, follows, chosen, movesShown, onTap, children }: RowProps) {
-  const { id, member, text, at, about, spot, replyTo, reactions } = message;
+function MessageRow({ live, state, game, message, follows, chosen, movesShown, onTap, onTry, children }: RowProps) {
+  const { id, member, text, at, about, spot, line, replyTo, reactions } = message;
   const moment = momentOf(message);
   const isPast = game !== null && moment !== null && moment < game.moves.length;
   const leadsToBoard = isPast || (game !== null && spot);
@@ -404,7 +448,7 @@ function MessageRow({ live, state, game, message, follows, chosen, movesShown, o
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-            {game && !follows && (about !== null || (isPast && !movesShown)) && <When state={state} game={game} ply={moment!} comment={about !== null} spot={spot} />}
+            {game && !follows && !line && (about !== null || (isPast && !movesShown)) && <When state={state} game={game} ply={moment!} comment={about !== null} spot={spot} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
@@ -412,6 +456,7 @@ function MessageRow({ live, state, game, message, follows, chosen, movesShown, o
             </button>
           )}
           <p>{withLinks(text)}</p>
+          {game && line && about !== null && <LineCard state={state} game={game} line={{ ply: about, moves: line }} onOpen={() => onTry({ ply: about, moves: line, at: 0, by: member === state.you ? null : member, plays: true })} />}
           {reactions.length > 0 && <Reactions state={state} reactions={reactions} onPick={(emoji) => live.react(id, emoji)} />}
         </div>
         <MenuButton />

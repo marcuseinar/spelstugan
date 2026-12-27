@@ -16,6 +16,7 @@ export interface Pending {
   readonly replyTo: Quote | null;
   readonly about: number | null;
   readonly spot: string | null;
+  readonly line: readonly string[] | null;
   readonly refused?: string;
 }
 

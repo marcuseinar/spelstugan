@@ -30,6 +30,8 @@ export function parsePicture(value: unknown): ArrayBuffer | null {
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
+const isLine = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.length <= LIMITS.line && value.every((move) => typeof move === 'string');
+
 /** Whether these are the others in a game: as many as it takes, and nobody twice. */
 function isPartyFor(kind: Kind, others: unknown): others is number[] {
   const [fewest, most] = GAMES[kind].seats;
@@ -55,8 +57,8 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       const usable = isId(channel) && text !== null && typeof nonce === 'string' && nonce.length > 0 && nonce.length <= 40;
       if (!usable) return null;
       const spot = cleanLine(input.spot, LIMITS.spot) ?? undefined;
-      const about = isId(input.about) || (input.about === 0 && spot) ? input.about : undefined; // Nobody played the start, but you can point at it.
-      return { type, channel, text, nonce, replyTo: isId(input.replyTo) ? input.replyTo : undefined, about, spot };
+      const about = isCount(input.about) ? input.about : undefined;
+      return { type, channel, text, nonce, replyTo: isId(input.replyTo) ? input.replyTo : undefined, about, spot, line: isLine(input.line) ? input.line : undefined };
     }
     case 'react': {
       const { emoji } = input;

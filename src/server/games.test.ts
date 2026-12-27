@@ -96,6 +96,32 @@ describe('playing a friend', () => {
     expect((await bo.next('history')).messages.map(({ spot }) => spot)).toEqual(['e4', 'e5', null, null, null, null]);
   });
 
+  it('saves moves that nobody played with a message, but only if they could have been', async () => {
+    const { anna, bo, channel, white, black } = await annaAgainstBo();
+    white.send({ type: 'move', channel, ply: 0, move: 'f3' });
+    await black.next('game');
+    const say = async (about: unknown, line: unknown, where = channel) => {
+      anna.sendRaw(JSON.stringify({ type: 'say', channel: where, text: 'What if', nonce: crypto.randomUUID(), about, line }));
+      const { about: moment, line: moves } = (await anna.next('said')).message;
+      return [moment, moves];
+    };
+    expect(await say(1, ['e5', 'g4', 'Qh4#'])).toEqual([1, ['e5', 'g4', 'Qh4#']]);
+    expect(await say(0, ['e4', 'e5'])).toEqual([0, ['e4', 'e5']]); // The game went another way, and that is the point.
+    expect(await say(0, ['e5'])).toEqual([null, null]);
+    expect(await say(1, ['e5', 'Ke3'])).toEqual([1, null]);
+    expect(await say(2, ['e5'])).toEqual([null, null]); // That moment hasn't come yet.
+    expect(await say(undefined, ['e5'])).toEqual([null, null]);
+    for (const line of [[], 'e5', [5], Array(101).fill('e5')]) expect(await say(1, line)).toEqual([1, null]);
+    expect(await say(1, ['e5'], 1)).toEqual([null, null]); // There is no board in there.
+
+    bo.send({ type: 'history', channel });
+    expect((await bo.next('history')).messages.map(({ line }) => line).slice(0, 4)).toEqual([['e5', 'g4', 'Qh4#'], ['e4', 'e5'], null, null]);
+
+    anna.send({ type: 'new-game', kind: 'climb', against: [BO] });
+    const { channel: mountain } = await anna.next('channel');
+    expect(await say(0, ['7 7'], mountain.id)).toEqual([null, null]); // Only the dice know.
+  });
+
   it('ends when a player resigns or leaves the group, and the chat stays open', async () => {
     const { anna, bo, channel, arrive } = await annaAgainstBo();
     bo.send({ type: 'resign', channel });

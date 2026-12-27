@@ -28,6 +28,14 @@ export const chess: Rules = {
       return null;
     }
   },
+  tryOut(before, moves) {
+    const position = positionAfter(before);
+    try {
+      return moves.map((move) => position.move(move).san);
+    } catch {
+      return null;
+    }
+  },
   nameOf: (move) => move,
   wordsFor: (move) => (move.startsWith('O-O') ? 'castled' : `played ${move}`),
   remark: ({ moves }) => (moves.at(-1)?.endsWith('+') ? 'Check' : null),

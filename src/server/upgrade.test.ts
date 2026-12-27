@@ -6,7 +6,7 @@ import { annasGroup, groupWith, Phone, post } from './testing';
 
 const [ANNA, BO] = [1, 2];
 const BEFORE_PLAYERS = 8; // How many changes to the database there were when games only had a white and a black.
-const ADDED_SINCE = ['spot']; // What messages have now, and didn't then.
+const ADDED_SINCE = ['spot', 'line']; // What messages have now, and didn't then.
 
 // As they were stored then: one being played, Bo with white, and one that is over.
 const RUNNING = { white: BO, black: ANNA, moves: 'e4 e5 Nf3 Nc6 Bb5 a6 O-O'.split(' '), ended: null, at: 1_766_700_000_000 };

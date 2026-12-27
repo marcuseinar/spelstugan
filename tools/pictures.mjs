@@ -44,6 +44,12 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
+  plan: async (page) => {
+    for (const place of ['b1', 'c3', 'c6', 'e7', 'd2', 'd4', 'c7', 'c6']) await page.locator(`[data-place=${place}]`).tap();
+    const [board, line] = [await page.locator('.pad').boundingBox(), await page.locator('.line').boundingBox()];
+    const top = board.y + (board.height * 5) / 8;
+    return card(await cut(page, { x: 0, y: top, width: 400, height: line.y + line.height - top }), 'left: 40px; width: 320px; top: 50%; translate: 0 -50%; border-radius: 18px');
+  },
   // In a group of their own, so that the others' pictures stay as they were. Both photos are free to use, by Stéfan van der Walt and Rachel Michetti (scikit-image).
   picture: async (page) => {
     const bo = await post('', { group: 'Friday games', name: 'Bo' });

@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Choose your own picture",
-  "detail": "Does choosing and pinching feel right? Still open: a podcast while Sound is on, and holding to point.",
+  "ask": "Try moves in a chess game",
+  "detail": "Tap any piece while you wait. Is it clear that it isn't real? Still open: a podcast with Sound on, pointing.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

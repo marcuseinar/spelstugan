@@ -23,6 +23,8 @@ export interface BoardProps {
   readonly onSkip: () => void;
   /** Left out when it isn't your move to make. */
   readonly onMove: ((move: string) => void) | undefined;
+  /** You tapped a piece that isn't the one to move. */
+  readonly onOther?: (() => void) | undefined;
   /** A place to show all possible moves from, to teach them. */
   readonly from?: string | undefined;
 }

@@ -3,7 +3,7 @@ import type { Game, Kind } from './game';
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says, or should look new right away. It then fetches the new one by itself. */
-export const VERSION = 8;
+export const VERSION = 9;
 
 export interface Member {
   readonly id: number;
@@ -48,6 +48,8 @@ export interface Message {
   readonly about: number | null;
   /** The place on the board it points at, as it was after that move. */
   readonly spot: string | null;
+  /** Moves it shows that nobody played, from the moment it is about. */
+  readonly line: readonly string[] | null;
   /** What it answers, cut short. Null also when that has been deleted. */
   readonly replyTo: Quote | null;
   readonly reactions: readonly Reaction[];
@@ -88,7 +90,7 @@ export interface Wishes {
 }
 
 export type Command =
-  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined; readonly about?: number | undefined; readonly spot?: string | undefined }
+  | { readonly type: 'say'; readonly channel: number; readonly text: string; readonly nonce: string; readonly replyTo?: number | undefined; readonly about?: number | undefined; readonly spot?: string | undefined; readonly line?: readonly string[] | undefined }
   /** One each per message. Null takes yours back. */
   | { readonly type: 'react'; readonly message: number; readonly emoji: string | null }
   /** Sent now and then while someone writes. Never stored. */
@@ -148,7 +150,7 @@ export type GroupEvent =
   | { readonly type: 'device-code'; readonly code: string }
   | { readonly type: 'refused'; readonly reason: string; readonly nonce?: string };
 
-export const LIMITS = { name: 30, groupName: 40, channelName: 30, spot: 20, text: 2000, members: 50, channels: 50, games: 30 } as const;
+export const LIMITS = { name: 30, groupName: 40, channelName: 30, spot: 20, line: 100, text: 2000, members: 50, channels: 50, games: 30 } as const;
 
 /** Why a live socket was closed for good. Anything else is worth reconnecting for. */
 export const CLOSED = { notSignedIn: 4401, noGroup: 4404, left: 4410, removed: 4411 } as const;

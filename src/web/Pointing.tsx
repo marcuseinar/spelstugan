@@ -171,7 +171,7 @@ function Ring({ state, game, member, spot, held }: Mark & { state: GroupState; g
 }
 
 /** A friend points at another moment than the one you see. Your board only goes there if you say so. */
-export function PointsElsewhere({ state, channel, game, shown, onLook }: { state: GroupState; channel: number; game: Game; shown: number; onLook: (moment: Moment | null) => void }) {
+export function PointsElsewhere({ state, channel, game, shown, onLook }: { state: GroupState; channel: number; game: Game; shown: number | null; onLook: (moment: Moment | null) => void }) {
   const played = game.moves.length;
   const pointer = state.pointing.findLast((one) => one.channel === channel && one.ply !== shown && one.ply <= played);
   if (!pointer) return null;
