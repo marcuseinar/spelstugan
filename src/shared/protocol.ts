@@ -1,9 +1,10 @@
 import type { Game, Kind } from './game';
+import type { Time } from './time';
 
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says, or should look new right away. It then fetches the new one by itself. */
-export const VERSION = 9;
+export const VERSION = 10;
 
 export interface Member {
   readonly id: number;
@@ -104,10 +105,13 @@ export type Command =
   | { readonly type: 'read'; readonly channel: number }
   | { readonly type: 'add-channel'; readonly name: string }
   /** Against other members. The order is left to chance. */
-  | { readonly type: 'new-game'; readonly kind: Kind; readonly against: readonly number[] }
+  | { readonly type: 'new-game'; readonly kind: Kind; readonly against: readonly number[]; readonly time?: Time | undefined }
   /** `ply` is how many moves came before, so a move sent twice is only played once. */
   | { readonly type: 'move'; readonly channel: number; readonly ply: number; readonly move: string }
   | { readonly type: 'resign'; readonly channel: number }
+  /** When someone's time is up, those who wait for them say what happens: they get more, or they are out. */
+  | { readonly type: 'more-time'; readonly channel: number }
+  | { readonly type: 'time-out'; readonly channel: number }
   | { readonly type: 'rename'; readonly name: string }
   | { readonly type: 'let-manage'; readonly member: number; readonly manages: boolean }
   | { readonly type: 'remove'; readonly member: number }
@@ -125,6 +129,8 @@ export type GroupEvent =
       readonly members: readonly Member[];
       readonly channels: readonly Channel[];
       readonly online: readonly number[];
+      /** The server's time, since a phone's own can be wrong. */
+      readonly now: number;
     } & Roles)
   /** The newest page when `before` is absent, otherwise the page leading up to it. */
   | {

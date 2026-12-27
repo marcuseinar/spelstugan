@@ -1,5 +1,6 @@
 import { chess } from './chess';
 import { climb } from './climb';
+import type { Time } from './time';
 
 export type Kind = 'chess' | 'climb';
 
@@ -19,6 +20,12 @@ export interface Game {
   readonly ended: Ended | null;
   /** When something last happened in it. Missing in games from before this was kept. */
   readonly at?: number;
+  /** How long players may take. Without it, the game waits for as long as they need. */
+  readonly time?: Time;
+  /** What each player had left when their last turn was over. Whoever isn't here has all of it. */
+  readonly left?: Readonly<Record<number, number>>;
+  /** From when the time of whoever's turn it is counts. Missing while a clock waits to begin. */
+  readonly since?: number;
 }
 
 export interface Ended {
@@ -62,7 +69,7 @@ export interface Rules {
 
 export const GAMES: Readonly<Record<Kind, Rules>> = { chess, climb };
 export const KINDS = Object.keys(GAMES) as Kind[];
-const ENDINGS: Readonly<Record<string, string>> = { resigned: 'by resignation', left: 'because the other player left' };
+const ENDINGS: Readonly<Record<string, string>> = { resigned: 'by resignation', left: 'because the other player left', time: 'by the clock' };
 
 export const newGame = (kind: Kind, players: readonly number[]): Game => ({ kind, players, moves: [], ended: null });
 
@@ -105,7 +112,7 @@ export function play(game: Game, member: number, move: string, die = throwDie): 
 }
 
 /** The game after someone gives up, or null if they can't. The last one left wins. */
-export function giveUp(game: Game, member: number, how: 'resigned' | 'left'): Game | null {
+export function giveUp(game: Game, member: number, how: 'resigned' | 'left' | 'time'): Game | null {
   const playing = stillIn(game);
   if (game.ended || !playing.includes(member)) return null;
   const left = playing.filter((player) => player !== member);

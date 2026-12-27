@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'clock',
+    day: '2026-12-27',
+    icon: 'clock',
+    headline: 'Give a game a time limit',
+    text: [
+      "Under New table you can choose a day, three days or a week for each turn, or a clock for the whole game when you play right away. A clock gives a bonus after every turn, or nothing at all if you make it strict. If you choose nothing, the game waits for as long as it takes.",
+      "You get a reminder before a long turn runs out. When a friend's time is up, you choose what happens: give more time or take the win. Only a strict clock ends a game by itself.",
+    ],
+    picture: 'Two clocks beside each other, yours with a bonus of 5 seconds that just came, and under them the clocks you can choose from.',
+  },
+  {
     id: 'landing',
     day: '2026-12-27',
     icon: 'sound',

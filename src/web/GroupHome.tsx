@@ -6,6 +6,7 @@ import type { Channel, Member } from '../shared/protocol';
 import { canManage } from '../shared/protocol';
 import { Face } from './art';
 import { MiniBoard } from './Board';
+import { LeftInList } from './Clock';
 import { AddChannelDialog, InviteDialog, LeaveDialog, NewGameDialog, OtherDeviceDialog } from './dialogs';
 import { inApp, onIPhone } from './device';
 import { EditGroupDialog } from './EditGroup';
@@ -70,7 +71,7 @@ export function GroupHome({ live, state, open }: Props) {
                   <span className="grow">
                     <strong>{titleOf(state, channel)}</strong>
                     <span className="latest">{latestIn(state, channel)}</span>
-                    <span className="your-turn">Your turn</span>
+                    <span className="your-turn">Your turn{channel.game && <LeftInList state={state} game={channel.game} />}</span>
                   </span>
                   <Unread channel={channel} />
                 </button>
@@ -226,7 +227,7 @@ export function latestIn(state: GroupState, channel: Channel): ReactNode {
   if (message && unread > 0) return message;
   const turn = turnOf(game);
   if (turn === null) return resultOf(state, game);
-  if (turn !== state.you) return `${nameFor(state, turn)} to move`;
+  if (turn !== state.you) return <>{nameFor(state, turn)} to move<LeftInList state={state} game={game} short /></>;
   const move = game.moves.length - 1;
   return move < 0 ? 'You make the first move' : `${nameFor(state, playerOf(game, move))} ${wordsFor(game, move)}`;
 }

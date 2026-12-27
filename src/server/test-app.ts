@@ -46,6 +46,7 @@ export class Group extends RealGroup {
 
   /** They do one thing in every game that waits for them: roll, climb, move a piece. */
   override async alarm(): Promise<void> {
+    await super.alarm(); // It looks after the clocks as well.
     for (const { channel, game, friend } of this.waiting()) {
       const choices = CHOICES[game.kind](game);
       this.playFor(friend, channel, game, choices[Math.floor(Math.random() * choices.length)]!);
@@ -54,8 +55,8 @@ export class Group extends RealGroup {
   }
 
   private async wakeFriends(): Promise<void> {
-    const { storage } = this.ctx;
-    if (this.waiting().length > 0 && (await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + PAUSE);
+    const [{ storage }, soon] = [this.ctx, Date.now() + PAUSE];
+    if (this.waiting().length > 0 && ((await storage.getAlarm()) ?? Infinity) > soon) await storage.setAlarm(soon);
   }
 
   /** The games in which it is their turn: that of someone who has no way to sign in. */
