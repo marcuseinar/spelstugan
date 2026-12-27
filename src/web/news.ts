@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'settings',
+    day: '2026-12-27',
+    icon: 'settings',
+    headline: 'Make each game look and act your way',
+    text: [
+      'Tap the three dots under a board and then Settings. Chess has four boards and two sets of pieces, and can ask before you make a move. Toppstugan has summer, autumn, winter and evening, and dice that go slower or faster.',
+      'Only you see what you choose. It holds for every table of that game on this device.',
+    ],
+    picture: 'A chess board in wood with bold pieces, and beside it the mountain in the evening, with light in the cabin.',
+  },
+  {
     id: 'rules',
     day: '2026-12-27',
     icon: 'rules',

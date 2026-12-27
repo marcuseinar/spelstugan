@@ -7,6 +7,7 @@ import { Climber } from './fluent';
 import type { Frame } from './motion';
 import { anchorOf, chance, frameAt, GROUND, heightOf, HIGH, middleOf, standing, STEP, topOf, TRAIL, WIDE } from './motion';
 import { ROCK, Scenery } from './Scenery';
+import { useSettings } from './settings';
 import { useClock } from './show';
 import { memberWith, nameFor } from './state';
 
@@ -110,6 +111,7 @@ function Burst({ burst: { x, y, age, far, snow }, color }: { burst: Frame['burst
 }
 
 export function Mountain({ game, state, ply, past, beat, onSkip }: BoardProps) {
+  const { season } = useSettings();
   const climb = climbAt(game, ply);
   const ms = useClock(beat);
   const frame = useMemo(() => (beat ? frameAt(game, beat, ms) : standing(climb)), [game, beat, ms, climb]);
@@ -122,7 +124,7 @@ export function Mountain({ game, state, ply, past, beat, onSkip }: BoardProps) {
   return (
     <svg className={past ? 'mountain past' : 'mountain'} data-busy={beat ? '' : undefined} viewBox={`0 0 ${WIDE} ${HIGH}`} role="img" aria-label={inWords(climb, players, (player) => nameFor(state, player))} onClick={beat ? onSkip : undefined}>
       <g transform={`translate(${frame.shake.join(' ')})`}>
-        <Scenery lit={frame.lit || (over && game.ended?.winner !== null)} />
+        <Scenery season={season} lit={season === 'evening' || frame.lit || (over && game.ended?.winner !== null)} />
         {past && <rect className="long-ago" x="-12" y="-12" width={WIDE + 24} height={HIGH + 24} />}
         <Trails climb={climb} players={players} />
         <Loose climb={climb} players={players} climbers={climbers} />

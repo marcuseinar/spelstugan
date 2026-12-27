@@ -335,13 +335,17 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 /* The board gives way to the chat. */
 .game { --all: 100cqh; --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all))); flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line); }
+[data-board] { --pale: #e6eadf; --strong: #86a38f; --last: #efe3a6; --last-strong: #c9bc6b; }
+[data-board='blue'] { --pale: #e6ecf1; --strong: #86a2bb; --last: #f0e4a4; --last-strong: #c6bd76; }
+[data-board='wood'] { --pale: #f1e0c3; --strong: #bd8d62; --last: #dfe39a; --last-strong: #a9ad55; }
+[data-board='grey'] { --pale: #ecebe8; --strong: #a2a5a6; --last: #f0e4a4; --last-strong: #c9bd74; }
 .board { position: relative; width: var(--board); height: var(--board); display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); user-select: none; -webkit-user-select: none; }
-.square { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #e6eadf; transition: background 0.25s; }
+.square { position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--pale); transition: background 0.25s; }
 .square:disabled { opacity: 1; }
 .board .square:active { scale: 1; }
-.square.dark { background: #86a38f; }
-.square.last { background: #efe3a6; }
-.square.dark.last { background: #c9bc6b; }
+.square.dark { background: var(--strong); }
+.square.last { background: var(--last); }
+.square.dark.last { background: var(--last-strong); }
 .square.picked { box-shadow: inset 0 0 0 4px #1f4034; }
 .square.checked { box-shadow: inset 0 0 0 4px #a3232b; }
 .square.target::after { content: ''; position: absolute; inset: 36%; border-radius: 50%; background: #1f403499; }
@@ -355,7 +359,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .rank, .file { position: absolute; font-size: 9px; line-height: 1; font-weight: 600; color: #1f4034; opacity: 0.75; pointer-events: none; }
 .rank { top: 2px; left: 2px; }
 .file { right: 2px; bottom: 0; }
-.captured { width: var(--board); height: 26px; padding: 0 10px; display: flex; justify-content: space-between; background: #b9c9ba; color: #1f4034; font-size: 13px; }
+.captured { width: var(--board); height: 26px; padding: 0 10px; display: flex; justify-content: space-between; background: color-mix(in srgb, var(--pale), var(--strong)); color: #1f4034; font-size: 13px; }
 .captured.past { background: #d6d2c7; }
 .captured span { min-width: 0; display: flex; align-items: center; }
 .captured svg { flex: 0 1 20px; min-width: 0; height: 20px; margin-right: -2px; } /* They shrink a little when a long game leaves both sides many. */
@@ -421,8 +425,8 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .fall strong { color: var(--ink); }
 .fall span { margin-left: 7px; }
 
-.mini-board .light { fill: #e6eadf; }
-.mini-board .dark { fill: #86a38f; }
+.mini-board .light { fill: var(--pale); }
+.mini-board .dark { fill: var(--strong); }
 .mini-board .last { fill: #e3d489; }
 
 /* Pointing at a board, for any game */
@@ -526,6 +530,24 @@ dialog:has(.demo) { overflow-x: clip; }
 .pieces button { min-height: 46px; padding: 0; border-radius: 12px; background: #b9c9b7; }
 .pieces [aria-pressed='true'] { background: #7fa68c; box-shadow: inset 0 0 0 3px var(--pine); }
 .pieces .piece { position: static; width: 38px; height: 38px; }
+
+/* The settings of a game, under a board that has them */
+.dialog:has(.only-you) { gap: 16px; padding-inline: calc(20px + env(safe-area-inset-left)) calc(20px + env(safe-area-inset-right)); }
+.dialog:has(.only-you) header { margin: 0 -10px -10px 0; }
+.dialog:has(.only-you) .demo { --board: min(100vw - 40px, 31dvh, 340px); margin-bottom: -10px; }
+.demo-status { width: 100%; height: 48px; margin-bottom: -4px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 16px; }
+.like-button { min-height: 36px; padding: 0 13px; border-radius: 12px; background: var(--soft); display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.like-button.your-move { background: var(--turn); }
+.swatches { display: grid; grid-template-columns: repeat(var(--many), 1fr); gap: 8px; }
+.swatches button { min-height: 0; padding: 4px 4px 7px; border-radius: 16px; background: none; color: var(--quiet); display: grid; grid-template-columns: 1fr; gap: 5px; font-size: 14.5px; font-weight: 500; text-align: center; }
+.swatches [aria-pressed='true'] { background: var(--soft); color: var(--ink); box-shadow: inset 0 0 0 2px var(--pine); font-weight: 650; }
+.swatch { width: 100%; height: 48px; border-radius: 12px; overflow: hidden; }
+.checks { display: grid; grid-template: 1fr 1fr / repeat(3, 1fr); }
+.checks i { background: var(--pale); }
+.checks i:nth-child(even) { background: var(--strong); }
+.three { background: #b9c9ba; display: flex; align-items: center; justify-content: center; }
+.three svg { width: 42px; height: 42px; }
+.only-you { font-size: 14.5px; }
 
 /* An unfolded phone, a tablet or a computer. Also in route.ts. */
 @media (min-width: 640px) {

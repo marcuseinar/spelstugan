@@ -3,6 +3,7 @@ import type { Game } from '../shared/game';
 import { beatIn, buzzIn, catchUpFrom } from './Board';
 import type { Moment } from './GamePanel';
 import { keepShown, recallShown } from './kept';
+import { settings } from './settings';
 
 /** How far your board has come in a game: how many moves it has shown, and whether the dice for the next one have landed. */
 export interface Place {
@@ -34,7 +35,7 @@ export interface Shown {
 }
 
 /** What the board does when the game goes on, or when you look at another moment. The same object means nothing. */
-export function follow(shown: Shown, game: Game, then: Moment | null, goal: Place, calm: boolean): Shown {
+export function follow(shown: Shown, game: Game, then: Moment | null, goal: Place, calm: boolean, playsMissed = true): Shown {
   let { at, beat, behind } = shown;
   if (then !== shown.then) {
     // One step forward shows the move, without its dice: they would only hold you up. Anything else goes there at once.
@@ -43,7 +44,7 @@ export function follow(shown: Shown, game: Game, then: Moment | null, goal: Plac
   }
   if (!beat) {
     behind ||= goal.ply - at.ply > 1;
-    beat = calm ? null : beatIn(game, at, goal, behind);
+    beat = calm || (behind && !playsMissed) ? null : beatIn(game, at, goal, behind);
     if (!beat) [at, behind] = [goal, false];
   }
   const same = then === shown.then && goal === shown.goal && at === shown.at && beat === shown.beat && behind === shown.behind;
@@ -58,7 +59,7 @@ export function usePlaying(game: Game, then: Moment | null, from: (now: Place) =
   const thrown = then === null && game.dice !== undefined;
   const goal = useMemo(() => ({ ply, thrown }), [ply, thrown]);
   const [shown, setShown] = useState<Shown>(() => ({ then, goal, at: from(goal), beat: null, behind: false }));
-  const next = follow(shown, game, then, goal, isCalm());
+  const next = follow(shown, game, then, goal, isCalm(), settings().missed);
   if (next !== shown) setShown(next);
   const { at, beat, behind } = next;
   useEffect(() => {
@@ -73,6 +74,7 @@ export function usePlaying(game: Game, then: Moment | null, from: (now: Place) =
 /** Your board in a game. It also plays what you missed since you last saw it. */
 export function useShow(group: string, channel: number, game: Game, then: Moment | null) {
   const show = usePlaying(game, then, (now) => {
+    if (!settings().missed) return now;
     const ply = Math.max(recallShown(group, channel), catchUpFrom(game));
     return ply < now.ply ? { ply, thrown: false } : now;
   });
@@ -93,13 +95,15 @@ export function useClock(beat: Beat | null): number {
   return clock.beat === beat ? clock.ms : 0;
 }
 
-/** Tells how many milliseconds have passed, on every frame. It waits while the app is out of sight, and so does the show. */
+const PACES = { slow: 0.6, normal: 1, fast: 2.2 };
+
+/** Tells how many milliseconds have passed, on every frame, at the pace you chose. It waits while the app is out of sight, and so does the show. */
 function eachFrame(tell: (ms: number) => void): () => void {
   let first: number | undefined;
   let frame = requestAnimationFrame(function tick(now) {
     first ??= now;
     frame = requestAnimationFrame(tick);
-    tell(now - first);
+    tell((now - first) * PACES[settings().pace]);
   });
   return () => cancelAnimationFrame(frame);
 }

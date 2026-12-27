@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react';
 import { capturesIn, positionAfter } from '../shared/chess';
 import type { Game } from '../shared/game';
 import type { BoardProps, MiniBoardProps } from './Board';
-import { PIECE_SIZE, PIECES } from './pieces';
+import { PIECE_SIZE, SETS } from './pieces';
+import { useSettings } from './settings';
 import { nameFor } from './state';
 
 export type PieceName = PieceSymbol;
@@ -18,10 +19,11 @@ const SQUARES = [8, 7, 6, 5, 4, 3, 2, 1].flatMap((rank) => FILES.map((file) => `
 type From = { readonly right: number; readonly down: number };
 
 function Piece({ type, color, from }: { type: PieceSymbol; color: Color; from?: From | undefined }) {
+  const { pieces } = useSettings();
   const slide = from && ({ '--right': from.right, '--down': from.down } as React.CSSProperties);
   return (
     <svg aria-hidden="true" viewBox={`0 0 ${PIECE_SIZE} ${PIECE_SIZE}`} className={from ? 'piece slides' : 'piece'} style={slide}>
-      {PIECES[color][type]}
+      {SETS[pieces][color][type]}
     </svg>
   );
 }
@@ -37,12 +39,23 @@ function comingFrom(move: Move | undefined, undone: boolean, flipped: boolean): 
   return new Map(moved.map((squares) => (undone ? squares.toReversed() : squares)).map(([from, to]) => [to!, { right: way * (from!.charCodeAt(0) - to!.charCodeAt(0)), down: way * (Number(to![1]) - Number(from![1])) }]));
 }
 
+/** Asks about a move in words: "Knight to f3?" */
+export function questionOf(san: string): string {
+  const [, piece, takes, to, promotion] = /^([NBRQK]?)[a-h]?[1-8]?(x?)([a-h][1-8])=?([NBRQ]?)/.exec(san) ?? [];
+  if (!to) return 'Castle?';
+  const nameOf = (letter: string | undefined): string => NAMES[(letter?.toLowerCase() || 'p') as PieceSymbol];
+  if (promotion) return `New ${nameOf(promotion)} on ${to}?`;
+  const name = nameOf(piece);
+  return `${name[0]!.toUpperCase()}${name.slice(1)} ${takes ? 'takes' : 'to'} ${to}?`;
+}
+
 export const PieceButton = ({ type, pressed, onClick }: { type: PieceName; pressed: boolean; onClick: () => void }) => (
   <button type="button" aria-label={NAMES[type]} aria-pressed={pressed} onClick={onClick}><Piece type={type} color="w" /></button>
 );
 
 export function MiniChessBoard({ game, you }: MiniBoardProps) {
   const { moves } = game;
+  const settings = useSettings();
   const flipped = isFlipped(game, you);
   const { pieces, last } = useMemo(() => {
     const [position, move] = [positionAfter(moves.slice(0, -1)), moves.at(-1)];
@@ -54,11 +67,11 @@ export function MiniChessBoard({ game, you }: MiniBoardProps) {
     return `translate(${24 * (flipped ? 7 - right : right)} ${24 * (flipped ? 7 - down : down)})`;
   };
   return (
-    <svg className="mini-board" aria-hidden="true" viewBox="0 0 192 192">
+    <svg className="mini-board" data-board={settings.board} aria-hidden="true" viewBox="0 0 192 192">
       <path className="light" d="M0 0h192v192H0Z" />
       <path className="dark" d={DARK} />
       {last && [last.from, last.to].map((square) => <path key={square} className="last" transform={place(square)} d="M0 0h24v24H0Z" />)}
-      {pieces.map(({ square, type, color }) => <g key={square} transform={`${place(square)} scale(${24 / PIECE_SIZE})`}>{PIECES[color][type]}</g>)}
+      {pieces.map(({ square, type, color }) => <g key={square} transform={`${place(square)} scale(${24 / PIECE_SIZE})`}>{SETS[settings.pieces][color][type]}</g>)}
     </svg>
   );
 }
@@ -69,17 +82,18 @@ const DARK = SQUARES.map((_, index) => [index % 8, Math.floor(index / 8)] as con
 
 /** What each side has taken, along the edge of the board: whoever sits below on the left, the other on the right. */
 export function Captured({ game, state, ply, past }: BoardProps) {
+  const { board, pieces } = useSettings();
   const { taken, lead } = useMemo(() => capturesIn(positionAfter(game.moves.slice(0, ply))), [game.moves, ply]);
   // It stays while you look back to before the first capture, or the arrows below would move under your finger.
   if (!game.moves.some((move) => move.includes('x'))) return null;
   const sides = [{ player: game.players[0]!, types: taken.w, color: 'b', ahead: lead }, { player: game.players[1]!, types: taken.b, color: 'w', ahead: -lead }] as const;
   return (
-    <div className={past ? 'captured past' : 'captured'}>
+    <div className={past ? 'captured past' : 'captured'} data-board={board}>
       {(isFlipped(game, state.you) ? sides.toReversed() : sides).map(({ player, types, color, ahead }) => (
         <span key={player} role="img" aria-label={`${nameFor(state, player)} took ${inWords(types)}${ahead > 0 ? `, and leads by ${ahead}` : ''}`}>
           {types.map((type, index) => (
             <svg key={index} viewBox={`0 0 ${PIECE_SIZE} ${PIECE_SIZE}`} className={type === types[index + 1] ? 'close' : undefined}>
-              {PIECES[color][type]}
+              {SETS[pieces][color][type]}
             </svg>
           ))}
           {ahead > 0 && <b>+{ahead}</b>}
@@ -95,6 +109,7 @@ function inWords(types: readonly PieceSymbol[]): string {
 }
 
 export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, onMove, from }: BoardProps) {
+  const { board, dots } = useSettings();
   const flipped = isFlipped(game, you);
   const position = useMemo(() => positionAfter(game.moves.slice(0, ply), game.start), [game.moves, ply]);
   const undone = useMemo(() => (tookBack ? positionAfter(game.moves.slice(0, ply + 1), game.start).history({ verbose: true }).at(-1) : undefined), [game.moves, ply, tookBack]);
@@ -125,13 +140,13 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
   };
 
   return (
-    <div className={past ? 'board past' : 'board'} role="group" aria-label={past ? 'Chess board, earlier in the game' : 'Chess board'}>
+    <div className={past ? 'board past' : 'board'} data-board={board} role="group" aria-label={past ? 'Chess board, earlier in the game' : 'Chess board'}>
       {(flipped ? SQUARES.toReversed() : SQUARES).map((square, index) => {
         const piece = position.get(square);
         const dark = (square.charCodeAt(0) + Number(square[1])) % 2 === 0;
         const target = moves.some(({ to }) => to === square);
         const checked = piece?.type === 'k' && piece.color === turn && position.inCheck();
-        const className = ['square', dark && 'dark', (square === last?.from || square === last?.to) && 'last', square === picked && 'picked', target && 'target', checked && 'checked'];
+        const className = ['square', dark && 'dark', (square === last?.from || square === last?.to) && 'last', square === picked && 'picked', target && dots && 'target', checked && 'checked'];
         const label = [square, piece && `${piece.color === 'w' ? 'white' : 'black'} ${NAMES[piece.type]}`, checked && 'in check', target && 'can move here'];
         return (
           <button

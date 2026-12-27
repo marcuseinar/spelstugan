@@ -45,6 +45,13 @@ async function climb(page, more) {
 }
 
 const PICTURES = {
+  settings: async (page) => {
+    await page.evaluate(() => localStorage.setItem('settings', JSON.stringify({ board: 'wood', pieces: 'bold', season: 'evening' })));
+    await page.reload();
+    const board = await cut(page, page.locator('.game .board'));
+    await climb(page, { moves: CLIMB });
+    return card(board, 'left: 16px; width: 178px; top: 36px; border-radius: 14px') + card(await cut(page, page.locator('.game .mountain')), 'right: 16px; width: 178px; top: 40px; border-radius: 14px');
+  },
   rules: async (page) => {
     await page.getByRole('button', { name: 'More', exact: true }).tap();
     await page.getByRole('menuitem', { name: 'How to play' }).tap();

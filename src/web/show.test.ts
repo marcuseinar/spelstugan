@@ -70,3 +70,13 @@ describe('your board', () => {
     expect(boardOf(chess)({ ...chess, moves: ['e4', 'e5', 'Nf3'] })).toEqual([]);
   });
 });
+
+it('goes straight to now after a while away, for those who want that, but still shows what happens next', () => {
+  const start = { ply: 0, thrown: false };
+  const next = (moves: number): Shown => {
+    const goal = { ply: moves, thrown: false };
+    return follow({ then: null, goal: start, at: start, beat: null, behind: false }, climb(moves), null, goal, false, false);
+  };
+  expect(next(3)).toMatchObject({ at: { ply: 3 }, beat: null });
+  expect(next(1).beat).not.toBeNull();
+});

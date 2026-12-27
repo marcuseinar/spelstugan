@@ -15,8 +15,8 @@ function again(game: Game, move: string): Game | null {
 }
 
 describe.each(KINDS)('how to play %s', (kind) => {
-  const { rules, pieces } = LESSONS[kind];
-  const lessons = [...rules, ...Object.values(pieces ?? {})];
+  const { rules, pieces, example } = LESSONS[kind];
+  const lessons = [example, ...rules, ...Object.values(pieces ?? {})];
 
   it('only shows moves that the game allows', () => {
     for (const { start, before, then } of lessons) {

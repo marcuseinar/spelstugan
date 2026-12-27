@@ -21,7 +21,7 @@ interface DemoProps {
 }
 
 /** Plays a lesson on a real board, over and over. */
-function Demo({ state, game: { kind, players }, lesson, onEnd }: DemoProps) {
+export function Demo({ state, game: { kind, players }, lesson, onEnd }: DemoProps) {
   const moments = useMemo(() => {
     // The reader and one other, so that every lesson knows whose turn it is.
     const all = momentsOf(kind, lesson, [state.you, players.find((id) => id !== state.you)!]);

@@ -2,9 +2,11 @@ import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../shared/game';
 import { GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
-import { Board, Controls, Edge } from './Board';
+import { Board, Controls, Edge, questionIn } from './Board';
 import { useStartGame } from './dialogs';
 import { HowToDialog } from './HowTo';
+import { SettingsDialog } from './SettingsDialog';
+import { useSettings } from './settings';
 import type { LiveGroup } from './live';
 import type { PointingProps } from './Pointing';
 import { Pointing } from './Pointing';
@@ -32,11 +34,21 @@ interface Props {
   readonly pointing: PointingProps;
 }
 
+/** A move that is on your board, but not made yet. After you took it back it stays a while, so that the piece can slide home. */
+interface Tried {
+  readonly move: string;
+  readonly ply: number;
+  readonly undone: boolean;
+}
+
 export function GamePanel({ live, state, channel, game, then, onLook, pointing }: Props) {
   const played = game.moves.length;
   const ply = then?.ply ?? played;
   const [resigning, setResigning] = useState(false);
   const [learning, setLearning] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [tried, setTried] = useState<Tried | null>(null);
+  const { asks } = useSettings();
   const startGame = useStartGame(live, state);
   const opponents = opponentsOf(game, state.you);
   const left = stillIn(game).filter((id) => id !== state.you);
@@ -54,7 +66,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
   // Only a game that goes on makes a sound: not looking back in it, and not the boards that show how to play.
   const heard = useRef(played);
   useEffect(() => {
-    if (game.kind === 'chess' && played > heard.current && !then) void playLanding();
+    const landed = tried?.ply === heard.current && !tried.undone; // When you tried it, before you made it.
+    if (game.kind === 'chess' && played > heard.current && !then && !landed) void playLanding();
     heard.current = played;
   }, [played]);
 
@@ -68,30 +81,56 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
     return () => document.removeEventListener('keydown', step);
   });
 
-  const board = { game, state, ply: show.at.ply, past: then !== null, undone: then?.undone ?? false, beat, onSkip: show.skip, onMove: yours && !then && !beat ? move : undefined };
+  const canMove = yours && !then && !beat;
+  const trying = canMove && tried?.ply === played ? tried : null;
+  const question = trying && !trying.undone && questionIn(game, trying.move);
+  const tryOut = (name: string): void => {
+    if (!asks || !questionIn(game, name)) return move(name);
+    setTried({ move: name, ply: played, undone: false });
+    if (game.kind === 'chess') void playLanding();
+  };
+  const board = {
+    game: trying ? { ...game, moves: [...game.moves, trying.move] } : game,
+    state,
+    ply: question ? played + 1 : show.at.ply,
+    past: then !== null,
+    undone: trying?.undone ?? then?.undone ?? false,
+    beat,
+    onSkip: show.skip,
+    onMove: canMove && !question ? tryOut : undefined,
+  };
   return (
     <section className="game" aria-label="Game">
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>
       <Edge {...board} />
-      <div className="status">
-        {played > 0 && (
-          <div className="steps">
-            <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
-            <IconButton icon="forward" label="Forward one move" disabled={then === null} onClick={forward} />
-          </div>
-        )}
-        <p className="grow" role="status">
-          {then ? momentOf(state, game, ply) : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
-          {then === null && remark !== null && ` ${remark}`}
-        </p>
-        {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
-        {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
-        {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
-        {then === null && !show.behind && <GameMenu givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onGiveUp={() => setResigning(true)} />}
-      </div>
+      {trying && question ? (
+        <div className="status">
+          <p className="grow" role="status">{question}</p>
+          <button type="button" className="small" onClick={() => setTried({ ...trying, undone: true })}>Undo</button>
+          <button type="button" className="small go-on your-move" onClick={() => move(trying.move)}>Make the move</button>
+        </div>
+      ) : (
+        <div className="status">
+          {played > 0 && (
+            <div className="steps">
+              <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
+              <IconButton icon="forward" label="Forward one move" disabled={then === null} onClick={forward} />
+            </div>
+          )}
+          <p className="grow" role="status">
+            {then ? momentOf(state, game, ply) : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
+            {then === null && remark !== null && ` ${remark}`}
+          </p>
+          {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
+          {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
+          {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
+          {then === null && !show.behind && <GameMenu givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={() => setChoosing(true)} onGiveUp={() => setResigning(true)} />}
+        </div>
+      )}
       <Controls {...board} />
+      {choosing && <SettingsDialog state={state} game={game} onClose={() => setChoosing(false)} />}
       {learning && <HowToDialog state={state} game={game} onClose={() => setLearning(false)} />}
       {resigning && !game.ended && (
         <Dialog title={`${givingUp} this game?`} onClose={() => setResigning(false)}>
@@ -113,7 +152,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing }
 }
 
 /** What you seldom need in a game. */
-function GameMenu({ givingUp, onLearn, onGiveUp }: { givingUp: string | null; onLearn: () => void; onGiveUp: () => void }) {
+function GameMenu({ givingUp, onLearn, onChoose, onGiveUp }: { givingUp: string | null; onLearn: () => void; onChoose: () => void; onGiveUp: () => void }) {
   return (
     <Menu.Root>
       <Menu.Trigger className="icon-button" aria-label="More"><Icon of="more" /></Menu.Trigger>
@@ -122,6 +161,7 @@ function GameMenu({ givingUp, onLearn, onGiveUp }: { givingUp: string | null; on
         <Menu.Positioner className="menu-place" positionMethod="fixed" align="end" sideOffset={4} collisionPadding={12}>
           <Menu.Popup className="menu short">
             <Menu.Item className="choice" onClick={onLearn}><Icon of="rules" />How to play</Menu.Item>
+            <Menu.Item className="choice" onClick={onChoose}><Icon of="settings" />Settings</Menu.Item>
             {givingUp !== null && <Menu.Item className="choice bad" onClick={onGiveUp}><Icon of="leave" />{givingUp}</Menu.Item>}
           </Menu.Popup>
         </Menu.Positioner>

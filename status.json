@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Turn on Sound under your own letter, play a podcast, then make a chess move.",
-  "detail": "Does the podcast go on, also with AirPods? Still open: whether the rules are clear to a beginner, the small number for who is ahead, and holding to point.",
+  "ask": "Tap the three dots under a board, then Settings.",
+  "detail": "Try Ask before I move in a chess game. Still open: does a podcast go on when Sound is on, are the rules clear to a beginner, the small number for who is ahead, and holding to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

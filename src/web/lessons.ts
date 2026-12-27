@@ -18,11 +18,14 @@ interface Lessons {
   /** The game's name in the middle of a sentence. */
   readonly name: string;
   readonly rules: readonly Lesson[];
+  /** An ordinary turn, to see your settings on. */
+  readonly example: Lesson;
   /** How each piece moves, if there are pieces. */
   readonly pieces?: Readonly<Record<PieceName, Lesson>>;
 }
 
 const CLIMBED = ['6 8/2435', 'anchored', '7 7/3434', 'anchored', '6 8/2435', '7/3412', 'anchored', '8 8/4435', 'anchored'];
+const HALFWAY = ['6 6/3333', '8 8/4444', '8 8/4435', 'anchored', '7 7/3434', '7 7/3434', 'anchored', '6 6/3333', '6 6/3333', '8 8/4444', 'anchored', '6 7/2434', 'anchored', '5 5/2323', '7 7/3434', 'anchored', '6 8/2435', 'anchored'];
 const NEARLY_UP = [...Array<string>(4).fill('7 7/3434'), '4 7/1334', '4 4/2222', 'anchored', '6 6/3333', 'anchored', '4 4/2222'];
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
@@ -31,6 +34,7 @@ const piece = (text: string, start: string, from: string): Lesson => ({ title: '
 export const LESSONS: Readonly<Record<Kind, Lessons>> = {
   climb: {
     name: 'Toppstugan',
+    example: { title: '', text: '', before: HALFWAY, then: ['7 8/3534', '7 7/2534', 'anchored'] },
     rules: [
       {
         title: 'Roll and climb',
@@ -60,6 +64,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
   },
   chess: {
     name: 'chess',
+    example: { title: '', text: '', before: [], then: ['Ng5'], start: 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1', from: 'f3' },
     pieces: {
       p: piece('One step ahead, or two from where it starts. It takes at an angle.', '4k3/8/8/8/8/3p1p2/4P3/4K3', 'e2'),
       n: piece('Two steps and then one to the side. It jumps over the others.', '4k3/8/8/4P3/3NP3/2P5/8/4K3', 'd4'),
