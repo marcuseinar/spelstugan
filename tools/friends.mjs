@@ -24,3 +24,9 @@ export const connect = (id, cookie) => {
     },
   };
 };
+
+/** Makes a browser theirs. The cookie is what `post` gave when they came in. */
+export const signIn = (context, cookie) => {
+  const [name, value] = cookie.split('=');
+  return context.addCookies([{ name, value, url: BASE.replace('http:', 'https:'), httpOnly: true, secure: true, sameSite: 'Strict' }]);
+};

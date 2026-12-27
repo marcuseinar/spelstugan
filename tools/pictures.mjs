@@ -1,12 +1,11 @@
 // Takes the pictures for What's new (src/web/news.ts) from the app itself, for light and for dark, into public/news.
 //   BASE=http://localhost:8787 npm run pictures [-- <id> …]     while `npm run dev` runs
-// Playwright isn't in package.json, because nothing else needs it. Claude's cloud sessions have it.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { BASE, connect, post } from './friends.mjs';
+import { chromium } from '@playwright/test';
+import { BROWSER } from './browser.mjs';
+import { BASE, connect, post, signIn } from './friends.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-const browser = await chromium.launch();
+const browser = await chromium.launch(BROWSER);
 const url = (type, bytes) => `data:image/${type};base64,${bytes.toString('base64')}`;
 const icon = url('png', readFileSync('public/icon-180.png'));
 
@@ -132,11 +131,6 @@ const PICTURES = {
     await page.locator('dialog :is(header, h3, p)').evaluateAll((parts) => parts.forEach((it) => (it.style.display = 'none')));
     return card(await cut(page, page.locator('.dialog')), 'left: 40px; width: 320px; top: 50%; translate: 0 -50%; border-radius: 18px');
   },
-};
-
-const signIn = (app, login) => {
-  const [name, value] = login.split('=');
-  return app.addCookies([{ name, value, url: BASE.replace('http:', 'https:'), httpOnly: true, secure: true, sameSite: 'Strict' }]);
 };
 
 /** A piece of the app: an element, or a part of the page. */

@@ -1,6 +1,7 @@
-import { SELF } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { expect } from 'vitest';
 import type { Command, GroupEvent } from '../shared/protocol';
+import type { Env } from './index';
 
 export const ORIGIN = 'https://spelstugan.test';
 
@@ -62,6 +63,12 @@ export class Phone {
       if (said.nonce === nonce) return said.message;
     }
   }
+}
+
+/** The group itself, to look at or change what it has stored. */
+export function groupWith(id: string) {
+  const { GROUPS } = env as unknown as Env;
+  return GROUPS.get(GROUPS.idFromName(id));
 }
 
 export async function annasGroup() {

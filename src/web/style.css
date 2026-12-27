@@ -60,6 +60,7 @@ input { scroll-margin-block: 16px 84px; } /* Above a keyboard, room for the butt
 
 .quiet { color: var(--quiet); font-size: 15px; font-weight: 400; }
 .lead { color: var(--quiet); font-size: 18px; }
+.quiet code { display: block; margin-top: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .problem { color: var(--bad); font-size: 15px; }
 .note { padding: 14px 16px; border-radius: 16px; background: var(--soft); font-size: 15px; }
 .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -181,7 +182,7 @@ button.card { justify-content: flex-start; gap: 13px; text-align: left; font-wei
 .conversation[aria-current] { background: var(--soft); }
 .conversation[aria-current] .grow strong { color: var(--ink); }
 .sign { flex: none; width: 22px; font: 600 20px/1 var(--display); color: var(--quiet); text-align: center; }
-.mini-board { flex: none; }
+.mini-board { flex: none; background: var(--soft); }
 .aside { flex: none; align-self: flex-start; padding-top: 1px; display: grid; justify-items: end; gap: 3px; }
 .aside time { font-size: 13px; line-height: 1.5; color: var(--quiet); }
 .unread .aside time { color: var(--pine); font-weight: 700; }
@@ -202,7 +203,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .calm .cottage { width: 180px; }
 .calm .window { font-size: 13px; border-radius: 8px; }
 .calm .wall { gap: 8px; }
-.calm h2 { padding-bottom: 4px; font: 700 21px/1.25 var(--display); color: var(--ink); }
+.calm h2, .no-board h2 { padding-bottom: 4px; font: 700 21px/1.25 var(--display); color: var(--ink); }
 .for-you summary { padding-inline: 8px; }
 .headline strong { white-space: normal; }
 .headline .aside { align-self: center; padding: 0; }
@@ -333,6 +334,7 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 /* A game: the board above its chat, or beside it when there is room */
 .table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.no-board { width: max(var(--board), 290px); min-height: var(--board); overflow-y: auto; padding: 20px 28px; display: grid; align-content: safe center; justify-items: center; gap: 12px; text-align: center; }
 /* The board gives way to the chat. */
 .game { --all: 100cqh; --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all))); flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line); }
 [data-board] { --pale: #e6eadf; --strong: #86a38f; --last: #efe3a6; --last-strong: #c9bc6b; }

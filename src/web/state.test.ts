@@ -122,5 +122,6 @@ describe('what a phone shows', () => {
     expect(shown(opened)).toEqual(many.slice(10));
     expect(opened).toMatchObject({ you: 1, connected: false, name: 'Friday games', pending: [{ text: 'Hi' }] });
     expect([unpack(null), unpack('nonsense'), unpack('{"version":0,"you":1}')]).toEqual([EMPTY, EMPTY, EMPTY]);
+    expect(unpack(kept.replace('"game":null', '"game":{"kind":"unheard of"}'))).toEqual({ ...EMPTY, pending: opened.pending }); // Kept by a delivery that was undone.
   });
 });

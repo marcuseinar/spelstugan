@@ -4,6 +4,7 @@ import { Captured, ChessBoard, MiniChessBoard, questionOf } from './ChessBoard';
 import { ClimbControls } from './Dice';
 import { aRoundAgo, beatAfter, buzzOf } from './motion';
 import { MiniMountain, Mountain, ropeOf } from './Mountain';
+import { Safely } from './Safely';
 import type { Beat, Place } from './show';
 import type { GroupState } from './state';
 
@@ -75,7 +76,7 @@ export function Controls(props: BoardProps) {
 
 export function MiniBoard(props: MiniBoardProps) {
   const { Mini } = LOOKS[props.game.kind];
-  return <Mini {...props} />;
+  return <Safely on={props.game} instead={() => <span className="mini-board" />}><Mini {...props} /></Safely>;
 }
 
 export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Beat | null => LOOKS[game.kind].motion?.beatAfter(game, at, until, behind) ?? null;

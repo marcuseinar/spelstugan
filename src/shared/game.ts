@@ -72,6 +72,16 @@ export function turnOf(game: Game): number | null {
   return game.ended ? null : playerOf(game, game.moves.length);
 }
 
+/** Whether this version can follow it. After a delivery is undone, there may still be games and moves that only that one knew. */
+export function makesSense(game: Game): boolean {
+  try {
+    turnOf(game);
+    return game.kind in GAMES && game.moves.every((move) => typeof move === 'string');
+  } catch {
+    return false;
+  }
+}
+
 const throwDie = (): number => Math.floor(Math.random() * 6) + 1;
 
 /** The game after this move, or null if it isn't allowed. */

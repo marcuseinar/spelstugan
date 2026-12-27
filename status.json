@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Tap the three dots under a board, then Settings.",
-  "detail": "Try Ask before I move in a chess game. Still open: does a podcast go on when Sound is on, are the rules clear to a beginner, the small number for who is ahead, and holding to point.",
+  "ask": "The app is safer now. Nothing new to learn.",
+  "detail": "Still open from before: Ask before I move in chess, does a podcast go on when Sound is on, are the rules clear to a beginner, the small number for who is ahead, and holding to point.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

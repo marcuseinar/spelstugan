@@ -20,6 +20,7 @@ import type { About } from './Pointing';
 import { marksOn, PointsElsewhere, useMarked, useShowing } from './Pointing';
 import { TellOffer } from './TellMe';
 import { goBack } from './route';
+import { NoBoard, Safely } from './Safely';
 import type { GroupState } from './state';
 import { memberWith, momentOf, nameFor, othersHere, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
@@ -90,7 +91,22 @@ export function ChannelView({ live, state, channel, back }: Props) {
         <Here state={state} game={game} />
       </header>
       <div className="table">
-        {game && <GamePanel live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} />}
+        {game && (
+          <Safely
+            on={then ?? game}
+            instead={(error, again) => (
+              <NoBoard
+                error={error}
+                onAgain={() => {
+                  look(null); // It may be only that moment.
+                  again();
+                }}
+              />
+            )}
+          >
+            <GamePanel live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} />
+          </Safely>
+        )}
         <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} />
       </div>
     </main>

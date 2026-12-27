@@ -8,6 +8,7 @@
     "typecheck": "tsc -p src/server && tsc -p src/web",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
+    "play": "playwright test",
     "smoke": "node test/smoke.mjs",
     "pictures": "node tools/pictures.mjs"
   },
@@ -23,6 +24,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261223.1",
+    "@playwright/test": "^1.66.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",

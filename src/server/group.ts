@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/game';
-import { giveUp, isPlayer, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import { giveUp, isPlayer, makesSense, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import { listOf } from '../shared/words';
@@ -19,7 +19,7 @@ const BURST = { messages: 15, within: 10_000 };
 const IN_A_ROW = 5 * 60_000; // of messages this close together, only the first makes a sound
 const MOST_TOLD = 200; // characters of a message: a notification shows little more, and can hold 4 kB
 
-/** Applied in order, once each. Add to the end; never edit one that has shipped. */
+/** Applied in order, once each. Add to the end; never edit one that has shipped, not even after its delivery was undone. */
 const MIGRATIONS = [
   `CREATE TABLE about (name TEXT NOT NULL, invite TEXT NOT NULL);
    CREATE TABLE members (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, joined INTEGER NOT NULL);
@@ -52,6 +52,9 @@ const MIGRATIONS = [
    WHERE json_extract(game, '$.players') IS NULL;`,
   `ALTER TABLE messages ADD COLUMN spot TEXT;`,
 ];
+
+/** What a table is called while this version can't follow its game. Its chat goes on. */
+const GAMELESS = 'A table on hold';
 
 /** Who is on a connection, and whether they were looking when we last heard. */
 interface Seat {
@@ -373,9 +376,11 @@ export class Group extends DurableObject<Env> {
     if (turnOf(next) !== turnOf(game)) this.callToMove(channel, next);
   }
 
+  /** By channel, and only those this version can follow. */
   private games(): Map<number, Game> {
     const rows = this.sql.exec<{ channel: number; game: string }>('SELECT channel, game FROM games').toArray();
-    return new Map(rows.map(({ channel, game }) => [channel, JSON.parse(game) as Game]));
+    const games = rows.map(({ channel, game }): [number, Game] => [channel, JSON.parse(game)]);
+    return new Map(games.filter(([, game]) => makesSense(game)));
   }
 
   private save(channel: number, changed: Game): void {
@@ -495,11 +500,18 @@ export class Group extends DurableObject<Env> {
 
   private channelsFor(member: number): Channel[] {
     const games = this.games();
+    // Asks for each channel on its own: GROUP BY would read every message there is.
     const newest = this.sql
-      .exec<LastRow & { channel: number }>(`SELECT channel, ${LAST} FROM messages WHERE id IN (SELECT max(id) FROM messages GROUP BY channel)`)
+      .exec<LastRow & { channel: number }>(
+        `SELECT channel, ${LAST} FROM messages WHERE id IN (SELECT (SELECT max(id) FROM messages WHERE channel = channels.id) FROM channels)`,
+      )
       .toArray();
     const lasts = new Map(newest.map(({ channel, ...last }) => [channel, last]));
-    return this.readingOf(member).map((channel) => ({ ...channel, game: games.get(channel.id) ?? null, last: lasts.get(channel.id) ?? null }));
+    return this.readingOf(member).map((channel) => {
+      const game = games.get(channel.id) ?? null;
+      const name = channel.name || (game ? '' : GAMELESS);
+      return { ...channel, name, game, last: lasts.get(channel.id) ?? null };
+    });
   }
 
   /** The channels, with how far someone has read in each and how much is left. */
@@ -648,7 +660,7 @@ export class Group extends DurableObject<Env> {
 
   private migrate(): void {
     const done = this.ctx.storage.kv.get<number>('schema') ?? 0;
-    if (done === MIGRATIONS.length) return;
+    if (done >= MIGRATIONS.length) return; // More when a newer version was here, before its delivery was undone.
     this.ctx.storage.transactionSync(() => {
       for (const migration of MIGRATIONS.slice(done)) this.sql.exec(migration);
       this.ctx.storage.kv.put('schema', MIGRATIONS.length);

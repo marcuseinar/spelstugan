@@ -1,6 +1,6 @@
 name: Deliver
 
-# Every push is checked, put online, and tried out there by two pretend friends.
+# Every push is checked, played by two pretend friends in a real browser, put online, and tried out there.
 on:
   push:
     branches: [claude/jolly-wright-vlye5a]
@@ -26,6 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run play
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

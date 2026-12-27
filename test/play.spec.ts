@@ -1,0 +1,116 @@
+import type { Page } from '@playwright/test';
+import { devices, expect, test } from '@playwright/test';
+import { connect, post, signIn } from '../tools/friends.mjs';
+
+const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).tap();
+const reads = (page: Page, text: string | RegExp) => expect(page.getByText(text).first()).toBeVisible();
+
+async function startTable(page: Page, game: string, friend: string): Promise<void> {
+  await tap(page, 'New table');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: game }).tap();
+  await dialog.getByRole('button', { name: friend }).tap();
+}
+
+async function write(page: Page, text: string): Promise<void> {
+  await page.getByPlaceholder('Say something').fill(text);
+  await tap(page, 'Send');
+}
+
+async function movePiece(page: Page, from: string, to: string): Promise<void> {
+  await reads(page, 'Your turn');
+  await page.locator(`[data-place=${from}]`).tap();
+  await page.locator(`[data-place=${to}]`).tap();
+  await expect(page.getByText('Your turn')).toBeHidden();
+}
+
+/** Nobody falls on the first roll of the first turns: every trail is still free. */
+async function climbOnce(page: Page): Promise<void> {
+  await tap(page, 'Roll the dice');
+  await page.getByRole('button', { name: /^Climb/ }).first().tap();
+  await tap(page, 'Anchor and stop');
+}
+
+test('two friends meet and play both games', async ({ page: anna, browser }) => {
+  const { defaultBrowserType: _, ...android } = devices['Pixel 7']!;
+  const bo = await (await browser.newContext(android)).newPage();
+  const errors: string[] = [];
+  for (const phone of [anna, bo]) {
+    phone.on('pageerror', (error) => errors.push(error.message));
+    phone.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  }
+
+  await anna.goto('/');
+  await anna.getByLabel('What is the group called?').fill('Friday games');
+  await anna.getByLabel('Your name').fill('Anna');
+  await tap(anna, 'Start group');
+  await anna.getByRole('button', { name: 'Invite friends' }).first().tap();
+  await bo.goto(await anna.getByLabel('Link').inputValue());
+  await bo.getByLabel('Your name').fill('Bo');
+  await tap(bo, 'Join the group');
+  await tap(anna, 'Close');
+
+  await startTable(anna, 'Chess', 'Bo');
+  await bo.getByRole('button', { name: /to move|first move/ }).tap();
+  await reads(anna, /Your turn|Bo to move/);
+  const [white, black] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
+  await movePiece(white, 'f2', 'f3');
+  await movePiece(black, 'e7', 'e5');
+  await movePiece(white, 'g2', 'g4');
+  await movePiece(black, 'd8', 'h4');
+  await reads(black, 'You won by checkmate');
+  await reads(white, /(Anna|Bo) won by checkmate/);
+  await write(white, 'That was quick');
+  await reads(black, 'That was quick');
+
+  await tap(bo, 'Back');
+  await startTable(bo, 'Toppstugan', 'Anna');
+  await tap(bo, 'Play Toppstugan with Anna');
+  await tap(anna, 'Back');
+  await anna.getByRole('button', { name: /to move|first move/ }).tap();
+  await reads(anna, /Your turn|Bo to move/);
+  const [first, second] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
+  await climbOnce(first);
+  await climbOnce(second);
+  await reads(first, 'Your turn');
+  await tap(first, 'More');
+  await first.getByRole('menuitem', { name: 'Give up' }).tap();
+  await first.getByRole('dialog').getByRole('button', { name: 'Give up' }).tap();
+  await reads(second, 'You won as the last one on the mountain');
+
+  expect(errors).toEqual([]);
+});
+
+test('a table that breaks takes nothing else with it', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  anna.send({ type: 'new-game', kind: 'chess', against: [2] });
+  const { channel } = await anna.next('channel');
+  await signIn(context, cookie);
+
+  let damage: [string, string] = ['"moves":[]', '"moves":["e9"]'];
+  await page.routeWebSocket(/live/, (phone) => {
+    phone.connectToServer().onMessage((data) => phone.send(String(data).replace(...damage)));
+  });
+  await page.goto(`/g/${id}/${channel.id}`);
+  await reads(page, "This board can't be shown right now");
+  await write(page, 'Can you see the board?');
+  expect((await anna.next('said')).message.text).toBe('Can you see the board?');
+  await tap(page, 'Back');
+  await page.getByRole('button', { name: /^Bo/ }).last().tap();
+  await reads(page, "This board can't be shown right now");
+
+  // Something worse, that the app can't work around.
+  damage = ['"kind":"chess"', '"kind":"unheard of"'];
+  await page.reload();
+  await reads(page, 'Something went wrong');
+
+  // Once that is mended, nothing the phone has kept is in the way.
+  damage = ['', ''];
+  await tap(page, 'Start again');
+  await reads(page, 'For you');
+  await page.goto(`/g/${id}/${channel.id}`);
+  await expect(page.getByRole('group', { name: 'Chess board' })).toBeVisible();
+});

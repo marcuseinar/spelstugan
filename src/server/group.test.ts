@@ -1,6 +1,7 @@
+import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { CLOSED } from '../shared/protocol';
-import { annasGroup, cookieOf, Phone, post } from './testing';
+import { annasGroup, cookieOf, groupWith, Phone, post } from './testing';
 
 describe('getting in', () => {
   it('starts a group with one channel and its founder in it', async () => {
@@ -170,6 +171,32 @@ describe('talking', () => {
     expect(await unread()).toBe(0);
     await anna.say('Written after reading');
     expect(await unread()).toBe(0);
+  });
+
+  // The free plan counts every row that is read. When a day's worth is gone, no group opens until midnight.
+  it('takes no more reading to open, however much has been written', async () => {
+    const { id, cookie } = await annasGroup();
+    let rows = 0;
+    await runInDurableObject(groupWith(id), (group, { storage: { sql } }) => {
+      const counted = (...query: Parameters<typeof sql.exec>) => {
+        const cursor = sql.exec(...query);
+        const found = cursor.toArray();
+        rows += cursor.rowsRead;
+        return { toArray: () => found, one: () => found[0] };
+      };
+      Object.assign(group, { sql: { exec: counted } });
+    });
+    const rowsToOpenWith = async (messages: number): Promise<number> => {
+      await runInDurableObject(groupWith(id), (_, { storage: { sql } }) => {
+        for (let one = 0; one < messages; one++) sql.exec("INSERT INTO messages (channel, member, text, at, nonce) VALUES (1, 2, 'Hi', 0, ?)", crypto.randomUUID());
+      });
+      rows = 0;
+      await (await Phone.open(id, cookie)).next('welcome');
+      return rows;
+    };
+    const few = await rowsToOpenWith(200);
+    expect(few).toBeGreaterThan(0);
+    expect(await rowsToOpenWith(2_000)).toBe(few);
   });
 
   it('starts a newcomer with nothing unread', async () => {

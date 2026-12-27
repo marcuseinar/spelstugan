@@ -1,4 +1,5 @@
 import type { Kind } from '../shared/game';
+import { makesSense } from '../shared/game';
 import type { GroupState } from './state';
 import { EMPTY, lastActive } from './state';
 
@@ -24,8 +25,9 @@ export function pack({ you, name, invite, members, channels, threads, pending }:
 
 export function unpack(text: string | null): GroupState {
   try {
-    const { version, ...state } = JSON.parse(text ?? '{}');
-    if (version === VERSION) return { ...EMPTY, ...state };
+    const { version, ...kept } = JSON.parse(text ?? '{}');
+    const state: GroupState = { ...EMPTY, ...kept };
+    if (version === VERSION) return state.channels.every(({ game }) => !game || makesSense(game)) ? state : { ...EMPTY, pending: state.pending };
   } catch {
     // Then we start from nothing, as on a new device.
   }
@@ -43,6 +45,15 @@ export const trying = <T>(use: () => T): T | null => {
 export const recall = (group: string): GroupState => unpack(trying(() => localStorage.getItem(keyFor(group))));
 export const keep = (group: string, state: GroupState): void => void trying(() => localStorage.setItem(keyFor(group), pack(state)));
 export const forget = (group: string): void => void trying(() => [keyFor(group), SHOWN + group].forEach((key) => localStorage.removeItem(key)));
+
+/** Leaves only what you wrote and nobody has got yet. What this device kept may be what went wrong, and then opening the app again wouldn't help. */
+export function startOver(): void {
+  for (const group of recallOrder()) {
+    const { pending } = recall(group);
+    forget(group);
+    if (pending.length > 0) keep(group, { ...EMPTY, pending });
+  }
+}
 
 /** How many moves of each game your board has shown on this device, by channel. */
 const allShown = (group: string): Record<number, number> => trying(() => JSON.parse(localStorage.getItem(SHOWN + group) ?? '{}')) ?? {};
