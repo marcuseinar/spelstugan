@@ -50,6 +50,8 @@ export interface GroupState extends Roles {
   readonly pointing: readonly Pointer[];
   readonly deviceCode: string | null;
   readonly notice: string | null;
+  /** How far the server's clock is ahead of this device's own, which can be wrong. */
+  readonly ahead: number;
 }
 
 export type LocalEvent =
@@ -79,13 +81,14 @@ export const EMPTY: GroupState = {
   pointing: [],
   deviceCode: null,
   notice: null,
+  ahead: 0,
 };
 
 export function reduce(state: GroupState, event: GroupEvent | LocalEvent): GroupState {
   switch (event.type) {
     case 'welcome': {
-      const { type: _type, version: _version, ...group } = event;
-      return { ...state, ...group, connected: true, session: state.session + 1 };
+      const { type: _type, version: _version, now, ...group } = event;
+      return { ...state, ...group, connected: true, session: state.session + 1, ahead: now - Date.now() };
     }
     case 'history': {
       const { channel, messages, more, before } = event;

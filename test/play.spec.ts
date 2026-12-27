@@ -5,10 +5,11 @@ import { connect, post, signIn } from '../tools/friends.mjs';
 const tap = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).tap();
 const reads = (page: Page, text: string | RegExp) => expect(page.getByText(text).first()).toBeVisible();
 
-async function startTable(page: Page, game: string, friend: string): Promise<void> {
+async function startTable(page: Page, game: string, friend: string, ...time: string[]): Promise<void> {
   await tap(page, 'New table');
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: game }).tap();
+  for (const choice of time) await dialog.getByRole('button', { name: choice, exact: true }).tap();
   await dialog.getByRole('button', { name: friend }).tap();
 }
 
@@ -99,15 +100,17 @@ test('two friends meet and play both games', async ({ page: anna, browser }) => 
   await tap(black, 'Done');
 
   await tap(bo, 'Back');
-  await startTable(bo, 'Toppstugan', 'Anna');
+  await startTable(bo, 'Toppstugan', 'Anna', 'No time limit', '5 min', 'Strict');
   await tap(bo, 'Play Toppstugan with Anna');
   await tap(anna, 'Back');
   await anna.getByRole('button', { name: /to move|first move/ }).tap();
   await reads(anna, /Your turn|Bo to move/);
   const [first, second] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
   await climbOnce(first);
+  await reads(first, 'Clock waits'); // Until everyone has had a turn.
   await climbOnce(second);
   await reads(first, 'Your turn');
+  await expect(first.getByLabel('Clocks')).toHaveText(/^You4:5\d(Anna|Bo)5:00$/);
   await tap(first, 'More');
   await first.getByRole('menuitem', { name: 'Give up' }).tap();
   await first.getByRole('dialog').getByRole('button', { name: 'Give up' }).tap();

@@ -3,6 +3,7 @@ import type { Game } from '../shared/game';
 import { GAMES, giveUp, isPlayer, makesSense, newGame, play, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
+import { inWords, isLate, isStrict, remindAt, tick, upAt, withMoreTime, withTime } from '../shared/time';
 import type { Trouble } from '../shared/trouble';
 import { listOf } from '../shared/words';
 import type { Env } from './index';
@@ -261,6 +262,9 @@ export class Group extends DurableObject<Env> {
         return this.move(command, member, socket);
       case 'resign':
         return this.endGame(command.channel, member, 'resigned');
+      case 'more-time':
+      case 'time-out':
+        return this.decide(command, member);
       case 'rename':
         this.sql.exec('UPDATE about SET name = ?', command.name);
         return this.broadcast({ type: 'renamed', name: command.name });
@@ -382,7 +386,7 @@ export class Group extends DurableObject<Env> {
 
   // ---- Games --------------------------------------------------------------
 
-  private startGame({ kind, against }: Extract<Command, { type: 'new-game' }>, member: number, socket: WebSocket): void {
+  private startGame({ kind, against, time }: Extract<Command, { type: 'new-game' }>, member: number, socket: WebSocket): void {
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason });
     if (against.includes(member)) return refuse('Pick someone else to play against.');
     if (!against.every((other) => this.isIn(other))) return refuse('They are no longer here.');
@@ -391,28 +395,79 @@ export class Group extends DurableObject<Env> {
 
     const players = shuffled([...against, member]);
     // An app that was opened before games listed their players looks for white and black.
-    const game = { ...newGame(kind, players), white: players[0], black: players[1], at: Date.now() };
+    const [now, plain] = [Date.now(), newGame(kind, players)];
+    const game = { ...(time ? withTime(plain, time, now) : plain), white: players[0], black: players[1], at: now };
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
     this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, read: 0, game, last: null } });
     this.callToMove(id, game);
+    if (time) this.setClock();
   }
 
   private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
     const game = this.games().get(channel);
     if (!game || game.moves.length !== ply) return; // Already played, or overtaken; the game they were sent since then says so.
+    if (isStrict(game) && isLate(game, Date.now())) return this.endGame(channel, turnOf(game)!, 'time'); // The alarm can be a little behind.
     const next = play(game, member, move);
     if (!next) return this.send(socket, { type: 'refused', reason: "That move isn't allowed." });
-    this.save(channel, next);
+    this.save(channel, tick(game, next, Date.now()));
     if (turnOf(next) !== member) this.callToMove(channel, next);
   }
 
-  private endGame(channel: number, member: number, how: 'resigned' | 'left'): void {
+  private endGame(channel: number, member: number, how: 'resigned' | 'left' | 'time'): void {
     const game = this.games().get(channel);
     const next = game && giveUp(game, member, how);
     if (!next) return;
-    this.save(channel, next);
+    this.save(channel, tick(game, next, Date.now()));
     if (turnOf(next) !== turnOf(game)) this.callToMove(channel, next);
+  }
+
+  /** Someone's time is up, and one of those who wait says what happens. Whoever is late may have moved just before that, and then nothing does. */
+  private decide({ type, channel }: Extract<Command, { type: 'more-time' | 'time-out' }>, member: number): void {
+    const game = this.games().get(channel);
+    if (!game || !isLate(game, Date.now()) || !stillIn(game).includes(member)) return;
+    const late = turnOf(game)!;
+    if (late === member) return;
+    if (type === 'time-out' || isStrict(game)) return this.endGame(channel, late, 'time');
+    this.save(channel, withMoreTime(game, Date.now()));
+    this.tell(late, channel, { title: this.turnAgainst(game, late), body: `${this.nameOf(member)} gave you more time · ${this.about().name}` });
+  }
+
+  /** Sees to every game where time has become short or run out since the last time this rang. */
+  override async alarm(): Promise<void> {
+    if (!this.exists()) return;
+    const [before, now] = [this.lastRang(), Date.now()];
+    const isDue = (at: number): boolean => at > before && at <= now;
+    this.ctx.storage.kv.put('rang', now);
+    for (const [channel, game] of this.games()) {
+      if (isDue(upAt(game))) this.timeIsUp(channel, game);
+      else if (isDue(remindAt(game))) this.remind(channel, game, now);
+    }
+    this.setClock();
+  }
+
+  /** On a strict clock that is the end. Otherwise it's for the others to say, who hear of it. */
+  private timeIsUp(channel: number, game: Game): void {
+    const late = turnOf(game)!;
+    if (isStrict(game)) return this.endGame(channel, late, 'time');
+    for (const member of stillIn(game)) {
+      if (member !== late) this.tell(member, channel, { title: `${this.nameOf(late)}'s time is up`, body: `You choose what happens · ${this.about().name}` });
+    }
+  }
+
+  private remind(channel: number, game: Game, now: number): void {
+    this.tell(turnOf(game)!, channel, { title: `${inWords(upAt(game) - now, game.time!)} left to move`, body: `${this.turnAgainst(game, turnOf(game)!)} · ${this.about().name}` });
+  }
+
+  /** A group has only one alarm, so it is set for whatever comes first in any of its games. */
+  private setClock(): void {
+    const before = this.lastRang();
+    const next = Math.min(...[...this.games().values()].flatMap((game) => [remindAt(game), upAt(game)]).filter((at) => at > before));
+    if (next < Infinity) void this.ctx.storage.setAlarm(next);
+  }
+
+  private lastRang(): number {
+    return this.ctx.storage.kv.get<number>('rang') ?? 0;
   }
 
   /** By channel, and only those this version can follow. */
@@ -426,6 +481,7 @@ export class Group extends DurableObject<Env> {
     const game = { ...changed, at: Date.now() };
     this.sql.exec('UPDATE games SET game = ? WHERE channel = ?', JSON.stringify(game), channel);
     this.broadcast({ type: 'game', channel, game });
+    if (game.time) this.setClock();
   }
 
   private replaceInvite(): void {
@@ -520,8 +576,12 @@ export class Group extends DurableObject<Env> {
     const last = game.moves.length - 1;
     const [title, news] = last < 0
       ? [others.length === 1 ? `${opponents} wants to play` : `New game with ${opponents}`, 'You make the first move']
-      : [`Your turn against ${opponents}`, `${this.nameOf(playerOf(game, last))} ${wordsFor(game, last)}`];
+      : [this.turnAgainst(game, member), `${this.nameOf(playerOf(game, last))} ${wordsFor(game, last)}`];
     this.tell(member, channel, { title, body: `${news} · ${this.about().name}` });
+  }
+
+  private turnAgainst(game: Game, member: number): string {
+    return `Your turn against ${this.namesOf(stillIn(game).filter((player) => player !== member))}`;
   }
 
   /** Tells the others what someone wrote. In a game that means its players, and whoever has written there too. */
@@ -582,6 +642,7 @@ export class Group extends DurableObject<Env> {
         .toArray(),
       channels: this.channelsFor(member),
       online: this.online(),
+      now: Date.now(),
     };
   }
 

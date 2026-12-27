@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Game, Kind } from '../shared/game';
 import { GAMES, isPlayer, KINDS } from '../shared/game';
 import { canManage, LIMITS } from '../shared/protocol';
+import type { Time } from '../shared/time';
+import { TIMES } from '../shared/time';
 import { listOf } from '../shared/words';
 import { Face } from './art';
 import { inApp, onIPhone } from './device';
@@ -39,7 +41,7 @@ export function InviteDialog({ live, state, onClose }: Props) {
 }
 
 /** Starts a game and opens it as soon as the server has made it. */
-export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (kind: Kind, against: readonly number[]) => void {
+export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (kind: Kind, against: readonly number[], time?: Time) => void {
   const [asked, setAsked] = useState<{ kind: Kind; against: readonly number[]; after: number } | null>(null);
   const isIt = (game: Game | null): boolean =>
     game?.kind === asked?.kind && game?.players.length === asked!.against.length + 1 && [state.you, ...asked!.against].every((member) => isPlayer(game!, member));
@@ -50,10 +52,53 @@ export function useStartGame(live: LiveGroup, state: GroupState, opened: () => v
     opened();
     go(`/g/${live.id}/${made.id}`);
   }, [made]);
-  return (kind, against) => {
+  return (kind, against, time) => {
     setAsked({ kind, against, after: Math.max(0, ...state.channels.map(({ id }) => id)) });
-    live.send({ type: 'new-game', kind, against });
+    live.send({ type: 'new-game', kind, against, time });
   };
+}
+
+/** How long players may take. Most games have no limit, so it stays small until you ask for it. */
+function TimeChoice({ time, onChoose }: { time: Time | undefined; onChoose: (time: Time | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const chosen = TIMES.find((one) => one.time.each === time?.each);
+  const [clock, strict, seconds] = [time?.back !== undefined, time?.back === 0, (chosen?.time.back ?? 0) / 1000];
+  const choices = (clocks: boolean) =>
+    TIMES.filter((one) => (one.time.back !== undefined) === clocks).map((one) => (
+      <button key={one.name} type="button" aria-pressed={one === chosen} onClick={() => onChoose(clocks && strict ? { ...one.time, back: 0 } : one.time)}>{one.name}</button>
+    ));
+  return (
+    <div className="time-choice">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon of="clock" />
+        <span className="grow">{!chosen ? 'No time limit' : !clock ? `${chosen.name} for each turn` : `${chosen.name} each, ${strict ? 'strict' : `+${seconds} sec a turn`}`}</span>
+        <Icon of="open" />
+      </button>
+      {open && (
+        <div>
+          <h3>Time for each turn</h3>
+          <div className="views wide" role="group" aria-label="Time for each turn">
+            <button type="button" aria-pressed={!chosen} onClick={() => onChoose(undefined)}>No limit</button>
+            {choices(false)}
+          </div>
+          <h3>Or a clock for the whole game</h3>
+          <div className="views wide" role="group" aria-label="A clock for the whole game">{choices(true)}</div>
+          {chosen && clock && (
+            <div className="views wide" role="group" aria-label="Bonus time">
+              <button type="button" aria-pressed={!strict} onClick={() => onChoose(chosen.time)}>Bonus, +{seconds} sec</button>
+              <button type="button" aria-pressed={strict} onClick={() => onChoose({ ...chosen.time, back: 0 })}>Strict</button>
+            </div>
+          )}
+          <p className="quiet">
+            {!chosen ? 'The game waits for as long as it takes.'
+              : strict ? 'No time back, ever. Whoever runs out is out at once.'
+              : `${clock ? `Each turn you finish puts ${seconds} seconds back on your clock.` : 'You get a reminder when a third of it is left.'} If someone runs out, the others choose what happens.`}
+            {clock && ' The clock starts when everyone has had a turn.'}
+          </p>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** What to play, and with whom. A game for two starts when you tap a friend; for more you pick them first. */
@@ -61,6 +106,7 @@ export function NewGameDialog({ live, state, onClose, against }: Props & { again
   const start = useStartGame(live, state, onClose);
   const [kind, setKind] = useState<Kind>('chess');
   const [picked, setPicked] = useState<readonly number[]>(against === undefined ? [] : [against]);
+  const [time, setTime] = useState<Time>();
   const { title, pitch, seats: [, most] } = GAMES[kind];
   const severalFit = most > 2;
   const friends = state.members.filter(({ id, name }) => name !== null && id !== state.you && (severalFit || id === (against ?? id)));
@@ -72,6 +118,7 @@ export function NewGameDialog({ live, state, onClose, against }: Props & { again
         {KINDS.map((one) => <button key={one} type="button" aria-pressed={one === kind} onClick={() => setKind(one)}>{GAMES[one].title}</button>)}
       </div>
       <p className="quiet">{pitch}</p>
+      <TimeChoice time={time} onChoose={setTime} />
       <ul className="people">
         {friends.map((member) => {
           const here = state.online.includes(member.id);
@@ -83,7 +130,7 @@ export function NewGameDialog({ live, state, onClose, against }: Props & { again
                 className="row"
                 aria-pressed={severalFit ? isPicked : undefined}
                 disabled={severalFit && isFull && !isPicked}
-                onClick={() => (severalFit ? pick(member.id) : start(kind, [member.id]))}
+                onClick={() => (severalFit ? pick(member.id) : start(kind, [member.id], time))}
               >
                 <Face member={member} look={here ? 'lit' : 'dark'} />
                 <span className="grow"><strong>{member.name}</strong>{here && <span className="quiet"> is here now</span>}</span>
@@ -94,7 +141,7 @@ export function NewGameDialog({ live, state, onClose, against }: Props & { again
         })}
       </ul>
       {severalFit && (
-        <button type="button" className="primary" disabled={picked.length === 0} onClick={() => start(kind, picked)}>
+        <button type="button" className="primary" disabled={picked.length === 0} onClick={() => start(kind, picked, time)}>
           {picked.length === 0 ? 'Pick who to play with' : `Play ${title} with ${listOf(picked.map((id) => nameFor(state, id)))}`}
         </button>
       )}

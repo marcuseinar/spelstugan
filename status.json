@@ -1,7 +1,7 @@
 {
   "turn": "you",
-  "ask": "Connect the error reports",
-  "detail": "Start a group for them, save its link in Cloudflare as the secret REPORTS, then open /oops to try it.",
+  "ask": "Play a game on the clock",
+  "detail": "Tap New table, then No time limit, and pick 5 min. Try Bonus and Strict, or give a slow game 3 days a turn.",
   "link": {
     "label": "Open Spelstugan",
     "url": "https://spelstugan-next.marcus-einar.workers.dev"

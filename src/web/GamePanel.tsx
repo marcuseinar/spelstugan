@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
 import { canTry, GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import { Board, Controls, Edge, questionIn } from './Board';
+import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { useStartGame } from './dialogs';
 import { HowToDialog } from './HowTo';
 import { SettingsDialog } from './SettingsDialog';
@@ -121,14 +122,17 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
           <p className="grow" role="status">
             {then ? momentOf(state, game, ply) : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
             {then === null && remark !== null && ` ${remark}`}
+            {then === null && !beat && <TimeLeft state={state} game={game} />}
           </p>
           {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
           {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
-          {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents)}>Play again</button>}
+          {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents, game.time)}>Play again</button>}
           {then === null && !beat && plan && <button type="button" className="small" onClick={() => onTry({ ...plan, at: 0, by: null })}>Your plan</button>}
           {then === null && !show.behind && <GameMenu onTry={canTry(game) ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={() => setChoosing(true)} onGiveUp={() => setResigning(true)} />}
         </div>
       )}
+      <Clocks state={state} game={game} />
+      <TimeIsUp live={live} state={state} game={game} channel={channel} />
       <Controls {...board} />
       {choosing && <SettingsDialog state={state} game={game} onClose={() => setChoosing(false)} />}
       {learning && <HowToDialog state={state} game={game} onClose={() => setLearning(false)} />}

@@ -1,8 +1,11 @@
+import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../shared/game';
-import type { Mine } from '../shared/protocol';
+import type { Command, Mine } from '../shared/protocol';
+import type { Time } from '../shared/time';
+import { TIMES } from '../shared/time';
 import type { Phone } from './testing';
-import { annasGroup, post } from './testing';
+import { annasGroup, groupWith, post } from './testing';
 
 const ANNA = 1;
 const BO = 2;
@@ -192,5 +195,120 @@ describe('climbing with friends', () => {
     }
     anna.send({ type: 'new-game', kind: 'chess', against: [BO, CIA] });
     await anna.next('refused');
+  });
+});
+
+describe('a limit on time', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const [DAY, MINUTE] = [86_400_000, 60_000];
+  const [A_DAY, FIVE] = [{ each: DAY }, { each: 5 * MINUTE, back: 5_000 }];
+  const STRICT = { ...FIVE, back: 0 };
+
+  /** Anna always begins, and time passes when we say so. */
+  async function withLimit(time: Time, kind: 'chess' | 'climb' = 'chess') {
+    const group = await annasGroup();
+    const { phone: bo } = await group.arrive('Bo');
+    const { phone: carin } = await group.arrive('Carin');
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    group.anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [BO] : [BO, 3], time });
+    const { id: channel, game } = (await group.anna.next('channel')).channel;
+    const stored = (): Promise<Game> =>
+      runInDurableObject(groupWith(group.id), (_, { storage }) => JSON.parse(storage.sql.exec<{ game: string }>('SELECT game FROM games WHERE channel = ?', channel).one().game) as Game);
+    const send = async (phone: Phone, command: Command): Promise<Game> => {
+      phone.send(command);
+      phone.send({ type: 'history', channel });
+      await phone.next('history'); // By now the one before it is done.
+      return stored();
+    };
+    const moves = async (...played: string[]): Promise<Game> => {
+      for (const [ply, move] of played.entries()) await send([group.anna, bo][ply % 2]!, { type: 'move', channel, ply, move });
+      return stored();
+    };
+    const decides = (phone: Phone, type: 'more-time' | 'time-out'): Promise<Game> => send(phone, { type, channel });
+    const pass = (ms: number): void => void (now += ms);
+    const ring = (): Promise<boolean> => runDurableObjectAlarm(groupWith(group.id));
+    return { ...group, bo, carin, channel, game: game!, stored, moves, decides, pass, ring, began: now };
+  }
+
+  it('is one of those you can choose from', async () => {
+    const { anna, arrive } = await annasGroup();
+    await arrive('Bo');
+    for (const time of [null, 5, {}, { each: 1 }, { each: DAY, back: 0 }, { each: 5 * MINUTE }, { each: 5 * MINUTE, back: 99 }]) {
+      anna.sendRaw(JSON.stringify({ type: 'new-game', kind: 'chess', against: [BO], time }));
+      await anna.next('refused');
+    }
+    for (const time of [...TIMES.map((one) => one.time), STRICT]) {
+      anna.send({ type: 'new-game', kind: 'chess', against: [BO], time });
+      expect((await anna.next('channel')).channel.game!.time).toEqual(time);
+    }
+  });
+
+  it('starts over with every turn, and nobody is out before the others say so', async () => {
+    const { anna, bo, carin, moves, decides, pass, ring, began, game } = await withLimit(A_DAY);
+    expect(game.since).toBe(began);
+    pass(DAY / 2);
+    const playing = await moves('e4');
+    expect(playing.since).toBe(began + DAY / 2);
+    expect(await decides(anna, 'time-out')).toEqual(playing); // Bo has time left.
+    pass(DAY);
+    expect(await ring()).toBe(true);
+    expect(await decides(bo, 'more-time')).toEqual(playing); // Not for the one who is late,
+    expect(await decides(carin, 'time-out')).toEqual(playing); // nor for those who only watch.
+    const longer = await decides(anna, 'more-time');
+    expect(longer).toMatchObject({ ended: null, since: began + 1.5 * DAY });
+    expect(await decides(anna, 'time-out')).toEqual(longer);
+    pass(DAY);
+    expect((await decides(anna, 'time-out')).ended).toEqual({ how: 'time', winner: ANNA });
+  });
+
+  it('lets a late move count for as long as nobody has said anything', async () => {
+    const { anna, moves, decides, pass } = await withLimit(FIVE);
+    await moves('e4', 'e5');
+    pass(6 * MINUTE);
+    const late = await moves('e4', 'e5', 'Nf3');
+    expect(late).toMatchObject({ ended: null, left: { [ANNA]: 5_000 } });
+    expect(await decides(anna, 'time-out')).toEqual(late); // Now it's Bo's turn, and he has time.
+    pass(6 * MINUTE);
+    expect((await decides(anna, 'more-time')).left).toEqual({ [ANNA]: 5_000, [BO]: MINUTE });
+  });
+
+  it('ends by itself on a strict clock', async () => {
+    const { moves, stored, pass, ring } = await withLimit(STRICT);
+    expect(await ring()).toBe(false); // Nothing runs yet.
+    expect((await moves('e4', 'e5')).left).toEqual({ [ANNA]: 5 * MINUTE, [BO]: 5 * MINUTE });
+    pass(5 * MINUTE);
+    expect(await ring()).toBe(true);
+    expect((await stored()).ended).toEqual({ how: 'time', winner: BO });
+  });
+
+  it.each(['move', 'more-time'] as const)('ends on a strict clock even when a %s comes before the alarm', async (type) => {
+    const { anna, bo, channel, moves, stored, pass } = await withLimit(STRICT);
+    await moves('e4', 'e5');
+    pass(5 * MINUTE);
+    if (type === 'move') anna.send({ type, channel, ply: 2, move: 'Nf3' });
+    else bo.send({ type, channel });
+    while (!(await stored()).ended);
+    expect(await stored()).toMatchObject({ ended: { how: 'time', winner: BO }, moves: ['e4', 'e5'] });
+  });
+
+  it('goes on without someone when several play', async () => {
+    const { bo, decides, pass, began } = await withLimit(A_DAY, 'climb');
+    pass(DAY);
+    const next = await decides(bo, 'time-out');
+    expect(next).toMatchObject({ ended: null, out: [{ player: ANNA, ply: 0 }], since: began + DAY });
+    expect(await decides(bo, 'time-out')).toEqual(next); // Now it's Bo's own turn, and he has a day.
+  });
+
+  it('looks after several games with one alarm', async () => {
+    const { anna, stored, moves, pass, ring } = await withLimit(STRICT);
+    anna.send({ type: 'new-game', kind: 'chess', against: [3], time: A_DAY });
+    await anna.next('channel');
+    await moves('e4', 'e5');
+    pass(5 * MINUTE);
+    await ring();
+    expect((await stored()).ended).toEqual({ how: 'time', winner: BO });
+    expect(await ring()).toBe(true); // Set again, for the other one.
   });
 });
