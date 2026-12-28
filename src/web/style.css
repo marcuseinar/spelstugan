@@ -603,23 +603,25 @@ p.line { font-size: 15px; }
 .offered svg { width: 13px; height: 13px; fill: currentColor; }
 
 /* Bygden: the countryside with everyone's houses, and under it your card, your helpers and what gives points */
-[data-on='meadow'] { --land: #b9df86; --sign: #7fb04a; }
+[data-on='grass'] { --land: #b9df86; --sign: #7fb04a; }
 [data-on='forest'] { --land: #5fa765; --sign: #2f7540; }
-[data-on='field'] { --land: #f8de72; --sign: #d3a21f; }
-[data-on='heath'] { --land: #d5a9dd; --sign: #9a5aa8; }
-[data-on='bog'] { --land: #c99767; --sign: #8d5c30; }
+[data-on='desert'] { --land: #f8de72; --sign: #d3a21f; }
+[data-on='flowers'] { --land: #d5a9dd; --sign: #9a5aa8; }
+[data-on='canyon'] { --land: #c99767; --sign: #8d5c30; }
 [data-on='lake'] { --land: #86c8ee; --sign: #d5eefb; }
 [data-on='mountain'] { --land: #c3c9cd; --sign: #7d868c; }
 .sign { fill: none; stroke: var(--sign); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-:is([data-on='forest'], [data-on='mountain']) .sign { fill: var(--sign); stroke: none; }
-[data-on='heath'] .sign { stroke-width: 2.3; }
+:is([data-on='forest'], [data-on='canyon'], [data-on='mountain']) .sign { fill: var(--sign); stroke: none; }
+:is([data-on='desert'], [data-on='flowers']) .sign { stroke-width: 2; }
 .area { fill: var(--land, #fff); }
 .village.past .area { fill: color-mix(in srgb, var(--land, #fff) 55%, #d5d8d3); }
 .country :is(.grid, .seams) { fill: none; stroke: #ffffff73; stroke-width: 0.9; }
 .country .seams { stroke: #fffc; stroke-width: 2; }
 .country .faded { opacity: 0.55; }
 .country .around { fill: var(--turn); stroke: var(--turn); stroke-width: 5; stroke-linejoin: round; }
-.country .special > path { fill: #fff; }
+.country .special > path { fill: #fff; stroke: #dd9f1b; stroke-width: 1.9; }
+.country .special[data-on='castle'] > path { stroke: #9aa7b0; }
+.country .spent > path { stroke: #f1d9a4; }
 .country .spent svg { opacity: 0.3; }
 .country .plots { fill: #fff; stroke: currentColor; stroke-width: 1.6; } /* Where someone just built. */
 .house { fill: currentColor; stroke: #fff; stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }

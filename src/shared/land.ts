@@ -3,98 +3,98 @@
  * They are our own. A game only remembers which ones it has, so change nothing in them once friends have played there.
  */
 
-/** Who can help you build. The first five build one more house, and the others move one. Each has a landscape of their own. */
-export const HELPERS = ['hammer', 'cow', 'tractor', 'compass', 'bus', 'pickup', 'boat', 'crane'] as const;
+/** The places that help you, which the players know as landmarks. With the first five you build one more house, and with the others you move one. Each has a landscape of its own. */
+export const HELPERS = ['oracle', 'farm', 'oasis', 'tower', 'tavern', 'barn', 'harbour', 'paddock'] as const;
 export type Helper = (typeof HELPERS)[number];
 
 /** What you can build on. */
-export const LANDS = ['meadow', 'forest', 'field', 'heath', 'bog'] as const;
+export const LANDS = ['grass', 'forest', 'desert', 'flowers', 'canyon'] as const;
 export type Land = (typeof LANDS)[number];
-export type Ground = Land | 'lake' | 'mountain' | 'helper' | 'church';
+export type Ground = Land | 'lake' | 'mountain' | 'helper' | 'castle';
 
-const GROUNDS: Readonly<Record<string, Ground>> = { g: 'meadow', t: 'forest', y: 'field', h: 'heath', b: 'bog', '~': 'lake', '^': 'mountain', '*': 'helper', '+': 'church' };
+const GROUNDS: Readonly<Record<string, Ground>> = { g: 'grass', t: 'forest', d: 'desert', f: 'flowers', c: 'canyon', '~': 'lake', '^': 'mountain', '*': 'helper', '+': 'castle' };
 
 const LANDSCAPES: Readonly<Record<Helper, string>> = {
-  hammer: `ttgggbbbbb
-           t^^gbb+hhb
-           yy^^bbhhht
-           yyg^^^hh~t
-           y*ygg^^~~t
-           yygggb^^tt
-           ~~yggbbhtt
-           t~~hhhh+yy
-           tt~ghhhhyy
-           ttggbbbyyy`,
-  cow: `hhttbbh~~~
-        htt+hhhg~~
-        bbbthhhgg~
-        bb^^httg~~
-        ggg^^ttg~y
-        gggyybbby~
-        g*gyyybbyy
-        yyyygb^^yy
-        hh~~g*b^tt
-        hhh~gbtttt`,
-  tractor: `yyy^ggggth
-            y*^^gggtth
-            yy^^tgggth
-            y^^t~~~tth
-            bggg~bb~tt
-            bgg~btt^^b
-            b+g~ttt^^b
-            bb~hhhh^hb
-            bb~hhyy*yh
-            bb~hyyyyhh`,
-  compass: `hhggtt^^yy
-            h~~gtty^^y
-            ~~~~ggyyhh
-            g~~ggg*hhh
-            gghtttbbhh
-            hh^ttbbbbb
-            hh^^y+~~bb
-            t*yyb~~~~b
-            ttyyyb~~~g
-            ttyybbbggg`,
-  bus: `ggg~~hhhtt
-        ggg~hhh^^t
-        h*ggghhy^b
-        hhhtt+yybb
-        bhhhttyyy~
-        b^htttyy~~
-        bb^^ttggbb
-        bbyy~~ggbb
-        bby~~ygg*t
-        byyyyygttt`,
-  pickup: `bgg^ttttyy
-           bg^^ttt*yy
-           bbggttthhy
-           bbb~~~hhhb
-           gg~~~~~hhb
-           ggg~~g~~bb
-           g+hh~~~tbb
-           yyyhhhttbb
-           yyyghh^t*y
-           yyggh^^tyy`,
-  boat: `~~~bttthhh
-         ~~~bttthhh
-         ~~bbggthhh
-         ~bbgggh^^h
-         ~~*gggb^yy
-         ~~hhbb+yyy
-         ~~yhhbbbyy
-         ~yyttbbgyy
-         ggytt^gg+t
-         gyyt^^ggtt`,
-  crane: `yyyyggbbbt
-          yy*gggb+tt
-          ~~~tggbggt
-          ttt~~bggg^
-          ttthh~gg^^
-          htthh~~gh^
-          hhyyhhh~~h
-          hy*bbbyyh~
-          h^^tbbbyy~
-          h^ttbbbyyy`,
+  oracle: `ttgggccccc
+           t^^gcc+ffc
+           dd^^ccffft
+           ddg^^^ff~t
+           d*dgg^^~~t
+           ddgggc^^tt
+           ~~dggccftt
+           t~~ffff+dd
+           tt~gffffdd
+           ttggcccddd`,
+  farm: `ffttccf~~~
+        ftt+fffg~~
+        ccctfffgg~
+        cc^^fttg~~
+        ggg^^ttg~d
+        gggddcccd~
+        g*gdddccdd
+        ddddgc^^dd
+        ff~~g*c^tt
+        fff~gctttt`,
+  oasis: `ddd^ggggtf
+            d*^^gggttf
+            dd^^tgggtf
+            d^^t~~~ttf
+            cggg~cc~tt
+            cgg~ctt^^c
+            c+g~ttt^^c
+            cc~ffff^fc
+            cc~ffdd*df
+            cc~fddddff`,
+  tower: `ffggtt^^dd
+            f~~gttd^^d
+            ~~~~ggddff
+            g~~ggg*fff
+            ggftttccff
+            ff^ttccccc
+            ff^^d+~~cc
+            t*ddc~~~~c
+            ttdddc~~~g
+            ttddcccggg`,
+  tavern: `ggg~~ffftt
+        ggg~fff^^t
+        f*gggffd^c
+        ffftt+ddcc
+        cfffttddd~
+        c^ftttdd~~
+        cc^^ttggcc
+        ccdd~~ggcc
+        ccd~~dgg*t
+        cdddddgttt`,
+  barn: `cgg^ttttdd
+           cg^^ttt*dd
+           ccggtttffd
+           ccc~~~fffc
+           gg~~~~~ffc
+           ggg~~g~~cc
+           g+ff~~~tcc
+           dddfffttcc
+           dddgff^t*d
+           ddggf^^tdd`,
+  harbour: `~~~ctttfff
+         ~~~ctttfff
+         ~~ccggtfff
+         ~ccgggf^^f
+         ~~*gggc^dd
+         ~~ffcc+ddd
+         ~~dffcccdd
+         ~ddttccgdd
+         ggdtt^gg+t
+         gddt^^ggtt`,
+  paddock: `ddddggccct
+          dd*gggc+tt
+          ~~~tggcggt
+          ttt~~cggg^
+          tttff~gg^^
+          fttff~~gf^
+          ffddfff~~f
+          fd*cccddf~
+          f^^tcccdd~
+          f^ttcccddd`,
 };
 
 // ---- The map -----------------------------------------------------------------
@@ -104,7 +104,7 @@ export const SIDE = 20;
 const HALF = SIDE / 2;
 export const HEXES = Array.from({ length: SIDE * SIDE }, (_, hex) => hex);
 
-/** What lies on every hex, and who can help you where, for the four landscapes of a map: "boat cow crane-turned bus". */
+/** What lies on every hex, and what can help you where, for the four landscapes of a map: "harbour farm paddock-turned tavern". */
 export function mapOf(landscapes: string): { readonly ground: Ground[]; readonly help: Record<number, Helper> } {
   const quarters = landscapes.split(' ').map((one) => {
     const [helper, turned] = one.split('-') as [Helper, string?];

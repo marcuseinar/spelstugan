@@ -5,12 +5,12 @@ import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land
 import type { Village } from '../shared/village';
 import { FRIENDS, housesFor, isMover, mustBuild, placesFor, stepsIn, totalOf, turnIn, villageAt, withStep } from '../shared/village';
 import type { BoardProps, MiniBoardProps } from './Board';
-import { Picture } from './fluent';
+import { Picture } from './landmarks';
 import { Friend, newMoves, paintOf } from './World';
 
 // ---- Your turn so far ------------------------------------------------------------
 
-/** What you picked: the words of your turn as far as you have come, and what you asked about. "C12 C13 boat K3-?goal rows" has a house on its way to a lake. */
+/** What you picked: the words of your turn as far as you have come, and what you asked about. "C12 C13 harbour K3-?goal rows" has a house on its way to a lake. */
 export const write = (words: readonly string[], asked = ''): string | null => (words.length > 0 || asked ? `${words.join(' ')}?${asked}` : null);
 
 interface Turn {
@@ -63,15 +63,15 @@ const onEach = (hexes: readonly number[], shape: string): string => hexes.map((h
 
 /** What you see on each land, so that you don't only know it by its colour. */
 export const SIGNS: Readonly<Partial<Record<Ground, string>>> = {
-  meadow: 'm-5-1l1.6 3l1.6-3m3.4 4l1.6 3l1.6-3m-3.8-9l1.3 2.6l1.3-2.6',
+  grass: 'm-5-1l1.6 3l1.6-3m3.4 4l1.6 3l1.6-3m-3.8-9l1.3 2.6l1.3-2.6',
   forest: 'm-3.6-6.5l3.6 7.6h-7.2zm7.4 4.6l3.6 7.6h-7.2z',
-  field: 'm-4.5 5v-8m4.5 9v-10m4.5 9v-8',
-  heath: 'm-4.5-2h.01m4.7-3h.01m4.4 4.4h.01m-6.4 4h.01m4.8 1.6h.01',
-  bog: 'm-6-2.5h5m2 0h3m-7 5.5h3m2 0h5',
+  desert: 'm0 5.8v-11m0 7h-2q-1.7 0-1.7-1.7v-2m3.7 1.5h2q1.7 0 1.7-1.7v-2',
+  flowers: 'm-4.4-5.2v2.6m-1.3-1.3h2.6m7.3.6v2.6m-1.3-1.3h2.6m-7.1 4.5v2.6m-1.3-1.3h2.6',
+  canyon: 'm-7.8 5.4l1.5-5.4h4.3l1.5 5.4zm8.4 0l1.3-9.8h4.3l1.4 9.8z',
   lake: 'm-5.5-1.5q1.8-2.4 3.6 0t3.6 0m-3.2 5.5q1.8-2.4 3.6 0t3.6 0',
   mountain: 'm-8 5.8l6.4-12l3 5.2l1.8-2.6l5 9.4z',
 };
-const GROUNDS = ['meadow', 'forest', 'field', 'heath', 'bog', 'lake', 'mountain'] as const;
+const GROUNDS = ['grass', 'forest', 'desert', 'flowers', 'canyon', 'lake', 'mountain'] as const;
 
 /** Where one landscape of ten by ten ends and the next begins. */
 const SEAMS = `M200 ${HIGH / 4}${`v${HIGH / 2}l10 ${HIGH / 4}v${HIGH / 2}l-10 ${HIGH / 4}`.repeat(SIDE / 2)}M0 ${7.75 * HIGH}${`l10 ${-HIGH / 4}l10 ${HIGH / 4}`.repeat(SIDE)}l10 ${-HIGH / 4}`;
@@ -87,7 +87,7 @@ const Lands = memo(({ ground, houses, hexes }: Pick<Village, 'ground' | 'houses'
   </>
 ));
 
-/** What friends can point at: "forest C12", or "boat G8". */
+/** What friends can point at: "forest C12", or "harbour G8". */
 const Spots = memo(({ ground, help }: Pick<Village, 'ground' | 'help'>) =>
   HEXES.map((hex) => {
     const [x, y] = middleOf(hex);
@@ -128,8 +128,8 @@ export function Countryside(props: BoardProps) {
   const places = sending ? [] : turn.places;
   const id = useId();
 
-  const special = HEXES.filter((hex) => ground[hex] === 'helper' || ground[hex] === 'church');
-  const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'goal churches');
+  const special = HEXES.filter((hex) => ground[hex] === 'helper' || ground[hex] === 'castle');
+  const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'goal castles');
   const isLeft = (hex: number): boolean => Object.values(seats).filter(({ had }) => had.includes(hex)).length < FRIENDS;
   const arrived = newMoves(props).flatMap((move) => turnIn(move)[1].map(({ to }) => to)).filter((hex) => hex in houses && !drafted.includes(hex));
 
@@ -160,7 +160,7 @@ export function Countryside(props: BoardProps) {
     finger.current = null;
     if (at === null || at === 'aims') return;
     const [picture, there] = [nearest(special, at, ON_PICTURE), nearest(HEXES, at, ON_HEX)];
-    if (picture !== null) ask(help[picture] ? `helper ${help[picture]}` : 'goal churches');
+    if (picture !== null) ask(help[picture] ? `helper ${help[picture]}` : 'goal castles');
     else ask(there !== null && there in houses ? `friend ${houses[there]}` : '');
   };
 
@@ -181,11 +181,11 @@ export function Countryside(props: BoardProps) {
         {places.length > 0 && <><path className="around" d={onEach(places, HEX)} /><Lands ground={ground} houses={houses} hexes={places} /></>}
         {special.map((hex) => {
           const [x, y] = middleOf(hex);
-          const of = help[hex] ?? 'church';
+          const of = help[hex] ?? 'castle';
           return (
-            <g key={hex} className={isLeft(hex) ? 'special' : 'special spent'} transform={`translate(${x} ${y})`}>
-              <path d={`M0 0${HEX}`} />
-              <g className={isAsked(hex) ? 'beats' : undefined}><Picture of={of} x="-7.9" y={of === 'church' ? -8.6 : -7.9} width="15.8" height="15.8" /></g>
+            <g key={hex} className={isLeft(hex) ? 'special' : 'special spent'} data-on={ground[hex]} transform={`translate(${x} ${y})`}>
+              <path d={`M0 0${HEX}`} transform="scale(0.91)" />
+              <g className={isAsked(hex) ? 'beats' : undefined}><Picture of={of} x="-7.5" y="-8" width="15" height="15" /></g>
             </g>
           );
         })}
@@ -246,7 +246,7 @@ export function MiniCountryside({ game }: MiniBoardProps) {
   const { ground, houses } = villageAt(game, game.moves.length);
   return (
     <svg className="mini-board village" aria-hidden="true" viewBox={`${(MAP_WIDE - MAP_HIGH) / 2} 0 ${MAP_HIGH - 2 * MARGIN} ${MAP_HIGH - 2 * MARGIN}`}>
-      {[...GROUNDS, 'helper', 'church'].map((one) => <path key={one} data-on={one} className="area" d={onEach(HEXES.filter((hex) => ground[hex] === one), 'm-10.2-8.8h20.4v17.6h-20.4z')} />)}
+      {[...GROUNDS, 'helper', 'castle'].map((one) => <path key={one} data-on={one} className="area" d={onEach(HEXES.filter((hex) => ground[hex] === one), 'm-10.2-8.8h20.4v17.6h-20.4z')} />)}
       {Object.entries(houses).map(([hex, player]) => {
         const [cx, cy] = middleOf(Number(hex));
         return <circle key={hex} cx={cx} cy={cy} r="10" fill={paintOf(game.players, player)} />;
@@ -273,7 +273,7 @@ export function Villagers(props: BoardProps) {
             state={state}
             player={player}
             points={totalOf(now, player)}
-            says={`${left} houses left, ${helpers.length} helpers`}
+            says={`houses left: ${left}, landmarks: ${helpers.length}`}
             isTurn={player === now.player && (past || !game.ended)}
             isGone={now.gone.includes(player)}
             isPicked={isPicked}

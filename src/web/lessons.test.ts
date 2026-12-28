@@ -81,5 +81,5 @@ it('shows the win, the summit, the draw, the tracks and the points that it talks
   expect(GAMES.rails.remark(end!)).toBe('Last round');
   const [helped, scored] = ['Get help', 'What gives points'].map((title) => last('village', title));
   expect([1, 3].map((ply) => villageAt(helped!, ply).seats[1]!.helpers.length)).toEqual([1, 1]);
-  expect(([0, 1] as const).map((back) => (['rows', 'town', 'street', 'churches'] as const).map((reason) => pointsFor(reason, villageAt(scored!, scored!.moves.length - 1 + back), 1)))).toEqual([[1, 1, 6, 0], [2, 3, 10, 3]]);
+  expect(([0, 1] as const).map((back) => (['rows', 'town', 'street', 'castles'] as const).map((reason) => pointsFor(reason, villageAt(scored!, scored!.moves.length - 1 + back), 1)))).toEqual([[1, 1, 6, 0], [2, 3, 10, 3]]);
 });

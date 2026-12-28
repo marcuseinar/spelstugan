@@ -29,10 +29,10 @@ const TRAVEL = {
   moves: 'kept 2,21/3 0,kept 2/19 29,37/4 0,kept 3,17/2 0,24/3 0,2/1 0,6/1 0,30/4 0,23/3 0,34/4 0,42/5 0,5/1 0,blue 1/white,pile,white 0/green,pile'.split(','),
 };
 
-// It's Bo's turn again. He is about to build on a meadow, and three helpers wait for him.
+// It's Bo's turn again. He is about to build on the grass, and three landmarks can help him.
 const VILLAGE = {
-  start: 'cow pickup-turned bus crane:hamlets quarters street//field/',
-  moves: 'field L12 K12 M11,field A8 B8 C8/heath,heath F13 G13 G12,field L10 K11 N11 crane K12-J14,heath A9 B9 B10 cow C11/heath,bog L3 L4 K4,forest J10 J11 I11 crane M11-O11,heath C10 A10 L8 cow B12/heath,meadow E13 D13 C13,heath H11 G11 F11 crane J10-I8,heath M8 M7 M6 bus D8 cow E8 pickup C11-N7/meadow,bog K5 L5 K3 bus H13,bog I14 F10 G9 crane I14-G14 pickup F10-F8,meadow C12 E9 E10 bus L9 pickup E9-A7 cow A12 cow C7/meadow,meadow R13 S13 S14,forest K15 O10 P9 crane P9-Q11 cow P11'.split(','),
+  start: 'farm barn-turned tavern paddock:hamlets quarters street//desert/',
+  moves: 'desert L12 K12 M11,desert A8 B8 C8/flowers,flowers F13 G13 G12,desert L10 K11 N11 paddock K12-J14,flowers A9 B9 B10 farm C11/flowers,canyon L3 L4 K4,forest J10 J11 I11 paddock M11-O11,flowers C10 A10 L8 farm B12/flowers,grass E13 D13 C13,flowers H11 G11 F11 paddock J10-I8,flowers M8 M7 M6 tavern D8 farm E8 barn C11-N7/grass,canyon K5 L5 K3 tavern H13,canyon I14 F10 G9 paddock I14-G14 barn F10-F8,grass C12 E9 E10 tavern L9 barn E9-A7 farm A12 farm C7/grass,grass R13 S13 S14,forest K15 O10 P9 paddock P9-Q11 farm P11'.split(','),
 };
 
 /** Puts a made-up game on Bo's phone, and waits for what only that game has. Returns what makes it go on. */

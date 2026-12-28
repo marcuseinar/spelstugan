@@ -79,7 +79,7 @@ async function sitDown(anna: Page, browser: Browser, game: string): Promise<{ fi
 }
 
 /** Where you can build in Bygden. */
-const free = (page: Page) => page.getByRole('button', { name: /^(meadow|forest|field|heath|bog) [A-T]\d+$/ });
+const free = (page: Page) => page.getByRole('button', { name: /^(grass|forest|desert|flowers|canyon) [A-T]\d+$/ });
 
 test('two friends meet, and play chess and Toppstugan', async ({ page: anna, browser }) => {
   const bo = await (await browser.newContext(ANDROID)).newPage();
@@ -224,12 +224,12 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
     await expect(phone.getByText('Your turn')).toBeHidden();
   }
   for (const phone of [first, second]) await expect(phone.locator('.map .house')).toHaveCount(6);
-  await second.getByRole('button', { name: /^Churches/ }).tap();
-  await reads(second, '3 points for each church that you have a house beside. So far:');
+  await second.getByRole('button', { name: /^Castles/ }).tap();
+  await reads(second, '3 points for each castle that you have a house beside. So far:');
 
   await giveUp(first);
   await reads(second, 'You won as the last one in the village');
-  await expect(second.getByRole('row', { name: /^Churches \d+ \d+$/ })).toBeVisible();
+  await expect(second.getByRole('row', { name: /^Castles \d+ \d+$/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

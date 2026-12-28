@@ -18,7 +18,7 @@ They are shared under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
 Toppstugan, Tågluff and Bygden
 ------------------------------
-The climbers, trees and clouds in Toppstugan, the wagons and engines in Tågluff and the helpers and churches in Bygden
+The climbers, trees and clouds in Toppstugan, the wagons and engines in Tågluff and the horse in Bygden
 come from Fluent Emoji (https://github.com/microsoft/fluentui-emoji), some of them recoloured.
 
 MIT License

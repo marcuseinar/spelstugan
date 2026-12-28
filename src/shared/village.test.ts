@@ -12,9 +12,9 @@ const [ANNA, BO, CIA, WATCHER] = [1, 2, 3, 9];
 const hexes = (names: string): number[] => names.split(' ').filter(Boolean).map((name) => hexNamed(name)!);
 const names = (some: readonly number[]): string => some.map(nameOfHex).join(' ');
 
-/** Bog all over, but for what is said here. It is Anna's turn, her card is the meadow, and the helpers she has can start. */
+/** Canyon all over, but for what is said here. It is Anna's turn, her card is the grass, and the helpers she has can start. */
 function land(what: Partial<Record<Ground | Helper, string>>, houses: Partial<Record<number, string>> = {}, helpers = ''): Village {
-  const ground: Ground[] = HEXES.map(() => 'bog');
+  const ground: Ground[] = HEXES.map(() => 'canyon');
   const help: Record<number, Helper> = {};
   for (const [name, where] of Object.entries(what)) {
     const helper = HELPERS.find((one) => one === name);
@@ -29,20 +29,20 @@ function land(what: Partial<Record<Ground | Helper, string>>, houses: Partial<Re
     help,
     houses: Object.fromEntries(Object.entries(houses).flatMap(([player, where]) => hexes(where!).map((hex) => [hex, Number(player)]))),
     ready: have.map((hex) => help[hex]!),
-    seats: { [ANNA]: { left: 20, card: 'meadow', helpers: have, had: have }, [BO]: seat, [CIA]: seat },
+    seats: { [ANNA]: { left: 20, card: 'grass', helpers: have, had: have }, [BO]: seat, [CIA]: seat },
   };
 }
 const does = (village: Village, words: string): Village => stepsIn(words.split(' '))!.reduce(withStep, village);
 
-/** Row 1 has a forest at E to G and at M and N. The boat is at C5, with bog at B4, C4 and C3. */
-const TABLE = 'boat cow crane bus:rows town street';
+/** Row 1 has a forest at E to G and at M and N. The harbour is at C5, with canyon at B4, C4 and C3. */
+const TABLE = 'harbour farm paddock tavern:rows town street';
 const table = (...cards: Land[]): Game => ({ kind: 'village', players: [ANNA, BO, CIA].slice(0, cards.length), moves: [], ended: null, start: [TABLE, ...cards].join('/') });
 const now = (game: Game): Village => villageAt(game, game.moves.length);
 
 /** Plays for whoever has the turn. After a slash comes the card that they draw. */
 const after = (game: Game, ...moves: string[]): Game =>
   moves.reduce((before, one) => {
-    const [move, card = 'heath'] = one.split('/') as [string, Land?];
+    const [move, card = 'flowers'] = one.split('/') as [string, Land?];
     const next = play(before, turnOf(before)!, move, (sides) => {
       const { player, seats, used, away } = now(before);
       return Math.min(sides!, pileIn({ ...now(before), used: [...used, seats[player]!.card!], away }).indexOf(card) + 1);
@@ -61,11 +61,11 @@ function dice(seed: number): Chance {
 }
 
 describe('the countryside', () => {
-  it.each(HELPERS)('has a landscape for the %s, with a church or two', (helper) => {
+  it.each(HELPERS)('has a landscape for the %s, with a castle or two', (helper) => {
     const { ground, help } = mapOf(`${helper} ${helper} ${helper} ${helper}`);
     const quarter = ground.filter((_, hex) => hex < 200 && hex % 20 < 10);
-    const special = quarter.filter((one) => ['helper', 'church'].includes(one)).toSorted();
-    expect([quarter.length, special.length, special[0], special[2]]).toEqual([100, 3, 'church', 'helper']);
+    const special = quarter.filter((one) => ['helper', 'castle'].includes(one)).toSorted();
+    expect([quarter.length, special.length, special[0], special[2]]).toEqual([100, 3, 'castle', 'helper']);
     expect([...new Set(Object.values(help))]).toEqual([helper]);
   });
 
@@ -80,10 +80,10 @@ describe('the countryside', () => {
   });
 
   it('can have a landscape turned half around', () => {
-    const [straight, turned] = [mapOf('boat cow crane bus'), mapOf('boat cow-turned crane bus')];
+    const [straight, turned] = [mapOf('harbour farm paddock tavern'), mapOf('harbour farm-turned paddock tavern')];
     for (const [name, other] of [['K1', 'T10'], ['N2', 'Q9'], ['L7', 'S4'], ['R7', 'M4']]) expect(turned.ground[hexNamed(name!)!]).toBe(straight.ground[hexNamed(other!)!]);
     expect(turned.ground.slice(200)).toEqual(straight.ground.slice(200));
-    expect([straight, turned].map(({ help }) => names(HEXES.filter((hex) => help[hex] === 'cow')))).toEqual(['L7 P9', 'O2 S4']);
+    expect([straight, turned].map(({ help }) => names(HEXES.filter((hex) => help[hex] === 'farm')))).toEqual(['L7 P9', 'O2 S4']);
   });
 
   it('has six hexes around each one that is not at the edge, and the same way back', () => {
@@ -121,18 +121,18 @@ describe('a new game', () => {
 
 describe('a turn', () => {
   it('builds three houses on the land of your card', () => {
-    const game = table('forest', 'bog');
-    const built = after(game, 'forest E1 F1 G1/field');
-    expect(built.moves).toEqual(['forest E1 F1 G1/field']);
-    expect([turnOf(built), now(built).seats[ANNA], names(Object.keys(now(built).houses).map(Number))]).toEqual([BO, { left: 37, card: 'field', helpers: [], had: [] }, 'E1 F1 G1']);
-    for (const wrong of ['forest', 'forest E1 F1', 'forest E1 F1 G1 F2', 'forest E1 F1 F1', 'forest F1 G1 H1', 'bog E1 F1 G1', 'bog B4 C4 C3', 'forest E1  F1 G1', 'E1 F1 G1', 'forest E1 F1 G1 boat', 'forest E1 F1 G1 cow E3', 'forest E1-F1 G1 F2', 'forest E1 F1 G99']) {
+    const game = table('forest', 'canyon');
+    const built = after(game, 'forest E1 F1 G1/desert');
+    expect(built.moves).toEqual(['forest E1 F1 G1/desert']);
+    expect([turnOf(built), now(built).seats[ANNA], names(Object.keys(now(built).houses).map(Number))]).toEqual([BO, { left: 37, card: 'desert', helpers: [], had: [] }, 'E1 F1 G1']);
+    for (const wrong of ['forest', 'forest E1 F1', 'forest E1 F1 G1 F2', 'forest E1 F1 F1', 'forest F1 G1 H1', 'canyon E1 F1 G1', 'canyon B4 C4 C3', 'forest E1  F1 G1', 'E1 F1 G1', 'forest E1 F1 G1 harbour', 'forest E1 F1 G1 farm E3', 'forest E1-F1 G1 F2', 'forest E1 F1 G99']) {
       expect(play(game, ANNA, wrong)).toBeNull();
     }
-    expect(play(game, BO, 'bog B4 C4 C3')).toBeNull();
+    expect(play(game, BO, 'canyon B4 C4 C3')).toBeNull();
   });
 
   it('builds next to your own houses if possible, or else wherever that land is', () => {
-    const before = land({ meadow: 'C3 D3 K9 K10' }, { [ANNA]: 'C4', [BO]: 'K8' });
+    const before = land({ grass: 'C3 D3 K9 K10' }, { [ANNA]: 'C4', [BO]: 'K8' });
     expect(names(placesFor(before, null))).toBe('C3 D3');
     expect(names(placesFor(does(before, 'C3'), null))).toBe('D3');
     expect(names(placesFor(does(before, 'C3 D3'), null))).toBe('K9 K10');
@@ -143,7 +143,7 @@ describe('a turn', () => {
   });
 
   it('needs no more houses than you have left', () => {
-    const before = land({ meadow: 'C3 D3 E3' });
+    const before = land({ grass: 'C3 D3 E3' });
     const few = { ...before, seats: { ...before.seats, [ANNA]: { ...before.seats[ANNA]!, left: 2 } } };
     expect([mustBuild(before), mustBuild(few), canStop(few)]).toEqual([3, 2, false]);
     expect([mustBuild(does(few, 'C3 D3')), canStop(does(few, 'C3 D3')), placesFor(does(few, 'C3 D3'), null)]).toEqual([0, true, []]);
@@ -151,14 +151,14 @@ describe('a turn', () => {
 
   /** Anna and Bo have already filled the forest, three hexes at a time, as far as that goes. */
   function inFullForest(landscapes: string): Game {
-    const start = { ...table('forest', 'bog'), start: `${landscapes}:rows town street/forest/bog` };
+    const start = { ...table('forest', 'canyon'), start: `${landscapes}:rows town street/forest/canyon` };
     const forest = HEXES.filter((hex) => now(start).ground[hex] === 'forest');
-    const turns = Array.from({ length: Math.floor(forest.length / 3) }, (_, turn) => `${LANDS[turn % 5]} ${names(forest.slice(3 * turn, 3 * turn + 3))}/${turn % 2 === 0 ? 'forest' : 'heath'}`);
+    const turns = Array.from({ length: Math.floor(forest.length / 3) }, (_, turn) => `${LANDS[turn % 5]} ${names(forest.slice(3 * turn, 3 * turn + 3))}/${turn % 2 === 0 ? 'forest' : 'flowers'}`);
     return { ...start, moves: turns };
   }
 
   it('goes on with another card when the land is full, and that one never comes back', () => {
-    const game = inFullForest('hammer cow bus crane');
+    const game = inFullForest('oracle farm tavern paddock');
     const free = placesFor(now(game), null);
     expect([turnOf(game), free.length, now(game).seats[ANNA]!.card]).toEqual([ANNA, 2, 'forest']);
     expect(play(game, ANNA, `forest ${names(free.slice(1))}`)).toBeNull();
@@ -173,28 +173,28 @@ describe('a turn', () => {
   });
 
   it('starts with another card when there is nowhere to build at all', () => {
-    const game = inFullForest('hammer cow tractor pickup');
+    const game = inFullForest('oracle farm oasis barn');
     expect(placesFor(now(game), null)).toEqual([]);
     const next = play(game, ANNA, 'forest', () => 1)!;
     const move = next.moves.length - 1;
-    expect([turnOf(next), wordsFor(next, move), nameOf(next, move)]).toEqual([ANNA, 'found no free forest', 'no forest']);
+    expect([turnOf(next), wordsFor(next, move), nameOf(next, move)]).toEqual([ANNA, 'found no room in the forest', 'no forest']);
     expect([mustBuild(now(next)), now(next).away]).toEqual([3, ['forest']]);
   });
 });
 
 describe('helpers', () => {
   it('come when you build next to where they are, and can start in your next turn', () => {
-    const before = land({ meadow: 'D3 C4 K9 K10 K11', boat: 'C3', lake: 'H8' });
+    const before = land({ grass: 'D3 C4 K9 K10 K11', harbour: 'C3', lake: 'H8' });
     const built = does(before, 'D3 C4 K9');
     expect(built.seats[ANNA]).toMatchObject({ helpers: hexes('C3'), had: hexes('C3') }); // One, though two houses are next to it.
     expect([built.ready, helpersNow(built)]).toEqual([[], []]);
-    const game = after(table('bog', 'forest'), 'bog B4 C4 C3');
+    const game = after(table('canyon', 'forest'), 'canyon B4 C4 C3');
     expect(now(game).seats[ANNA]!.helpers).toEqual(hexes('C5'));
-    expect(now(after(game, 'forest E1 F1 G1')).ready).toEqual(['boat']);
+    expect(now(after(game, 'forest E1 F1 G1')).ready).toEqual(['harbour']);
   });
 
   it('have time for two friends in each place', () => {
-    const before = land({ meadow: 'D3', boat: 'C3 L9' }, {}, '');
+    const before = land({ grass: 'D3', harbour: 'C3 L9' }, {}, '');
     const had = { ...before.seats[BO]!, had: hexes('C3') };
     expect(does({ ...before, seats: { ...before.seats, [BO]: had } }, 'D3').seats[ANNA]!.helpers).toEqual(hexes('C3'));
     expect(does({ ...before, seats: { ...before.seats, [BO]: had, [CIA]: had } }, 'D3').seats[ANNA]!.helpers).toEqual([]);
@@ -202,46 +202,46 @@ describe('helpers', () => {
   });
 
   it('help once a turn, before or after your three houses but not in between', () => {
-    const before = land({ meadow: 'D3 E3 F3 G3 H3 I3', hammer: 'C3 P9' }, { [ANNA]: 'B3 O9' }, 'C3 P9');
-    expect(helpersNow(before)).toEqual(['hammer']);
-    const [one, both] = [does(before, 'hammer D3'), does(before, 'hammer D3 hammer E3')];
-    expect([one.still, one.ready, one.seats[ANNA]!.left, helpersNow(one)]).toEqual([3, ['hammer'], 19, ['hammer']]);
+    const before = land({ grass: 'D3 E3 F3 G3 H3 I3', oracle: 'C3 P9' }, { [ANNA]: 'B3 O9' }, 'C3 P9');
+    expect(helpersNow(before)).toEqual(['oracle']);
+    const [one, both] = [does(before, 'oracle D3'), does(before, 'oracle D3 oracle E3')];
+    expect([one.still, one.ready, one.seats[ANNA]!.left, helpersNow(one)]).toEqual([3, ['oracle'], 19, ['oracle']]);
     expect([both.ready, helpersNow(both)]).toEqual([[], []]);
     expect(['D3', 'D3 E3'].map((words) => helpersNow(does(before, words)))).toEqual([[], []]);
-    expect(helpersNow(does(before, 'D3 E3 F3'))).toEqual(['hammer']);
+    expect(helpersNow(does(before, 'D3 E3 F3'))).toEqual(['oracle']);
   });
 
   it('leave when you move your last house away from them, and never come back to you', () => {
-    const before = land({ meadow: 'D3 H9', crane: 'C3', pickup: 'P9', field: 'D4 F3' }, { [ANNA]: 'D3 O9 H8' }, 'C3 P9');
-    const away = does(before, 'crane D3-F3');
-    expect([away.seats[ANNA]!.helpers, away.ready]).toEqual([hexes('P9'), ['pickup']]);
-    expect(does(away, 'pickup F3-D3').seats[ANNA]!.helpers).toEqual(hexes('P9'));
-    const lost = does(before, 'pickup D3-H9'); // The crane hadn't done anything yet.
+    const before = land({ grass: 'D3 H9', paddock: 'C3', barn: 'P9', desert: 'D4 F3' }, { [ANNA]: 'D3 O9 H8' }, 'C3 P9');
+    const away = does(before, 'paddock D3-F3');
+    expect([away.seats[ANNA]!.helpers, away.ready]).toEqual([hexes('P9'), ['barn']]);
+    expect(does(away, 'barn F3-D3').seats[ANNA]!.helpers).toEqual(hexes('P9'));
+    const lost = does(before, 'barn D3-H9'); // The paddock hadn't done anything yet.
     expect([lost.seats[ANNA]!.helpers, lost.ready]).toEqual([hexes('P9'), []]);
-    expect(does(before, 'pickup D3-C4').seats[ANNA]!.helpers).toEqual(hexes('C3 P9')); // It stays with the crane.
+    expect(does(before, 'barn D3-C4').seats[ANNA]!.helpers).toEqual(hexes('C3 P9')); // It stays with the paddock.
   });
 
   it('of the same kind: the one who has done their part leaves first', () => {
-    const before = land({ meadow: 'D3 H9 H10 H11', pickup: 'C3 P9' }, { [ANNA]: 'D3 O9 H8' }, 'C3 P9');
-    const once = does(before, 'pickup D3-H9');
-    expect([once.seats[ANNA]!.helpers, once.ready]).toEqual([hexes('P9'), ['pickup']]);
+    const before = land({ grass: 'D3 H9 H10 H11', barn: 'C3 P9' }, { [ANNA]: 'D3 O9 H8' }, 'C3 P9');
+    const once = does(before, 'barn D3-H9');
+    expect([once.seats[ANNA]!.helpers, once.ready]).toEqual([hexes('P9'), ['barn']]);
   });
 
   it('that you just got wait, also when you already had one of the kind', () => {
-    const before = land({ meadow: 'D3 O9 E3 F3', hammer: 'C3 P9' }, { [ANNA]: 'B3' }, 'C3');
+    const before = land({ grass: 'D3 O9 E3 F3', oracle: 'C3 P9' }, { [ANNA]: 'B3' }, 'C3');
     const built = does(before, 'D3 E3 O9');
-    expect([built.seats[ANNA]!.helpers, built.ready]).toEqual([hexes('C3 P9'), ['hammer']]);
-    expect(does(built, 'hammer F3').ready).toEqual([]);
+    expect([built.seats[ANNA]!.helpers, built.ready]).toEqual([hexes('C3 P9'), ['oracle']]);
+    expect(does(built, 'oracle F3').ready).toEqual([]);
   });
 
   const HOUSE = { [ANNA]: 'C3 K9' };
   it.each<[Helper, string, Partial<Record<Ground, string>>, Partial<Record<number, string>>, string]>([
-    ['hammer', 'on the land of your card', { meadow: 'D3 R9', field: 'B3' }, HOUSE, 'D3'],
-    ['cow', 'on a meadow', { meadow: 'D3 R9', field: 'B3' }, HOUSE, 'D3'],
-    ['tractor', 'in a field', { meadow: 'D3 R9', field: 'B3' }, HOUSE, 'B3'],
-    ['compass', 'at the edge', { lake: 'A2', mountain: 'A1' }, { [ANNA]: 'B2 B3' }, 'B1 C1 A3 A4'],
-    ['bus', 'at both ends of a row of three', { lake: 'L9' }, { [ANNA]: 'C3 D3 E3 I9 J9 K9 A20 C20' }, 'B3 F3 H9'],
-    ['bus', 'at both ends of a slanting row', {}, { [ANNA]: 'E5 E6 F7 C15 D15' }, 'D4 F8'],
+    ['oracle', 'on the land of your card', { grass: 'D3 R9', desert: 'B3' }, HOUSE, 'D3'],
+    ['farm', 'on a grass', { grass: 'D3 R9', desert: 'B3' }, HOUSE, 'D3'],
+    ['oasis', 'in a desert', { grass: 'D3 R9', desert: 'B3' }, HOUSE, 'B3'],
+    ['tower', 'at the edge', { lake: 'A2', mountain: 'A1' }, { [ANNA]: 'B2 B3' }, 'B1 C1 A3 A4'],
+    ['tavern', 'at both ends of a row of three', { lake: 'L9' }, { [ANNA]: 'C3 D3 E3 I9 J9 K9 A20 C20' }, 'B3 F3 H9'],
+    ['tavern', 'at both ends of a slanting row', {}, { [ANNA]: 'E5 E6 F7 C15 D15' }, 'D4 F8'],
   ])('%s: builds one more house %s', (helper, _, what, houses, places) => {
     const before = land({ ...what, [helper]: 'P18' }, houses, 'P18');
     expect(names(placesFor(before, helper))).toBe(places);
@@ -249,41 +249,41 @@ describe('helpers', () => {
   });
 
   it('that build have nothing to do without houses left, or room for one', () => {
-    const before = land({ meadow: 'D3', cow: 'P18', bus: 'P3' }, { [ANNA]: 'C3', [BO]: 'D3' }, 'P18 P3');
+    const before = land({ grass: 'D3', farm: 'P18', tavern: 'P3' }, { [ANNA]: 'C3', [BO]: 'D3' }, 'P18 P3');
     expect(helpersNow(before)).toEqual([]);
-    const none = land({ meadow: 'D3', cow: 'P18' }, { [ANNA]: 'C3' }, 'P18');
+    const none = land({ grass: 'D3', farm: 'P18' }, { [ANNA]: 'C3' }, 'P18');
     expect(helpersNow({ ...none, seats: { ...none.seats, [ANNA]: { ...none.seats[ANNA]!, left: 0 } } })).toEqual([]);
   });
 
-  it('pickup: moves a house to the land of your card, next to the others if possible', () => {
-    const before = land({ meadow: 'D3 C4 R9', pickup: 'P18' }, { [ANNA]: 'C3 K9' }, 'P18');
-    expect(names(placesFor(before, 'pickup', hexNamed('K9')))).toBe('D3 C4');
-    expect(names(placesFor(before, 'pickup', hexNamed('C3')))).toBe('D3 C4 R9'); // It isn't its own neighbour.
-    expect(does(before, 'pickup K9-D3')).toMatchObject({ houses: Object.fromEntries(hexes('C3 D3').map((hex) => [hex, ANNA])), seats: { [ANNA]: { left: 20 } } });
-    expect(names(housesFor(before, 'pickup'))).toBe('C3 K9');
+  it('barn: moves a house to the land of your card, next to the others if possible', () => {
+    const before = land({ grass: 'D3 C4 R9', barn: 'P18' }, { [ANNA]: 'C3 K9' }, 'P18');
+    expect(names(placesFor(before, 'barn', hexNamed('K9')))).toBe('D3 C4');
+    expect(names(placesFor(before, 'barn', hexNamed('C3')))).toBe('D3 C4 R9'); // It isn't its own neighbour.
+    expect(does(before, 'barn K9-D3')).toMatchObject({ houses: Object.fromEntries(hexes('C3 D3').map((hex) => [hex, ANNA])), seats: { [ANNA]: { left: 20 } } });
+    expect(names(housesFor(before, 'barn'))).toBe('C3 K9');
   });
 
-  it('boat: moves a house out onto a lake, the only way to get there', () => {
-    const before = land({ meadow: 'D3', lake: 'B3 R9 R10', boat: 'P18' }, { [ANNA]: 'C3 K9', [BO]: 'R10' }, 'P18');
-    expect(names(placesFor(before, 'boat', hexNamed('K9')))).toBe('B3');
-    expect(names(placesFor(before, 'boat', hexNamed('C3')))).toBe('B3 R9');
-    expect([null, 'hammer', 'compass', 'bus'].some((helper) => placesFor(before, helper as Helper | null).some((hex) => before.ground[hex] === 'lake'))).toBe(false);
+  it('harbour: moves a house out onto a lake, the only way to get there', () => {
+    const before = land({ grass: 'D3', lake: 'B3 R9 R10', harbour: 'P18' }, { [ANNA]: 'C3 K9', [BO]: 'R10' }, 'P18');
+    expect(names(placesFor(before, 'harbour', hexNamed('K9')))).toBe('B3');
+    expect(names(placesFor(before, 'harbour', hexNamed('C3')))).toBe('B3 R9');
+    expect([null, 'oracle', 'tower', 'tavern'].some((helper) => placesFor(before, helper as Helper | null).some((hex) => before.ground[hex] === 'lake'))).toBe(false);
   });
 
-  it('crane: lifts a house two steps straight, over anything, to where you can build', () => {
-    const before = land({ lake: 'C7 E7', mountain: 'F5', crane: 'P18' }, { [ANNA]: 'D5', [BO]: 'E5 E3' }, 'P18');
-    expect(names(placesFor(before, 'crane', hexNamed('D5')))).toBe('B5 C3');
-    expect(names(placesFor(land({ crane: 'P18' }, { [ANNA]: 'A1' }, 'P18'), 'crane', 0))).toBe('C1 B3');
+  it('paddock: lifts a house two steps straight, over anything, to where you can build', () => {
+    const before = land({ lake: 'C7 E7', mountain: 'F5', paddock: 'P18' }, { [ANNA]: 'D5', [BO]: 'E5 E3' }, 'P18');
+    expect(names(placesFor(before, 'paddock', hexNamed('D5')))).toBe('B5 C3');
+    expect(names(placesFor(land({ paddock: 'P18' }, { [ANNA]: 'A1' }, 'P18'), 'paddock', 0))).toBe('C1 B3');
   });
 });
 
 describe('points', () => {
-  const FAR = { church: 'C3 M13', boat: 'F3', bus: 'K3' };
+  const FAR = { castle: 'C3 M13', harbour: 'F3', tavern: 'K3' };
   it.each<[Reason, string, Partial<Record<Ground | Helper, string>>, string, number]>([
-    ['churches', '3 for each one you have a house beside, however many', FAR, 'B3 D3 L13', 6],
+    ['castles', '3 for each one you have a house beside, however many', FAR, 'B3 D3 L13', 6],
     ['lakeside', '1 for each house beside a lake, but not on it', { lake: 'C3 C4 K9' }, 'B3 C3 F3 K10', 2],
     ['mountainside', '1 for each house beside a mountain', { mountain: 'C3' }, 'B3 D3 F3', 2],
-    ['neighbours', '1 for each house beside a helper or a church', FAR, 'B3 D3 G3 E9', 3],
+    ['neighbours', '1 for each house beside a helper or a castle', FAR, 'B3 D3 G3 E9', 3],
     ['rows', '1 for each row that has a house', {}, 'A1 T1 A5 C20', 3],
     ['street', '2 for each house in your fullest row', {}, 'A1 C1 F1 A2 B2', 6],
     ['hamlets', '1 for each group of houses', {}, 'A1 B1 D1 A5 A6 B7', 3],
@@ -303,9 +303,9 @@ describe('points', () => {
     expect(pointsFor('quarters', { ...before, gone: [ANNA] }, CIA)).toBe(12 + 0 + 12 + 6);
   });
 
-  it('add up for the goals of the game and the churches', () => {
+  it('add up for the goals of the game and the castles', () => {
     const goals: Goal[] = ['rows', 'street', 'hamlets'];
-    expect(totalOf({ ...land({ church: 'C3' }, { [ANNA]: 'B3 A3 T9' }), goals }, ANNA)).toBe(2 + 4 + 2 + 3);
+    expect(totalOf({ ...land({ castle: 'C3' }, { [ANNA]: 'B3 A3 T9' }), goals }, ANNA)).toBe(2 + 4 + 2 + 3);
     expect(groupsOf(land({}, { [ANNA]: 'B3 A3 T9' }), ANNA).map(names)).toEqual(['A3 B3', 'T9']);
     expect(GOALS).toHaveLength(10);
   });
@@ -360,22 +360,22 @@ describe('a whole game', () => {
   });
 
   it('goes on without someone who gives up, whose houses stay', () => {
-    const game = after(table('forest', 'bog', 'field'), 'forest E1 F1 G1');
+    const game = after(table('forest', 'canyon', 'desert'), 'forest E1 F1 G1');
     const left = giveUp(game, BO, 'resigned')!;
     expect([turnOf(left), Object.keys(now(left).houses).length]).toEqual([CIA, 3]);
-    const next = after(left, 'field H6 I6 J6');
+    const next = after(left, 'desert H6 I6 J6');
     expect(turnOf(next)).toBe(ANNA);
     expect(giveUp(next, CIA, 'resigned')!.ended).toEqual({ how: 'resigned', winner: ANNA });
   });
 
   it('says what happened in a few words', () => {
-    const game = { ...table('forest', 'bog'), moves: ['forest E1 F1 G1/bog', 'bog B4 C4 C3 cow E3 boat C3-B3/field', 'field hammer A1/bog', 'bog/field'] };
+    const game = { ...table('forest', 'canyon'), moves: ['forest E1 F1 G1/canyon', 'canyon B4 C4 C3 farm E3 harbour C3-B3/desert', 'desert oracle A1/canyon', 'canyon/desert'] };
     expect(game.moves.map((_, move) => [nameOf(game, move), wordsFor(game, move)])).toEqual([
       ['forest', 'built in the forest'],
-      ['bog +2', 'built on the bog with the cow and the boat'],
-      ['no field +1', 'built with the hammer'], // It was their last house.
-      ['no bog', 'found no free bog'],
+      ['canyon +2', 'built in the canyon and used the farm and the harbour'],
+      ['no desert +1', 'used the oracle'], // It was their last house.
+      ['no canyon', 'found no room in the canyon'],
     ]);
-    expect(village.toDo!(table('forest', 'bog'))).toBe('Build 3 houses in the forest');
+    expect(village.toDo!(table('forest', 'canyon'))).toBe('Build 3 houses in the forest');
   });
 });

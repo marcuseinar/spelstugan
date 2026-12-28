@@ -7,7 +7,7 @@ import { canStop, helpersNow, isMover, mustBuild, pointsFor, reasonsIn, WHERE } 
 import { listOf } from '../shared/words';
 import { Face } from './art';
 import type { BoardProps } from './Board';
-import { Picture } from './fluent';
+import { Picture } from './landmarks';
 import { memberWith, nameFor } from './state';
 import { IconButton } from './ui';
 import { SIGNS, turnSoFar, wordsBefore, write } from './Village';
@@ -17,32 +17,32 @@ import { paintOf } from './World';
 const GOAL: Readonly<Record<Reason, readonly [name: string, says: string]>> = {
   lakeside: ['Lakeside', '1 point for each of your houses beside a lake.'],
   mountainside: ['Mountains', '1 point for each of your houses beside a mountain.'],
-  neighbours: ['Neighbours', '1 point for each of your houses beside a helper or a church.'],
+  neighbours: ['Neighbours', '1 point for each of your houses beside a landmark or a castle.'],
   rows: ['Every row', '1 point for each row across the map that has a house of yours.'],
   street: ['Main street', '2 points for each house in the row across the map where you have the most.'],
   hamlets: ['Hamlets', '1 point for each group of your houses that stands by itself.'],
   town: ['Big town', '1 point for every two houses in your largest group.'],
-  roads: ['Good roads', '4 points for each helper or church that your houses link to another.'],
+  roads: ['Good roads', '4 points for each landmark or castle that your houses link to another.'],
   quarters: ['Quarters', '12 points in each quarter of the map where you have the most houses, and 6 where you have the next most.'],
   everywhere: ['Everywhere', '3 points for each house in the quarter of the map where you have the fewest.'],
-  churches: ['Churches', '3 points for each church that you have a house beside.'],
+  castles: ['Castles', '3 points for each castle that you have a house beside.'],
 };
 
 /** Where the house goes that they build or move. */
 const HELP: Readonly<Record<Helper, string>> = {
-  hammer: 'on the land of your card',
-  cow: 'on a meadow',
-  tractor: 'in a field',
-  compass: 'at the edge of the map',
-  bus: 'at the end of three or more in a straight row',
-  pickup: 'to the land of your card',
-  boat: 'out onto a lake',
-  crane: 'two steps straight, over anything',
+  oracle: 'on the land of your card',
+  farm: 'on the grass',
+  oasis: 'in the desert',
+  tower: 'at the edge of the map',
+  tavern: 'at the end of three or more in a straight row',
+  barn: 'to the land of your card',
+  harbour: 'out onto a lake',
+  paddock: 'two steps straight, over anything',
 };
 
 const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 const the = (helper: Helper): string => `the ${helper}`;
-/** The four who live on this map. */
+/** The four on this map. */
 const helpersIn = ({ help }: Village): Helper[] => HELPERS.filter((one) => Object.values(help).includes(one));
 /** How many of this kind help someone. */
 const countOf = ({ help, seats }: Village, player: number, helper: Helper): number => seats[player]!.helpers.filter((place) => help[place] === helper).length;
@@ -63,7 +63,7 @@ export function VillageControls(props: BoardProps) {
   if (game.ended && !past) return <Score {...props} now={now} />;
   return (
     <>
-      <div className="market" role="group" aria-label={you === null ? 'Helpers' : 'Your card and helpers'}>
+      <div className="market" role="group" aria-label={you === null ? 'Landmarks' : 'Your card and landmarks'}>
         {card && (
           <button type="button" className="your-card" data-on={card} aria-pressed={asked === 'card'} aria-label={`Your card: ${card}`} onClick={() => ask('card')}>
             <svg aria-hidden="true" viewBox="-10 -10 20 20"><path className="sign" d={`M0 0${SIGNS[card]}`} /></svg>
@@ -79,7 +79,7 @@ export function VillageControls(props: BoardProps) {
               type="button"
               className={`helper${canHelp.includes(one) || isCalled ? ' helps' : count === 0 ? ' none' : ''}`}
               aria-pressed={isCalled || asked === `helper ${one}`}
-              aria-label={canHelp.includes(one) ? `Call the ${one}` : capital(the(one))}
+              aria-label={canHelp.includes(one) ? `Use the ${one}` : capital(the(one))}
               onClick={() => (canHelp.includes(one) || isCalled ? call(one) : ask(`helper ${one}`))}
             >
               <Picture of={one} />{count > 1 && <b>{count}</b>}
@@ -138,7 +138,7 @@ export function aboutTurn(props: BoardProps): ReactNode {
     : helper ? `${isMover(helper) ? 'Which house? It goes' : 'One more house'} ${HELP[helper]}.`
     : isFull ? `There is no room left ${WHERE[card]}.`
     : count > 0 ? `${count} more ${WHERE[card]}.`
-    : helpersNow(now).length > 0 ? 'Done, or call a helper?'
+    : helpersNow(now).length > 0 ? 'Done, or use a landmark?'
     : 'That is your turn.';
   return (
     <>
@@ -155,8 +155,8 @@ function wordsAbout({ game, state, onMove }: BoardProps, now: Village, asked: st
   if (what === 'friend') {
     const player = Number(which);
     const { left } = now.seats[player]!;
-    const helpers = helpersIn(now).flatMap((one) => [[], [the(one)], [`two ${one}${one.endsWith('s') ? 'es' : 's'}`]][countOf(now, player, one)]!);
-    return <><strong>{nameFor(state, player)}</strong>: {left} house{left === 1 ? '' : 's'} left, {helpers.length > 0 ? `and ${listOf(helpers)} to help` : 'and no helpers yet'}.</>;
+    const helpers = helpersIn(now).flatMap((one) => [[], [the(one)], [`two ${one.replace(/is$/, 'e')}s`]][countOf(now, player, one)]!);
+    return <><strong>{nameFor(state, player)}</strong>: {left} house{left === 1 ? '' : 's'} left, {helpers.length > 0 ? `and ${listOf(helpers)} to help` : 'and no landmarks yet'}.</>;
   }
   if (what === 'goal') {
     const reason = reasonsIn(now).find((one) => one === which)!;
@@ -169,8 +169,8 @@ function wordsAbout({ game, state, onMove }: BoardProps, now: Village, asked: st
 
 /** Whether you have this helper, and when they can start. */
 function helpSays(now: Village, you: number | null, helper: Helper, isYours: boolean): string {
-  if (you === null || countOf(now, you, helper) === 0) return 'Build a house beside one, and it helps you every turn after that. Each has time for two friends.';
+  if (you === null || countOf(now, you, helper) === 0) return 'Build a house beside one, and it helps you every turn after that. Each has room for two friends.';
   if (!isYours) return 'It helps you once every turn.';
-  if (now.ready.includes(helper)) return mustBuild(now) > 0 && helpersNow(now).length === 0 ? 'It starts before your three houses or after them, not in between.' : 'There is nothing for it to do right now.';
-  return now.fresh.some((place) => now.help[place] === helper) ? 'It can start next turn.' : 'It has done its part this turn.';
+  if (now.ready.includes(helper)) return mustBuild(now) > 0 && helpersNow(now).length === 0 ? 'It helps before your three houses or after them, not in between.' : 'There is nothing it can do right now.';
+  return now.fresh.some((place) => now.help[place] === helper) ? 'It helps from your next turn on.' : 'It has helped you this turn.';
 }

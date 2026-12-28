@@ -36,7 +36,7 @@ const IN_BEIJING = [...SET_OUT, '23/3 0', '36/4 0', '2/1 0', '1/1 0'];
 const IN_TOKYO = [...IN_BEIJING, '5/1 0', '4/1 0'];
 
 /** The map and the goals that the lessons of Bygden are about. The cards after it are what the reader and the other one begin with. */
-const VILLAGE = 'boat cow crane bus:rows town street';
+const VILLAGE = 'harbour farm paddock tavern:rows town street';
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
 
@@ -125,30 +125,30 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
       {
         title: 'Three houses a turn',
         text: 'Your card says on which land. After your turn you draw the next one, and nobody else sees it. If that land is full, you get another card.',
-        start: `${VILLAGE}/field/forest`,
+        start: `${VILLAGE}/desert/forest`,
         before: [],
-        then: ['field I5 J5 J6/heath'],
+        then: ['desert I5 J5 J6/flowers'],
       },
       {
         title: 'Beside your own',
         text: 'Every house has to stand beside one of yours. Only if that land is nowhere beside them can you begin somewhere new.',
-        start: `${VILLAGE}/field/forest`,
-        before: ['field I5 J5 J6/heath', 'forest E1 F1 G1/bog'],
-        then: ['heath J4 J3 I3/bog'],
+        start: `${VILLAGE}/desert/forest`,
+        before: ['desert I5 J5 J6/flowers', 'forest E1 F1 G1/canyon'],
+        then: ['flowers J4 J3 I3/canyon'],
       },
       {
         title: 'Get help',
-        text: 'Build beside a helper, and from your next turn on they help you once a turn, before or after your three houses. Some build one more house, and others move one. Each has time for two friends, and leaves you when you have no house there any more.',
-        start: `${VILLAGE}/meadow/forest`,
+        text: 'Build beside a landmark, such as the harbour, and it helps you once every turn after that, before or after your three houses. With some you build one more house, and with others you move one. Each has room for two friends, and only helps while you have a house beside it.',
+        start: `${VILLAGE}/grass/forest`,
         before: [],
-        then: ['meadow D5 D4 E4/heath', 'forest E1 F1 G1/bog', 'heath C6 D6 D7 boat E4-B6/meadow'],
+        then: ['grass D5 D4 E4/flowers', 'forest E1 F1 G1/canyon', 'flowers C6 D6 D7 harbour E4-B6/grass'],
       },
       {
         title: 'What gives points',
-        text: 'Three goals, not the same in every game, and 3 points for each church you have a house beside. Tap one to see what it asks for. Once someone has built all 40 houses, the round is played to its end, and the most points win.',
-        start: `${VILLAGE}/heath/forest`,
-        before: ['heath I2 J2 K2/forest', 'forest E1 F1 G1/field'],
-        then: ['forest L2 M2 N1/meadow'],
+        text: 'Three goals, not the same in every game, and 3 points for each castle you have a house beside. Tap one to see what it asks for. Once someone has built all 40 houses, the round is played to its end, and the most points win.',
+        start: `${VILLAGE}/flowers/forest`,
+        before: ['flowers I2 J2 K2/forest', 'forest E1 F1 G1/desert'],
+        then: ['forest L2 M2 N1/grass'],
       },
     ],
   },

@@ -4,14 +4,14 @@ import type { Ground, Helper, Land } from './land';
 import { HELPERS, HEXES, hexNamed, isAtEdge, LANDS, mapOf, nameOfHex, nextTo, quarterOf, rowOf, SIDE, stepsFrom, WAYS } from './land';
 import { listOf } from './words';
 
-// This plays like Kingdom Builder. The landscapes are our own, and so are the helpers, the names and the pictures.
+// This plays like Kingdom Builder, with the same kinds of land and of places. The landscapes are our own, and so are the pictures and the words.
 
 /** Everyone's houses, and how many of them a turn is about. */
 export const HOUSES = 40;
 export const EACH = 3;
 /** Cards of each land. */
 const COPIES = 5;
-/** How many friends a helper has time for. */
+/** How many friends a helper has room for. */
 export const FRIENDS = 2;
 const QUARTERS = 4;
 const SCORED = 3;
@@ -19,10 +19,10 @@ const SCORED = 3;
 /** Whether they move a house, instead of building one more. */
 export const isMover = (helper: Helper): boolean => HELPERS.indexOf(helper) > 4;
 
-/** What can give points. A game has three of these, and always the churches. */
+/** What can give points. A game has three of these, and always the castles. */
 export const GOALS = ['lakeside', 'mountainside', 'neighbours', 'rows', 'street', 'hamlets', 'town', 'roads', 'quarters', 'everywhere'] as const;
 export type Goal = (typeof GOALS)[number];
-export type Reason = Goal | 'churches';
+export type Reason = Goal | 'castles';
 
 export interface Seat {
   /** Houses they haven't built yet. */
@@ -37,7 +37,7 @@ export interface Seat {
 /** The table at one moment in a game. */
 export interface Village {
   readonly ground: readonly Ground[];
-  /** Who can help you there, for each hex with a helper. */
+  /** What can help you there, for each hex with a helper. */
   readonly help: Readonly<Record<number, Helper>>;
   readonly goals: readonly Goal[];
   /** Whose house stands on a hex. */
@@ -65,7 +65,7 @@ export interface Step {
   readonly to: number;
 }
 
-// A move is a whole turn: "forest C12 C13 D13 boat C12-K3/bog" builds three houses in the forest, and then the boat moves one.
+// A move is a whole turn: "forest C12 C13 D13 harbour C12-K3/canyon" builds three houses in the forest, and then the harbour moves one.
 // After the slash comes the next card, which is a secret. It is only less than a turn when the land is full before all three
 // houses stand. Then the turn goes on with the next card.
 const withoutSecret = (move: string): string => move.split('/')[0]!;
@@ -110,12 +110,12 @@ export function placesFor({ ground, houses, player, seats }: Village, helper: He
   };
   const on = (what: Ground | null): number[] => room((hex) => ground[hex] === what);
   switch (helper) {
-    case 'cow': return on('meadow');
-    case 'tractor': return on('field');
-    case 'boat': return on('lake');
-    case 'compass': return room((hex) => isAtEdge(hex) && isLand(ground[hex]));
-    case 'bus': return room((hex) => isLand(ground[hex]) && WAYS.some((way) => [1, 2, 3].every((steps) => isOwn(stepsFrom(hex, way, steps)))));
-    case 'crane': return WAYS.map((way) => stepsFrom(from!, way, 2)).filter((hex) => hex !== null).filter((hex) => isLand(ground[hex]) && !(hex in houses));
+    case 'farm': return on('grass');
+    case 'oasis': return on('desert');
+    case 'harbour': return on('lake');
+    case 'tower': return room((hex) => isAtEdge(hex) && isLand(ground[hex]));
+    case 'tavern': return room((hex) => isLand(ground[hex]) && WAYS.some((way) => [1, 2, 3].every((steps) => isOwn(stepsFrom(hex, way, steps)))));
+    case 'paddock': return WAYS.map((way) => stepsFrom(from!, way, 2)).filter((hex) => hex !== null).filter((hex) => isLand(ground[hex]) && !(hex in houses));
     default: return on(card);
   }
 }
@@ -162,7 +162,7 @@ export function turnByChance(before: Village, roll: Chance): string {
 
 // ---- What has been done ------------------------------------------------------
 
-/** The table before the first move: "boat cow crane-turned bus:rows town street/forest/bog" has the map and the goals, and then everyone's first card. */
+/** The table before the first move: "harbour farm paddock-turned tavern:rows town street/forest/canyon" has the map and the goals, and then everyone's first card. */
 function laidOut({ start, players }: Game): Village {
   const [table, ...cards] = start!.split('/');
   const [landscapes, goals] = table!.split(':');
@@ -274,16 +274,16 @@ export function pointsFor(reason: Reason, village: Village, player: number): num
   const houses = housesOf(village, player);
   const isBeside = (hex: number, ...what: readonly Ground[]): boolean => nextTo(hex).some((next) => what.includes(ground[next]!));
   switch (reason) {
-    case 'churches': return 3 * HEXES.filter((hex) => ground[hex] === 'church' && nextTo(hex).some((next) => houses.includes(next))).length;
+    case 'castles': return 3 * HEXES.filter((hex) => ground[hex] === 'castle' && nextTo(hex).some((next) => houses.includes(next))).length;
     case 'lakeside': return houses.filter((hex) => ground[hex] !== 'lake' && isBeside(hex, 'lake')).length;
     case 'mountainside': return houses.filter((hex) => isBeside(hex, 'mountain')).length;
-    case 'neighbours': return houses.filter((hex) => isBeside(hex, 'helper', 'church')).length;
+    case 'neighbours': return houses.filter((hex) => isBeside(hex, 'helper', 'castle')).length;
     case 'rows': return new Set(houses.map(rowOf)).size;
     case 'street': return 2 * most(countIn(houses, rowOf, SIDE));
     case 'hamlets': return groupsOf(village, player).length;
     case 'town': return Math.floor(most(groupsOf(village, player).map(({ length }) => length)) / 2);
     case 'roads': {
-      const reached = groupsOf(village, player).map((group) => new Set(group.flatMap(nextTo).filter((hex) => ['helper', 'church'].includes(ground[hex]!))));
+      const reached = groupsOf(village, player).map((group) => new Set(group.flatMap(nextTo).filter((hex) => ['helper', 'castle'].includes(ground[hex]!))));
       return 4 * new Set(reached.flatMap((places) => (places.size > 1 ? [...places] : []))).size;
     }
     case 'quarters': return forQuarters(village, player);
@@ -291,12 +291,12 @@ export function pointsFor(reason: Reason, village: Village, player: number): num
   }
 }
 
-export const reasonsIn = ({ goals }: Village): readonly Reason[] => [...goals, 'churches'];
+export const reasonsIn = ({ goals }: Village): readonly Reason[] => [...goals, 'castles'];
 export const totalOf = (village: Village, player: number): number => reasonsIn(village).reduce((sum, reason) => sum + pointsFor(reason, village, player), 0);
 
 // ---- The game ------------------------------------------------------------------
 
-export const WHERE: Readonly<Record<Land, string>> = { meadow: 'on the meadow', forest: 'in the forest', field: 'in the field', heath: 'on the heath', bog: 'on the bog' };
+export const WHERE: Readonly<Record<Land, string>> = { grass: 'on the grass', forest: 'in the forest', desert: 'in the desert', flowers: 'among the flowers', canyon: 'in the canyon' };
 
 /** Build houses on the land of the card you drew, next to your others, and get helpers. Three goals decide what gives points. */
 export const village: Rules = {
@@ -346,8 +346,8 @@ export const village: Rules = {
   wordsFor(move) {
     const [land, steps] = turnIn(move);
     const helpers = steps.flatMap(({ helper }) => (helper === null ? [] : [`the ${helper}`]));
-    if (steps.length === 0) return `found no free ${land}`;
-    return `built${steps.length > helpers.length ? ` ${WHERE[land]}` : ''}${helpers.length > 0 ? ` with ${listOf(helpers)}` : ''}`;
+    if (steps.length === 0) return `found no room ${WHERE[land]}`;
+    return [...(steps.length > helpers.length ? [`built ${WHERE[land]}`] : []), ...(helpers.length > 0 ? [`used ${listOf(helpers)}`] : [])].join(' and ');
   },
   remark: (game) => (hasBuiltAll(villageAt(game, game.moves.length)) ? 'Last round' : null),
   toDo(game) {
