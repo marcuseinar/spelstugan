@@ -82,6 +82,65 @@ const WAYS: readonly (readonly [string, () => () => void])[] = [
   ['width', put(USUAL.replace('width=device-width', 'width=900'))],
 ];
 
+const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+/**
+ * Half folded and upright, iOS makes the keyboard larger. Laid flat again it gets smaller, but the page keeps the low height. All we get
+ * is a resize that changes nothing. Then these try to make iOS tell the page about its keyboard again, the gentlest first.
+ */
+const LOW: readonly (readonly [string, (field: HTMLElement) => Promise<void>])[] = [
+  [
+    'visual',
+    async () => {
+      viewport.content = USUAL.replace('resizes-content', 'resizes-visual');
+      await wait(300);
+      note('under resizes-visual');
+      viewport.content = USUAL;
+    },
+  ],
+  ['mode', async (field) => void (field.inputMode = 'text')],
+  [
+    'other',
+    async (field) => {
+      const other = document.createElement('textarea');
+      other.style.cssText = 'position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; font-size: 24px';
+      (field.closest('.table') ?? document.body).append(other);
+      other.focus({ preventScroll: true });
+      await wait(100);
+      field.focus({ preventScroll: true });
+      other.remove();
+    },
+  ],
+  [
+    'none',
+    async (field) => {
+      field.inputMode = 'none';
+      await wait(500);
+      field.inputMode = 'text';
+    },
+  ],
+];
+if (ON) {
+  let [height, since, busy] = [0, 0, false];
+  visualViewport!.addEventListener('resize', async () => {
+    const low = innerHeight < 0.45 * (outerHeight / outerWidth) * innerWidth;
+    if (innerHeight !== height) return void ([height, since] = [innerHeight, performance.now()]);
+    if (busy || !low || outerWidth > outerHeight || innerWidth < 640 || performance.now() - since < 1000) return;
+    const [field, before] = [document.activeElement, innerHeight];
+    if (!(field instanceof HTMLElement) || !field.matches(':read-write')) return;
+    busy = true;
+    note('LAID FLAT?');
+    for (const [name, way] of LOW) {
+      await way(field);
+      await wait(700);
+      const helped = innerHeight > 1.1 * before;
+      note(`${name} ${helped ? 'HELPED' : 'did not help'}`);
+      if (helped) break;
+    }
+    field.removeAttribute('inputmode');
+    busy = false;
+  });
+}
+
 /** After two times the usual way. */
 export function tryAnotherWay(asked: number, then: () => void): boolean {
   const way = WAYS[asked - 3];
