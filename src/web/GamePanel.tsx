@@ -72,6 +72,9 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     if (sending) return;
     live.move({ channel, move: name, ply: played, thrown: game.dice !== undefined });
   };
+  useEffect(() => {
+    if (!sending) setPick(null); // It was for the move that is there now.
+  }, [!sending]);
   const back = (): void => void (ply > 0 && onLook({ ply: ply - 1, undone: true }));
   const forward = (): void => void (then && onLook(ply + 1 < played ? { ply: ply + 1, undone: false } : null));
 

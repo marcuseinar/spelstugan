@@ -182,6 +182,7 @@ test('two friends travel by train, and only see what the other has when it is ov
     await phone.locator('.track[tabindex="0"][aria-label*=", 1 "]').first().tap(); // Every colour has a track with a single space.
     await tap(phone, 'Lay it');
     await expect(phone.getByText('Your turn')).toBeHidden(); // One track is a whole turn.
+    for (const step of ['Back one move', 'Back to now']) await tap(phone, step); // The track is no longer picked, or there would be no such buttons.
   }
   await reads(first, 'Your turn');
   await expect(second.getByRole('button', { name: friend })).toHaveAccessibleName(/: 1 points, 17 pieces of track left, 5 cards, 2 trips$/);
