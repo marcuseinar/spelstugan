@@ -1,13 +1,14 @@
 import type { Command, GroupEvent } from '../shared/protocol';
 import { CLOSED, VERSION } from '../shared/protocol';
 import { forget, keep, recall } from './kept';
-import type { Ended, GroupState, LocalEvent, Pending, Writer } from './state';
+import type { Ended, GroupState, LocalEvent, Moving, Pending, Writer } from './state';
 import { reduce } from './state';
 
 const HEARTBEAT = 25_000;
 const PATIENCE = 6_000;
 const LONGEST_WAIT = 15_000;
 const KEEP_AFTER = 1_000;
+const SLOW = 1_000;
 const TYPING_LASTS = 5_000;
 const FRESH = 10_000;
 const ENDINGS: Readonly<Record<number, Ended>> = {
@@ -73,6 +74,19 @@ export class LiveGroup {
   say({ channel, text, nonce, replyTo, about, spot, line }: Pending): void {
     this.apply({ type: 'saying', pending: { channel, text, nonce, replyTo, about, spot, line } });
     if (this.state.connected) this.send({ type: 'say', channel, text, nonce, replyTo: replyTo?.id, about: about ?? undefined, spot: spot ?? undefined, line: line ?? undefined });
+  }
+
+  /** It is yours until the server says how the game goes on, and after a lost connection it goes again by itself. */
+  move(moving: Moving): void {
+    this.apply({ type: 'moving', moving });
+    window.setTimeout(() => this.state.moving.includes(moving) && this.apply({ type: 'slow', moving }), SLOW);
+    if (!this.state.connected) return;
+    this.sendMove(moving);
+    this.check(); // The connection may have been dead for a while, and otherwise it takes up to half a minute until anyone notices.
+  }
+
+  private sendMove({ channel, ply, move }: Moving): void {
+    this.send({ type: 'move', channel, ply, move });
   }
 
   react(message: number, emoji: string | null): void {
@@ -143,6 +157,7 @@ export class LiveGroup {
     if (!isLooking()) this.sayWhetherHere();
     // Every conversation we hold, also the ones not on screen: what a friend deleted must not live on here.
     for (const channel of Object.keys(this.state.threads)) this.send({ type: 'history', channel: Number(channel) });
+    for (const moving of this.state.moving) this.sendMove(moving); // Before what you wrote, which is more often about your move than not.
     for (const message of this.state.pending) if (message.refused === undefined) this.say(message);
   }
 

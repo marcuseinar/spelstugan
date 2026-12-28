@@ -18,14 +18,15 @@ const KNOWN = 'known:';
 const keyFor = (group: string): string => PREFIX + group;
 
 /** The latest of a group, small enough to keep on this device. */
-export function pack({ you, name, invite, members, channels, threads, pending }: GroupState): string {
+export function pack({ you, name, invite, members, channels, threads, pending, moving }: GroupState): string {
   const recent = channels.toSorted((a, b) => lastActive(b) - lastActive(a)).slice(0, MOST.channels);
   const latest = recent.flatMap(({ id }) => {
     const thread = threads[id];
     if (!thread) return [];
     return [[id, { messages: thread.messages.slice(-MOST.messages), more: thread.more || thread.messages.length > MOST.messages }]];
   });
-  return JSON.stringify({ version: VERSION, you, name, invite, members, channels, threads: Object.fromEntries(latest), pending });
+  const waiting = moving.map((one) => ({ ...one, slow: true })); // By the time you're back, it has been a while.
+  return JSON.stringify({ version: VERSION, you, name, invite, members, channels, threads: Object.fromEntries(latest), pending, moving: waiting });
 }
 
 export function unpack(text: string | null): GroupState {

@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { climbAt, diceOf, hasFallen, pairingsFor, SUMMITS, summitsOf, TRAILS, TRAILS_A_TURN } from '../shared/climb';
 import { playerOf } from '../shared/game';
 import type { BoardProps } from './Board';
@@ -61,23 +61,9 @@ function splitUp(pairings: HTMLElement): void {
   }
 }
 
-const ANSWERS_WITHIN = 2_000;
-
 /** The dice, and what you can do with them. Everyone else sees them too. */
-export function ClimbControls({ game, state, ply, past, beat, onMove }: BoardProps) {
-  // Until the server has answered, a second tap would only be refused.
-  const [sent, setSent] = useState<typeof game | null>(null);
-  useEffect(() => {
-    if (!sent) return;
-    const timer = setTimeout(() => setSent(null), ANSWERS_WITHIN);
-    return () => clearTimeout(timer);
-  }, [sent]);
-  const disabled = !onMove || sent === game;
-  const act = (move: string): void => {
-    setSent(game);
-    onMove?.(move);
-  };
-
+export function ClimbControls({ game, state, ply, past, beat, onMove, sending = false }: BoardProps) {
+  const disabled = !onMove || sending;
   const justRolled = useRef(false);
   const pairings = useCallback((row: HTMLDivElement | null) => void (row && justRolled.current && splitUp(row)), []);
   useEffect(() => void (justRolled.current = beat?.kind === 'roll'), [beat]);
@@ -99,14 +85,14 @@ export function ClimbControls({ game, state, ply, past, beat, onMove }: BoardPro
             return (
               <div key={key} className="either">
                 {pairs.map((pair, index) => (
-                  <button key={sums[index]} type="button" disabled={disabled} aria-label={`Climb ${sums[index]}`} onClick={() => act(`${sums[index]}`)}><Pair dice={pair} usable /></button>
+                  <button key={sums[index]} type="button" disabled={disabled} aria-label={`Climb ${sums[index]}`} onClick={() => onMove?.(`${sums[index]}`)}><Pair dice={pair} usable /></button>
                 ))}
               </div>
             );
           }
           const [trails = []] = choices;
           return (
-            <button key={key} type="button" disabled={disabled || trails.length === 0} aria-label={trails.length === 0 ? `No trail for ${sums.join(' and ')}` : `Climb ${trails.join(' and ')}`} onClick={() => act(trails.join(' '))}>
+            <button key={key} type="button" disabled={disabled || trails.length === 0} aria-label={trails.length === 0 ? `No trail for ${sums.join(' and ')}` : `Climb ${trails.join(' and ')}`} onClick={() => onMove?.(trails.join(' '))}>
               <Pair dice={one} usable={trails.includes(sums[0]!)} />
               <Pair dice={other} usable={sums[0] === sums[1] ? trails.length === 2 : trails.includes(sums[1]!)} />
             </button>
@@ -130,11 +116,11 @@ export function ClimbControls({ game, state, ply, past, beat, onMove }: BoardPro
   return (
     <>
       {fall}
-      {onMove && climbing.length === 0 && <div className="controls"><button type="button" className="primary" disabled={disabled} onClick={() => act('roll')}>Roll the dice</button></div>}
+      {onMove && climbing.length === 0 && <div className="controls"><button type="button" className="primary" disabled={disabled} onClick={() => onMove('roll')}>Roll the dice</button></div>}
       {onMove && climbing.length > 0 && (
         <div className="controls">
-          <button type="button" className={wins ? 'primary' : 'soft'} disabled={disabled} onClick={() => act('anchor')}>{wins ? 'Anchor and win' : 'Anchor and stop'}</button>
-          <button type="button" className={wins ? 'soft' : 'primary'} disabled={disabled} onClick={() => act('roll')}>
+          <button type="button" className={wins ? 'primary' : 'soft'} disabled={disabled} onClick={() => onMove('anchor')}>{wins ? 'Anchor and win' : 'Anchor and stop'}</button>
+          <button type="button" className={wins ? 'soft' : 'primary'} disabled={disabled} onClick={() => onMove('roll')}>
             <span>Roll again<small>{['no more trails', '1 more trail', '2 more trails'][TRAILS_A_TURN - climbing.length]}</small></span>
           </button>
         </div>
