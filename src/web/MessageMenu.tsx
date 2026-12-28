@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { Message } from '../shared/protocol';
 import { REACTIONS } from '../shared/protocol';
 import type { LiveGroup } from './live';
+import { useTwoPages } from './screen';
 import { Icon } from './ui';
 
 interface Props {
@@ -23,6 +24,7 @@ export function MessageMenu({ live, you, messages, onReply, composer, children }
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
   const message = messages.find(({ id }) => id === chosen);
+  const page = useTwoPages() ? composer.current?.closest('.talk') : null; // It stays on the chat's own page.
 
   const touch = ({ target }: SyntheticEvent): void => {
     const row = (target as Element).closest<HTMLElement>('[data-message]');
@@ -46,7 +48,7 @@ export function MessageMenu({ live, you, messages, onReply, composer, children }
       <ContextMenu.Trigger render={children(open ? chosen : null)} onTouchStartCapture={touch} onContextMenuCapture={touch} />
       <ContextMenu.Portal>
         <ContextMenu.Backdrop className="menu-backdrop" />
-        <ContextMenu.Positioner className="menu-place" positionMethod="fixed" sideOffset={6} collisionPadding={12}>
+        <ContextMenu.Positioner className="menu-place" positionMethod="fixed" sideOffset={6} collisionPadding={12} collisionBoundary={page ?? undefined}>
           <ContextMenu.Popup className="menu" finalFocus={() => (replying.current ? composer.current : true)}>
             {message && <Choices live={live} you={you} message={message} onReply={() => reply(message)} />}
           </ContextMenu.Popup>

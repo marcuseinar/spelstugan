@@ -13,6 +13,8 @@ const CHOICES = {
   pace: ['normal', 'slow', 'fast'],
   /** Whether the turns you missed play out when you come back. */
   missed: [true, false],
+  /** Whether a game and its chat each get a page of an open iPhone Duo. */
+  pages: [false, true],
 } as const;
 export type Settings = { readonly [One in keyof typeof CHOICES]: (typeof CHOICES)[One][number] };
 
@@ -34,9 +36,9 @@ export function set(change: Partial<Settings>): void {
   for (const changed of listeners) changed();
 }
 
-export function useSettings(): Settings {
-  return useSyncExternalStore((changed) => {
-    listeners.add(changed);
-    return () => listeners.delete(changed);
-  }, settings);
+export function onChoice(changed: () => void): () => void {
+  listeners.add(changed);
+  return () => listeners.delete(changed);
 }
+
+export const useSettings = (): Settings => useSyncExternalStore(onChoice, settings);

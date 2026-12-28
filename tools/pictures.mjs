@@ -50,6 +50,22 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  // An iPhone Duo, open and then turned a quarter. It tells the size of its outer screen.
+  book: async (page) => {
+    const phone = async (width, height, place) => card(await cut(page, { x: 0, y: 0, width, height }), `width: ${width * 0.215}px; top: 50%; translate: 0 -50%; border-radius: 11px; outline: 4px solid #0a0d0c; ${place}`);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'standalone', { value: true });
+      for (const [side, value] of [['width', 466], ['height', 678]]) Object.defineProperty(screen, side, { value });
+      localStorage.setItem('settings', '{"pages":true}');
+    });
+    await page.setViewportSize({ width: 951, height: 669 });
+    await page.reload();
+    await page.locator('.message').first().waitFor();
+    const open = await phone(951, 669, 'left: 17px');
+    await page.setViewportSize({ width: 669, height: 951 });
+    await climb(page, { moves: CLIMB, dice: [4, 4, 3, 5] });
+    return open + (await phone(669, 951, 'right: 17px'));
+  },
   travelling: async (page, dark) => {
     await pretend(page, { kind: 'rails', players: [1, 2, 3], ended: null, ...TRAVEL }, '.game .world');
     const { x, y, width } = await page.locator('.game .world').boundingBox();
