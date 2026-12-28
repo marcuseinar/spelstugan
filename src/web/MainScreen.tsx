@@ -8,6 +8,7 @@ import { GroupHome } from './GroupHome';
 import type { MyGroup } from './groups';
 import { useMyGroups } from './groups';
 import { cameFrom, go } from './route';
+import { useTwoPages } from './screen';
 import { isYourTurn } from './state';
 import { Street } from './Street';
 import { showWaiting, useTelling } from './telling';
@@ -18,7 +19,7 @@ const lastOpen = new Map<string, number>();
 /** Your groups, and what is open in one of them. On a phone that is one thing at a time, and side by side where there is room. */
 export function MainScreen({ group: id, channel: chosen }: { group: string | null; channel: number | null }) {
   const { groups: all, asked } = useMyGroups(id);
-  const [wide, roomy] = [useRoomFor(WIDE), useRoomFor(ROOMY)];
+  const [wide, roomy, twoPages] = [useRoomFor(WIDE), useRoomFor(ROOMY), useTwoPages()];
   const groups = all.filter(({ state }) => state.you !== 0 && state.ended === null);
   const here = all.find(({ live }) => live.id === id);
 
@@ -52,10 +53,11 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
   if (ended === 'no-group') return <DeadEnd reason="This group doesn't exist any more." />;
   if (id === null && asked && all.every(({ state }) => state.ended !== null)) return <FirstVisit />;
 
-  const listBeside = open?.game ? roomy : wide;
+  const bothPages = twoPages && open?.game; // One is for the game and the other for its chat.
+  const listBeside = open?.game ? roomy && !twoPages : wide;
   return (
     <div className="app">
-      {groups.length > 0 && (wide || !open) && <Street groups={groups} at={id} />}
+      {groups.length > 0 && (wide || !open) && !bothPages && <Street groups={groups} at={id} />}
       <div className="stage">
         {id === null && groups.length > 0 ? (
           <ForYou groups={groups} />

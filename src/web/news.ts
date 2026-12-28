@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'book',
+    day: '2026-12-28',
+    icon: 'rules',
+    headline: 'Open your iPhone Duo like a book',
+    text: [
+      'At a table, the game has one page and the chat the other. The board is as large as it can be, and nothing you press lies on the fold.',
+      'Turn the phone a quarter, and the chat is above the game. Fold it halfway like that, and it stands by itself with the game flat on the table.',
+    ],
+    picture: 'An open phone with a chess board on the left and its chat on the right, and the same phone turned a quarter, with the chat above a mountain with climbers.',
+  },
+  {
     id: 'travelling',
     day: '2026-12-27',
     icon: 'train',

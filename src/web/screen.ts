@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { inApp, onIPhone } from './device';
 
 const { documentElement: page } = document;
@@ -18,8 +19,13 @@ export function startFillingScreen(): void {
   let width = 0;
   let asked = 0;
 
-  const settle = (): void => {
+  const look = (): void => {
     follow(seen);
+    // A keyboard can make the page lower, but you still hold the phone the same way.
+    if (innerWidth !== width || !isWriting()) turnPages(innerWidth, Math.max(innerHeight, whole.offsetHeight));
+  };
+  const settle = (): void => {
+    look();
     if (innerWidth !== width) [width, asked] = [innerWidth, 0]; // Opened, closed or turned.
     // In landscape the clock is beside the page or gone, but iOS can still keep its strip above the page, 47 to 82 pixels high.
     const strip = (Math.max(innerHeight, whole.offsetHeight) - page.clientHeight) * seen.scale;
@@ -31,7 +37,7 @@ export function startFillingScreen(): void {
     timers = [400, 1500].map((wait) => setTimeout(settle, wait));
   };
   const now = (): void => {
-    follow(seen);
+    look();
     later();
   };
   for (const change of ['resize', 'scroll']) seen.addEventListener(change, now);
@@ -63,6 +69,36 @@ function follow({ height, offsetTop, scale }: VisualViewport): void {
   // It measures them as they look on screen, so on a page set to 85% ours have to be larger. Nobody can set it below 50%.
   if (scale >= 0.5) page.style.setProperty('--typing', `${Math.max(17, Math.ceil(16 / scale))}px`);
   if (writing) document.activeElement!.scrollIntoView({ block: 'nearest' });
+}
+
+// An iPad has a larger screen. A Duo tells the size of its outer one, 466 by 678, also when it is open.
+const onPhone = onIPhone && Math.min(screen.width, screen.height) < 700;
+
+/**
+ * An open iPhone Duo is a book: a game has one page and its chat the other, and nothing you press lies on the fold. The pages are
+ * beside each other, or stacked when you turn it. Both are 475.5 by 669 points, but the app doesn't always get all of them: iOS
+ * can keep the strip with the clock to itself, and Safari its buttons. So --fold is how much of the app the game's page is.
+ */
+function turnPages(width: number, height: number): void {
+  const [short, long] = [Math.min(width, height), Math.max(width, height)];
+  const open = onPhone && long < 1.7 * short && width > (width > height ? 850 : 640); // Other iPhones are longer.
+  const pages = open ? (width > height ? 'beside' : 'stacked') : undefined;
+  page.style.setProperty('--fold', open ? `${Math.max(long / 2, (475.5 / 669) * short)}px` : '');
+  if (pages === page.dataset.pages) return;
+  if (pages) page.dataset.pages = pages;
+  else delete page.dataset.pages;
+  dispatchEvent(new Event('pages'));
+}
+
+/** Whether the app has two pages now. */
+export function useTwoPages(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      addEventListener('pages', changed);
+      return () => removeEventListener('pages', changed);
+    },
+    () => page.dataset.pages !== undefined,
+  );
 }
 
 /** Makes iOS lay the page out again. Nothing we draw reaches that strip, but this can take it away: https://bugs.webkit.org/show_bug.cgi?id=322083 */

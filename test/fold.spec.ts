@@ -1,11 +1,27 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { connect, post, signIn } from '../tools/friends.mjs';
 
 const OPEN = { width: 951, height: 669 }; // An iPhone Duo.
+const CLOSED = { width: 466, height: 678 };
+/** The ways to hold it open, and where its fold is then. iOS can keep the strip with the clock, 84 or 82 pixels, to itself. */
+const POSES = [
+  { size: OPEN, fold: 475.5 },
+  { size: { width: 867, height: 669 }, fold: 475.5 },
+  { size: { width: 669, height: 951 }, fold: 475.5 },
+  { size: { width: 669, height: 869 }, fold: 393.5 },
+];
 test.use({ viewport: OPEN });
 
+/** Opened from the Home Screen, on something with a screen of this size. */
+const holds = (page: Page, screen: { width: number; height: number }): Promise<unknown> =>
+  page.addInitScript((size) => {
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    for (const side of ['width', 'height'] as const) Object.defineProperty(screen, side, { configurable: true, value: size[side] });
+  }, screen);
+
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); // Opened from the Home Screen.
+  await holds(page, CLOSED); // A Duo tells this one also when it is open.
   await page.goto('/');
 });
 
@@ -51,4 +67,85 @@ test('the app asks for a strip that is missing above it, but not forever', async
   await page.waitForTimeout(2000);
   const other = usual.replace('viewport-fit=cover', 'viewport-fit=auto');
   expect(asked).toEqual([other, usual, other, usual, other, usual]);
+});
+
+/** What is not on the page where it belongs, and what you press that lies on the fold. */
+const misplaced = (page: Page, fold: number): Promise<string[]> =>
+  page.evaluate((fold) => {
+    const beside = innerWidth > innerHeight;
+    const span = (it: Element): [number, number] => {
+      const { left, top, right, bottom } = it.getBoundingClientRect();
+      return beside ? [left, right] : [top, bottom];
+    };
+    const isFirst = (it: Element): boolean => span(it)[1] < fold + 1;
+    const isSecond = (it: Element): boolean => span(it)[0] > fold - 1;
+    const wrong: string[] = [];
+    const [game, chat, dialog, board] = ['.game', '.talk', 'dialog', '.game .board'].map((one) => document.querySelector(one));
+    if (game && !(beside ? isFirst : isSecond)(game)) wrong.push('the game');
+    if (chat && !(beside || !game ? isSecond : isFirst)(chat)) wrong.push('the chat');
+    if (dialog && !isSecond(dialog)) wrong.push('the dialog');
+    if (board && board.clientWidth < 475) wrong.push(`a board of ${board.clientWidth}`);
+    for (const it of document.querySelectorAll('button, a, input, textarea, [tabindex="0"]')) {
+      if (it.checkVisibility() && !isFirst(it) && !isSecond(it)) wrong.push(it.getAttribute('aria-label') ?? it.textContent ?? '');
+    }
+    return wrong;
+  }, fold);
+
+/** What the keyboard, or an edge, hides of the board and of what you write. */
+const hidden = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    ['.game :is(.board, .mountain, .world)', 'textarea'].flatMap((one) => {
+      const { top, bottom, width } = document.querySelector(one)!.getBoundingClientRect();
+      return top < 0 || bottom > visualViewport!.height || width < 180 ? `${one} from ${top} to ${bottom}, ${width} wide` : [];
+    }),
+  );
+
+test('an open phone is a book, and keeps your place in it', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  await signIn(context, cookie);
+  for (const kind of ['chess', 'climb', 'rails']) {
+    anna.send({ type: 'new-game', kind, against: [2] });
+    const { channel } = await anna.next('channel');
+    await page.setViewportSize(CLOSED);
+    await page.goto(`/g/${id}/${channel.id}`);
+    const message = page.getByPlaceholder('Say something');
+    await message.fill('Half a thought');
+    await message.blur();
+    for (const { size, fold } of POSES) {
+      await page.setViewportSize(size);
+      await expect.poll(() => misplaced(page, fold)).toEqual([]);
+    }
+    await page.getByRole('button', { name: 'More', exact: true }).tap();
+    await page.getByRole('menuitem', { name: 'How to play' }).tap();
+    for (const { size, fold } of POSES) {
+      await page.setViewportSize(size);
+      await expect.poll(() => misplaced(page, fold)).toEqual([]);
+    }
+    await page.setViewportSize(CLOSED);
+    await page.getByRole('button', { name: 'Close' }).tap();
+    await expect(message).toHaveValue('Half a thought');
+    await message.tap();
+    for (const { size } of POSES) {
+      await page.setViewportSize(size);
+      await says(page, { height: size.height - 340 }, size.height);
+      await expect.poll(() => hidden(page)).toEqual([]);
+    }
+  }
+
+  await page.goto(`/g/${id}`);
+  for (const { size, fold } of POSES.slice(0, 2)) {
+    await page.setViewportSize(size);
+    await expect.poll(() => misplaced(page, fold)).toEqual([]); // The list and a chat.
+  }
+});
+
+test('an iPad is no book', async ({ page }) => {
+  await holds(page, { width: 744, height: 1133 });
+  await page.setViewportSize({ width: 1133, height: 744 });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Spelstugan' })).toBeVisible();
+  await expect(page.locator('html')).not.toHaveAttribute('data-pages');
 });
