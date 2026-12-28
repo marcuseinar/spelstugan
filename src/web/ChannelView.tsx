@@ -10,7 +10,8 @@ import { colorIn } from './Board';
 import type { Moment } from './GamePanel';
 import { commentOn, GamePanel, momentOf as nameMoment, whatHappened } from './GamePanel';
 import { isNewTo, NewToIt } from './HowTo';
-import { keepKnown, keepPlan, knowsRules, recallPlan } from './kept';
+import type { Draft } from './kept';
+import { keepDraft, keepKnown, keepPlan, knowsRules, recallDraft, recallPlan } from './kept';
 import type { Idea } from './line';
 import { numbered, restOf } from './line';
 import type { LiveGroup } from './live';
@@ -70,7 +71,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
   const [then, setThen] = useState<Moment | null>(null);
   const shown = then?.ply ?? game?.moves.length ?? 0;
   /** What your next message is about. It stays the same when another move is played while you write. */
-  const [about, setAbout] = useState<About | null>(null);
+  const [about, setAbout] = useState(() => recallDraft(live.id, channel.id).about);
   const [marked, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
   /** The moves you try, or a friend's that you look at. They take the board's place. */
@@ -189,7 +190,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   const { game } = channel;
   const scroller = useRef<HTMLDivElement>(null);
   const closesKeyboard = useRef(false);
-  const [answering, setAnswering] = useState<Message | null>(null);
+  const [answering, setAnswering] = useState(() => recallDraft(live.id, channel.id).replyTo);
   const [farUp, setFarUp] = useState(false);
   const [knows, setKnows] = useState(() => game !== null && knowsRules(game.kind));
   const [line, clearLine] = useReading(live, connected && view !== 'moves', channel);
@@ -211,8 +212,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
     if (row && row.getBoundingClientRect().top < top) row.scrollIntoView({ block: 'start' });
   }, []);
   const say = (text: string): void => {
-    const replyTo = answering && { id: answering.id, member: answering.member, text: answering.text };
-    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo, about: (shared ?? about)?.ply ?? null, spot: about?.spot ?? null, line: shared?.moves ?? null });
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo: answering, about: (shared ?? about)?.ply ?? null, spot: about?.spot ?? null, line: shared?.moves ?? null });
     setAnswering(null);
     if (shared) onTry(null);
     else onAbout(unmarked);
@@ -292,7 +292,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
               <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]?.id })}>Earlier messages</button>
             )}
             {thread && messages.length + pending.length === 0 && !(view === 'both' && game?.moves.length) && <p className="quiet empty">Nothing here yet. Say hello.</p>}
-            <MessageMenu live={live} you={state.you} messages={messages} onReply={setAnswering} composer={composer}>
+            <MessageMenu live={live} you={state.you} messages={messages} onReply={({ id, member, text }) => setAnswering({ id, member, text })} composer={composer}>
               {(chosen) => (
                 <ol
                   role="log"
@@ -360,11 +360,14 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
         </div>
       )}
       <Composer
+        live={live}
+        channel={channel.id}
+        replyTo={answering}
+        about={about}
         name={shared && game ? (isPlayer(game, state.you) && !game.ended ? `${listOf(opponentsOf(game, state.you).map((id) => nameFor(state, id)))} will see it too` : 'What is your idea?') : about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
         tag={game && (shared ? <LineTag game={game} line={shared} onRemove={() => onTry({ ...shared, shared: false })} /> : !idea && <AboutTag state={state} game={game} shown={shown} about={about} unmarked={unmarked} onAbout={onAbout} />)}
         input={composer}
         onSay={say}
-        onTyping={() => live.typing(channel.id)}
         onEscape={() => setAnswering(null)}
       />
     </div>
@@ -502,18 +505,20 @@ function Reactions({ state, reactions, onPick }: { state: GroupState; reactions:
  */
 const keepKeyboard = (event: MouseEvent): void => event.preventDefault();
 
-interface ComposerProps {
+interface ComposerProps extends Omit<Draft, 'text'> {
+  readonly live: LiveGroup;
+  readonly channel: number;
   readonly name: string;
   /** Stands inside the field, before the text. */
   readonly tag: ReactNode;
   readonly input: RefObject<HTMLTextAreaElement | null>;
   readonly onSay: (text: string) => void;
-  readonly onTyping: () => void;
   readonly onEscape: () => void;
 }
 
-function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps) {
-  const [text, setText] = useState('');
+function Composer({ live, channel, replyTo, about, name, tag, input, onSay, onEscape }: ComposerProps) {
+  const [text, setText] = useState(() => recallDraft(live.id, channel).text);
+  useEffect(() => keepDraft(live.id, channel, { text, replyTo, about }), [live, channel, text, replyTo, about]);
   const told = useRef(0);
   const isEmpty = oneLine(text) === '';
   const send = (): void => {
@@ -527,7 +532,7 @@ function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps
     setText(next);
     if (next.trim() === '' || Date.now() - told.current < TELL_TYPING_EVERY) return;
     told.current = Date.now();
-    onTyping();
+    live.typing(channel);
   };
   return (
     <form
@@ -549,6 +554,7 @@ function Composer({ name, tag, input, onSay, onTyping, onEscape }: ComposerProps
             aria-label={name}
             placeholder={name}
             onChange={(event) => write(event.target.value)}
+            onFocus={({ target }) => target.selectionEnd === 0 && target.setSelectionRange(text.length, text.length)} // A text that was kept has the cursor before it.
             onKeyDown={(event) => {
               if (event.key === 'Escape') onEscape();
               // A phone presses shift by itself at the start of a sentence, so there it doesn't ask for a new line.

@@ -1,5 +1,8 @@
 import type { Kind, Line } from '../shared/game';
 import { makesSense } from '../shared/game';
+import type { Quote } from '../shared/protocol';
+import { oneLine } from '../shared/words';
+import type { About } from './Pointing';
 import type { GroupState } from './state';
 import { EMPTY, lastActive } from './state';
 
@@ -10,6 +13,7 @@ const PREFIX = 'group:';
 const ORDER = 'groups';
 const SHOWN = 'shown:';
 const PLANS = 'plans:';
+const DRAFTS = 'drafts:';
 const KNOWN = 'known:';
 const keyFor = (group: string): string => PREFIX + group;
 
@@ -45,14 +49,16 @@ export const trying = <T>(use: () => T): T | null => {
 };
 export const recall = (group: string): GroupState => unpack(trying(() => localStorage.getItem(keyFor(group))));
 export const keep = (group: string, state: GroupState): void => void trying(() => localStorage.setItem(keyFor(group), pack(state)));
-export const forget = (group: string): void => void trying(() => [keyFor(group), SHOWN + group, PLANS + group].forEach((key) => localStorage.removeItem(key)));
+export const forget = (group: string): void => void trying(() => [keyFor(group), SHOWN + group, PLANS + group, DRAFTS + group].forEach((key) => localStorage.removeItem(key)));
 
 /** Leaves only what you wrote and nobody has got yet. What this device kept may be what went wrong, and then opening the app again wouldn't help. */
 export function startOver(): void {
   for (const group of recallOrder()) {
     const { pending } = recall(group);
+    const drafts = Object.entries(byChannel<Draft>(DRAFTS + group));
     forget(group);
     if (pending.length > 0) keep(group, { ...EMPTY, pending });
+    for (const [channel, { text }] of drafts) keepDraft(group, Number(channel), { ...NO_DRAFT, text });
   }
 }
 
@@ -67,6 +73,17 @@ export const keepShown = (group: string, channel: number, ply: number): void => 
 /** The moves you last tried in a game, for as long as it goes the way you thought. Nobody else gets them. */
 export const recallPlan = (group: string, channel: number): Line | null => byChannel<Line>(PLANS + group)[channel] ?? null;
 export const keepPlan = (group: string, channel: number, { ply, moves }: Line): void => keepFor(PLANS + group, channel, { ply, moves });
+
+/** A message you haven't sent yet, with what it answers and what it is about. */
+export interface Draft {
+  readonly text: string;
+  readonly replyTo: Quote | null;
+  readonly about: About | null;
+}
+const NO_DRAFT: Draft = { text: '', replyTo: null, about: null };
+export const recallDraft = (group: string, channel: number): Draft => byChannel<Draft>(DRAFTS + group)[channel] ?? NO_DRAFT;
+/** Without a word it is no message yet, and then nothing is kept. */
+export const keepDraft = (group: string, channel: number, draft: Draft): void => keepFor(DRAFTS + group, channel, oneLine(draft.text) === '' ? undefined : draft);
 
 /** The games whose rules you don't need to be offered on this device. */
 export const knowsRules = (kind: Kind): boolean => trying(() => localStorage.getItem(KNOWN + kind)) !== null;
