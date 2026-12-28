@@ -645,6 +645,7 @@ p.line { font-size: 15px; }
 @container (max-height: 360px) or ((min-width: 440px) and (max-height: 420px)) {
   .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / 45cqw minmax(0, 1fr); }
   .table:has(textarea:focus) .game { container-type: size; --board: min(100cqw, 100cqh); max-width: none; border: 0; } /* The board fits what a growing message leaves. */
+  .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 100cqh / 0.81); }
   .table:has(textarea:focus) .talk { display: contents; }
   .table:has(textarea:focus) :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
 }
@@ -787,11 +788,6 @@ dialog:has(.demo) { overflow-x: clip; }
     > header h1 { flex: 0 0 calc(var(--fold) - 46px); }
     > header .here { margin-left: auto; }
     .game { width: var(--fold); }
-    /* With a keyboard, only the board is left of the game. */
-    .table:has(textarea:focus) { display: flex; }
-    .table:has(textarea:focus) .talk { display: flex; }
-    .table:has(textarea:focus) .game { container-type: normal; --board: min(var(--fold), 100cqh - 68px); }
-    .table:has(textarea:focus) .game:has(.world) { --board: min(var(--fold), (100cqh - 68px) / 0.81); }
   }
 }
 :root[data-pages='stacked'] {
@@ -801,10 +797,9 @@ dialog:has(.demo) { overflow-x: clip; }
     .table { flex-direction: column-reverse; }
     .talk { border: 0; }
     .composer { padding-bottom: 12px; } /* The bottom of the screen is under the game. */
-    .game { --room: calc(var(--fold) - env(safe-area-inset-bottom)); --board: var(--room); max-width: none; border: 0; }
-    .game:has(.world) { --board: min(100cqw - 240px, (var(--room) - 100px) / 0.81); }
-    .table:not(:has(textarea:focus)) .game {
-      height: var(--fold); padding-bottom: env(safe-area-inset-bottom); overflow-y: auto;
+    .game {
+      --room: calc(var(--fold) - env(safe-area-inset-bottom)); --board: var(--room);
+      height: var(--fold); max-width: none; padding-bottom: env(safe-area-inset-bottom); border: 0; overflow-y: auto;
       display: grid; grid-template: repeat(6, auto) minmax(0, 1fr) / auto minmax(0, 1fr); align-items: start;
       > :is(.pointing, .pad, .no-board) { grid-area: 1 / 1 / -1; }
       > :not(.pointing, .pad, .no-board, .kept, dialog) { grid-column: 2; width: auto; }
@@ -831,15 +826,16 @@ dialog:has(.demo) { overflow-x: clip; }
       > .kept { grid-area: 1 / 1 / -1; align-self: end; width: var(--board); }
       > .kept .trips { flex-wrap: nowrap; }
     }
-    /* The keyboard covers the lower page, so the board and the chat share what is above it. */
-    .table:has(textarea:focus) {
-      display: grid; grid-template: minmax(0, 1fr) auto / 1fr 1fr;
-      .game { container-type: size; --board: min(100cqw, 100cqh); }
-      .game:has(.world) { --board: min(100cqw, 100cqh / 0.81); }
-      .talk { display: contents; }
-      :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
-      :is(.offer, .game > :not(.pointing, .pad, .no-board, dialog)) { display: none; }
-    }
+    .game:has(.world) { --board: min(100cqw - 240px, (var(--room) - 100px) / 0.81); }
+  }
+}
+/* The keyboard, with Apple's own bar above it that we can't hide, leaves 305 to 387 points. The board gets all of that height, beside the chat and what you write. */
+@container (max-height: 560px) {
+  :root[data-pages] .channel:first-child .table:has(textarea:focus) {
+    display: flex; flex-direction: row;
+    .game { container-type: normal; height: auto; padding: 0; --board: min(50cqw, 100cqh - 56px); }
+    .game:has(.world) { --board: min(50cqw, (100cqh - 56px) / 0.81); }
+    .talk { display: flex; border-left: 1px solid var(--line); }
   }
 }
 

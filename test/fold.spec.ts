@@ -4,12 +4,15 @@ import { connect, post, signIn } from '../tools/friends.mjs';
 
 const OPEN = { width: 951, height: 669 }; // An iPhone Duo.
 const CLOSED = { width: 466, height: 678 };
-/** The ways to hold it open, and where its fold is then. iOS can keep the strip with the clock, 84 or 82 pixels, to itself. */
+/**
+ * The ways to hold it open, where its fold is then, and what its keyboard takes with Apple's bar above it, measured on a real one.
+ * iOS can keep the strip with the clock, 84 or 82 pixels, to itself.
+ */
 const POSES = [
-  { size: OPEN, fold: 475.5 },
-  { size: { width: 867, height: 669 }, fold: 475.5 },
-  { size: { width: 669, height: 951 }, fold: 475.5 },
-  { size: { width: 669, height: 869 }, fold: 393.5 },
+  { size: OPEN, fold: 475.5, keyboard: 346 },
+  { size: { width: 867, height: 669 }, fold: 475.5, keyboard: 346 },
+  { size: { width: 669, height: 951 }, fold: 475.5, keyboard: 564 },
+  { size: { width: 669, height: 869 }, fold: 393.5, keyboard: 564 },
 ];
 test.use({ viewport: OPEN });
 
@@ -109,6 +112,38 @@ for (const [name, phone, upright, turned, strip] of [
   });
 }
 
+/** Turns, opens or closes the phone. Since iOS 27.3 a keyboard makes the page lower, but not the window of the app. */
+const turnTo = async (page: Page, { width, height }: { width: number; height: number }, keyboard = 0): Promise<void> => {
+  await page.setViewportSize({ width, height: height - keyboard });
+  const turned = ([width, height, left]: readonly [number, number, number]): boolean => {
+    if (innerWidth !== width || innerHeight !== left) return false;
+    for (const [name, value] of Object.entries({ outerWidth: width, outerHeight: height })) Object.defineProperty(window, name, { configurable: true, value });
+    return dispatchEvent(new Event('resize'));
+  };
+  await expect.poll(() => page.evaluate(turned, [width, height, height - keyboard] as const)).toBe(true);
+};
+
+test('an open phone stays a book while you write', async ({ page }) => {
+  await page.clock.install();
+  await page.reload();
+  const html = page.locator('html');
+  await page.getByLabel('Your name').focus();
+  for (const { size, keyboard } of POSES) {
+    const pages = size.width > size.height ? 'beside' : 'stacked';
+    for (const covered of [keyboard, keyboard, 0]) {
+      await turnTo(page, { width: 678, height: 466 }, 100); // iOS also does this for a moment when you leave the app, to take its picture.
+      await expect(html).not.toHaveAttribute('data-pages');
+      await turnTo(page, size, covered);
+      await expect(html).toHaveAttribute('data-pages', pages);
+      await page.clock.runFor(2000);
+    }
+  }
+  await turnTo(page, { width: 867, height: 585 });
+  await page.clock.runFor(2000);
+  await turnTo(page, { width: 867, height: 239 }); // In a browser inside another app, the window gets lower as well.
+  await expect(html).toHaveAttribute('data-pages', 'beside');
+});
+
 /** What is not on the page where it belongs, and what you press that lies on the fold. */
 const misplaced = (page: Page, fold: number): Promise<string[]> =>
   page.evaluate((fold) => {
@@ -131,14 +166,17 @@ const misplaced = (page: Page, fold: number): Promise<string[]> =>
     return wrong;
   }, fold);
 
-/** What the keyboard, or an edge, hides of the board and of what you write. */
-const hidden = (page: Page): Promise<string[]> =>
-  page.evaluate(() =>
-    ['.game :is(.board, .mountain, .world)', 'textarea'].flatMap((one) => {
-      const { top, bottom, width } = document.querySelector(one)!.getBoundingClientRect();
-      return top < 0 || bottom > visualViewport!.height || width < 180 ? `${one} from ${top} to ${bottom}, ${width} wide` : [];
-    }),
-  );
+/** What is wrong while you write. Nothing should be under the keyboard, and on an open phone the field is beside a larger board. */
+const cramped = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const [board, field] = ['.game :is(.board, .mountain, .world)', 'textarea'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+    const open = innerWidth > 640;
+    const wrong: string[] = [];
+    if (Math.max(board.bottom, field.bottom) > innerHeight) wrong.push('under the keyboard');
+    if (open && field.left < board.right) wrong.push('the field under the board');
+    if (board.width < (open ? 240 : 200)) wrong.push(`a board of ${board.width}`);
+    return wrong;
+  });
 
 test('an open phone is a book, and keeps your place in it', async ({ page, context }) => {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
@@ -168,10 +206,13 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
     await page.getByRole('button', { name: 'Close' }).tap();
     await expect(message).toHaveValue('Half a thought');
     await message.tap();
-    for (const { size } of POSES) {
-      await page.setViewportSize(size);
-      await says(page, { height: size.height - 340 }, size.height);
-      await expect.poll(() => hidden(page)).toEqual([]);
+    await turnTo(page, CLOSED, 340);
+    await expect.poll(() => cramped(page)).toEqual([]);
+    for (const { size, fold, keyboard } of POSES) {
+      await turnTo(page, size, keyboard);
+      await expect.poll(() => cramped(page)).toEqual([]);
+      await turnTo(page, size); // The keyboard can go while the field is still in use, or be a real one.
+      await expect.poll(() => misplaced(page, fold)).toEqual([]);
     }
   }
 

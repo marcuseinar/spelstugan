@@ -19,6 +19,7 @@ export function startFillingScreen(): void {
   document.body.append(whole);
   let timers: number[] = [];
   let width = 0;
+  let paged = 0; // The width the pages were chosen for.
   let asked = 0;
   let asking = false;
 
@@ -27,13 +28,16 @@ export function startFillingScreen(): void {
   const look = (): void => {
     if (turned()) asked = 0;
     follow(seen);
-    // A keyboard can make the page lower, but you still hold the phone the same way.
-    if (innerWidth !== width || !isWriting()) turnPages(innerWidth, Math.max(innerHeight, whole.offsetHeight));
+    // A keyboard makes the page lower, but you still hold the phone the same way. The app's window, measured in points, stays as
+    // high as it was. In a browser inside another app it doesn't, so the pages only change there when the width does.
+    if (isWriting() && innerWidth === paged) return;
+    paged = 0;
+    turnPages(innerWidth, Math.max(innerHeight, whole.offsetHeight, (outerHeight / outerWidth) * innerWidth || 0));
   };
   const settle = (): void => {
     if (asking) return;
     look();
-    width = innerWidth;
+    width = paged = innerWidth;
     // In landscape the clock is beside the page or gone, but iOS can still keep its strip above the page, 47 to 82 pixels high.
     // It doesn't always say so, but then the page is a little too wide for its height. (With a keyboard it is far too wide.)
     // The two screens of a Duo have nearly the same shape, so it doesn't matter that it only tells the size of the outer one.
