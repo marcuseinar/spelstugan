@@ -55,6 +55,8 @@ test('the app stays clear of the keyboard, and only of that', async ({ page }) =
 });
 
 test('the app asks for a strip that is missing above it, but not forever', async ({ page }) => {
+  await page.clock.install();
+  await page.reload();
   const asked: string[] = [];
   await page.exposeFunction('hear', (content: string) => asked.push(content));
   const usual = await page.evaluate(() => {
@@ -62,11 +64,41 @@ test('the app asks for a strip that is missing above it, but not forever', async
     new MutationObserver(() => (window as unknown as { hear(content: string): void }).hear(viewport.content)).observe(viewport, { attributes: true });
     return viewport.content;
   });
-  await says(page, { height: 587 }, 587);
-  await expect.poll(() => asked.length).toBe(6);
-  await page.waitForTimeout(2000);
+  for (const size of [CLOSED, { width: 678, height: 466 }, ...POSES.map(({ size }) => size), OPEN]) {
+    await page.setViewportSize(size);
+    await says(page, { height: size.height }, size.height);
+    await page.clock.runFor(10_000);
+  }
+  expect(asked).toEqual([]);
   const other = usual.replace('viewport-fit=cover', 'viewport-fit=auto');
-  expect(asked).toEqual([other, usual, other, usual, other, usual]);
+  for (const edge of ['0px', '34px']) { // This phone hears it but doesn't help, and then it doesn't even hear it.
+    await page.evaluate((edge) => (document.querySelector<HTMLElement>('#screen')!.style.paddingBottom = edge), edge);
+    await says(page, { height: 587 }, 587);
+    await page.clock.runFor(3000);
+    expect(asked.length).toBeLessThan(10); // It can take a while before iOS is done.
+    await page.clock.runFor(60_000);
+    expect(asked.splice(0)).toEqual(Array(5).fill([other, usual]).flat());
+    await page.setViewportSize(CLOSED);
+    await says(page, { height: CLOSED.height }, CLOSED.height);
+    await page.setViewportSize(OPEN);
+  }
+});
+
+test('the app gets that strip back from a phone that keeps quiet about it, and is slow to listen', async ({ page }) => {
+  await page.exposeFunction('giveBack', () => page.setViewportSize(OPEN));
+  await page.setViewportSize({ width: 669, height: 869 });
+  await page.evaluate(() => {
+    const [viewport, edges] = [document.querySelector<HTMLMetaElement>('meta[name=viewport]')!, document.querySelector<HTMLElement>('#screen')!];
+    edges.style.paddingBottom = '34px';
+    const listen = (): void => {
+      const clear = edges.style.paddingBottom === '0px';
+      if (viewport.content.includes('viewport-fit=auto')) edges.style.paddingBottom = '0px';
+      else if (clear) (window as unknown as { giveBack(): void }).giveBack();
+    };
+    setTimeout(() => setInterval(listen, 300), 2000); // Not while you turn it.
+  });
+  await page.setViewportSize({ width: 951, height: 587 });
+  await takes(page, 0, 669);
 });
 
 /** What is not on the page where it belongs, and what you press that lies on the fold. */
