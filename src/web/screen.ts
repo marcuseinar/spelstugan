@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import { inApp, onIPhone } from './device';
-import { MOST, note, tryAnotherWay } from './readings';
 import { onChoice, settings } from './settings';
 
 const { documentElement: page } = document;
@@ -44,15 +43,13 @@ export function startFillingScreen(): void {
     // The two screens of a Duo have nearly the same shape, so it doesn't matter that it only tells the size of the outer one.
     const excess = (innerWidth / page.clientHeight) * (Math.min(screen.width, screen.height) / Math.max(screen.width, screen.height));
     const cut = onPhone && innerWidth > innerHeight && excess > 1.01 && excess < 1.25;
-    note(`check ${excess.toFixed(3)} ${cut ? 'CUT' : 'fine'}, pages ${page.dataset.pages}, asked ${asked}, app ${inApp}, writing ${isWriting()}`);
-    if ((cut || seen.height < 1) && onIPhone && inApp && !isWriting() && asked < MOST) askForWholeScreen();
+    if ((cut || seen.height < 1) && onIPhone && inApp && !isWriting() && asked < 5) askForWholeScreen();
   };
   const later = (): void => {
     for (const timer of timers) clearTimeout(timer);
     timers = [400, 1500].map((wait) => setTimeout(settle, wait * (1 + asked)));
   };
-  const now = (event?: Event): void => {
-    note(event ? `${event.target === seen ? 'seen ' : ''}${event.type}` : 'start');
+  const now = (): void => {
     if (asking && !turned()) return;
     look();
     later();
@@ -64,27 +61,21 @@ export function startFillingScreen(): void {
    */
   const askForWholeScreen = (): void => {
     [asked, asking] = [asked + 1, true];
-    const done = (): void => {
-      asking = false;
-      later();
-    };
-    if (tryAnotherWay(asked, done)) return;
-    note(`ask ${asked}`);
     viewport.content = WANTED.replace('viewport-fit=cover', 'viewport-fit=auto');
     let waits = 0;
     const timer = setInterval(() => {
       if (getComputedStyle(whole).paddingBottom !== '0px' && ++waits < 20) return;
       clearInterval(timer);
-      note(waits < 20 ? 'heard' : 'NOT heard');
       viewport.content = WANTED;
-      done();
+      asking = false;
+      later();
     }, 50);
   };
   for (const change of ['resize', 'scroll']) seen.addEventListener(change, now);
   for (const change of ['resize', 'pageshow']) addEventListener(change, now);
-  addEventListener('visibilitychange', (event) => {
+  addEventListener('visibilitychange', () => {
     asked = 0;
-    now(event);
+    now();
   });
   addEventListener('focusout', later); // Not now, or a button moves away before the tap on it counts.
   onChoice(look);
