@@ -106,6 +106,17 @@ test('two friends meet, and play chess and Toppstugan', async ({ page: anna, bro
   await write(white, 'That was quick');
   await reads(black, 'That was quick');
 
+  // What you have half-written is still there when the app starts again, and you go on after it.
+  const field = black.getByPlaceholder('Say something');
+  await field.fill('Too qu');
+  await black.reload();
+  await expect(field).toHaveValue('Too qu');
+  await field.focus();
+  await black.keyboard.type('ick');
+  await tap(black, 'Send');
+  await reads(white, 'Too quick');
+  await expect(field).toHaveValue('');
+
   for (let i = 0; i < 2; i++) await tap(white, 'Back one move');
   await slide(white, 'e2', 'e4');
   await tap(white, 'Show friends');
