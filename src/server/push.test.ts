@@ -64,7 +64,7 @@ describe('being told that it is your turn', () => {
   /** Anna is here, Bo is away. His page is from before there was a choice what to be told about. */
   async function boIsAway() {
     const group = await annasGroup();
-    const { phone: bo, device, reach, look } = await goesAway('Bo', group, {});
+    const { phone: bo, device, reach, look, hears } = await goesAway('Bo', group, {});
     const start = async (first: 'Anna' | 'Bo', time?: Time) => {
       vi.spyOn(Math, 'random').mockReturnValue(first === 'Anna' ? 0 : 0.9);
       group.anna.send({ type: 'new-game', kind: 'chess', against: [BO], time });
@@ -76,7 +76,7 @@ describe('being told that it is your turn', () => {
       group.anna.send({ type: 'history', channel }); // By the time this is answered, what had to be sent is on its way.
       await group.anna.next('history');
     };
-    return { ...group, bo, device, reach, look, start, annaPlays };
+    return { ...group, bo, device, reach, look, hears, start, annaPlays };
   }
 
   it('reaches a player who is away, in words only their device can read', async () => {
@@ -99,14 +99,10 @@ describe('being told that it is your turn', () => {
   });
 
   it('reminds you once when little time is left, and says so when you get more', async () => {
-    const { id, anna, device, start } = await boIsAway();
+    const { id, anna, hears, start } = await boIsAway();
     let now = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     const channel = await start('Bo', { each: 86_400_000 });
-    const hears = async (count: number) => {
-      await vi.waitFor(() => expect(sent).toHaveLength(count));
-      return device.read(sent.at(-1)!.body);
-    };
     expect(await hears(1)).toMatchObject({ title: 'Anna wants to play' });
     now += 16 * 3_600_000;
     expect(await runDurableObjectAlarm(groupWith(id))).toBe(true);
@@ -126,6 +122,44 @@ describe('being told that it is your turn', () => {
     await runDurableObjectAlarm(groupWith(id));
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(await device.read(sent[0]!.body)).toMatchObject({ title: "Anna's time is up", body: 'You choose what happens · Friday games' });
+  });
+
+  it('tells you how a game ended', async () => {
+    const { id, anna, bo, hears, start } = await boIsAway();
+    const lost = await start('Bo');
+    for (const [ply, move] of ['f3', 'e5', 'g4', 'Qh4#'].entries()) {
+      (ply % 2 === 0 ? bo : anna).send({ type: 'move', channel: lost, ply, move });
+      await anna.next('game');
+    }
+    expect(await hears(3)).toEqual({
+      title: 'Anna won by checkmate', body: 'Your game against Anna · Friday games', navigate: `https://spelstugan.test/g/${id}/${lost}`, tag: `${id}-${lost}`, silent: false, app_badge: '0',
+    });
+    anna.send({ type: 'resign', channel: await start('Anna') });
+    expect(await hears(4)).toMatchObject({ title: 'You won by resignation' });
+  });
+
+  it('tells everyone when someone is out, also when the others play on', async () => {
+    const group = await annasGroup();
+    const [bo, carin] = [await goesAway('Bo', group, {}), await goesAway('Carin', group, {})];
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    vi.spyOn(Math, 'random').mockReturnValue(0.9); // Bo goes first, then Carin.
+    group.anna.send({ type: 'new-game', kind: 'climb', against: [2, 3], time: { each: 86_400_000 } });
+    const { id: channel } = (await group.anna.next('channel')).channel;
+    now += 86_400_000;
+    group.anna.send({ type: 'time-out', channel });
+    expect(await bo.hears(2)).toMatchObject({ title: 'Your time is up', body: 'Carin and Anna play on · Friday games' });
+    expect(await carin.hears(1)).toMatchObject({ title: 'Your turn against Anna', body: 'Bo ran out of time · Friday games' });
+    carin.phone.send({ type: 'resign', channel });
+    expect(await bo.hears(3)).toMatchObject({ title: 'Anna won as the last one on the mountain', body: 'Your game against Carin and Anna · Friday games' });
+  });
+
+  it('tells someone who was removed nothing more', async () => {
+    const { anna, start } = await boIsAway();
+    await start('Anna');
+    anna.send({ type: 'remove', member: BO });
+    await anna.next('roles');
+    expect(sent).toHaveLength(0);
   });
 
   it('waits until a climber has stopped or fallen', async () => {

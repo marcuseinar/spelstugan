@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/game';
-import { GAMES, giveUp, isPlayer, makesSense, newGame, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
+import { GAMES, giveUp, howItEnded, isPlayer, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import { inWords, isLate, isStrict, remindAt, tick, upAt, withMoreTime, withTime } from '../shared/time';
@@ -70,7 +70,10 @@ interface Seat {
   readonly since: number;
 }
 
-/** For a notification: whose turn it is, or what someone said. */
+/** What someone did who is out of a game that goes on. */
+const GONE = { resigned: 'gave up', left: 'left', time: 'ran out of time' } as const;
+
+/** For a notification: how it goes in a game, or what someone said. */
 interface News {
   readonly title: string;
   readonly body: string;
@@ -415,16 +418,19 @@ export class Group extends DurableObject<Env> {
     const next = play(game, member, move);
     if (!next) return false;
     this.save(channel, tick(game, next, Date.now()));
-    if (turnOf(next) !== member) this.callToMove(channel, next);
+    if (next.ended) this.tellResult(channel, next);
+    else if (turnOf(next) !== member) this.callToMove(channel, next);
     return true;
   }
 
-  protected endGame(channel: number, member: number, how: 'resigned' | 'left' | 'time'): void {
+  protected endGame(channel: number, member: number, how: keyof typeof GONE): void {
     const game = this.games().get(channel);
     const next = game && giveUp(game, member, how);
     if (!next) return;
     this.save(channel, tick(game, next, Date.now()));
-    if (turnOf(next) !== turnOf(game)) this.callToMove(channel, next);
+    if (next.ended) return this.tellResult(channel, next);
+    if (how === 'time') this.tell(member, channel, { title: 'Your time is up', body: `${this.namesOf(stillIn(next))} play on · ${this.about().name}` });
+    if (turnOf(next) !== turnOf(game)) this.callToMove(channel, next, `${this.nameOf(member)} ${GONE[how]}`);
   }
 
   /** Someone's time is up, and one of those who wait says what happens. Whoever is late may have moved just before that, and then nothing does. */
@@ -507,9 +513,10 @@ export class Group extends DurableObject<Env> {
 
   /** Forgets someone's name, picture and every way they had in. What they wrote stays. */
   private letGo(member: number, why: number): void {
+    for (const table of ['logins', 'device_codes', 'reads', 'devices', 'pictures']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
+    // Without a device they don't hear how their games ended, and the others still hear their name.
     for (const channel of this.games().keys()) this.endGame(channel, member, 'left');
     this.sql.exec('UPDATE members SET name = NULL, manages = 0 WHERE id = ?', member);
-    for (const table of ['logins', 'device_codes', 'reads', 'devices', 'pictures']) this.sql.exec(`DELETE FROM ${table} WHERE member = ?`, member);
     for (const socket of this.ctx.getWebSockets()) {
       if (this.memberOn(socket) === member) socket.close(why);
     }
@@ -577,16 +584,25 @@ export class Group extends DurableObject<Env> {
 
   // ---- Telling those who are away -----------------------------------------
 
-  private callToMove(channel: number, game: Game): void {
-    const member = turnOf(game);
-    if (member === null) return;
+  /** Says what the last move was, unless something else made it their turn. */
+  private callToMove(channel: number, game: Game, happened?: string): void {
+    const member = turnOf(game)!;
     const others = stillIn(game).filter((player) => player !== member);
     const opponents = this.namesOf(others);
     const last = game.moves.length - 1;
-    const [title, news] = last < 0
+    const [title, news] = last < 0 && !happened
       ? [others.length === 1 ? `${opponents} wants to play` : `New game with ${opponents}`, 'You make the first move']
-      : [this.turnAgainst(game, member), `${this.nameOf(playerOf(game, last))} ${wordsFor(game, last)}`];
+      : [this.turnAgainst(game, member), happened ?? `${this.nameOf(playerOf(game, last))} ${wordsFor(game, last)}`];
     this.tell(member, channel, { title, body: `${news} · ${this.about().name}` });
+  }
+
+  /** Everyone who played hears how it ended. */
+  private tellResult(channel: number, game: Game): void {
+    const { winner } = game.ended!;
+    for (const member of game.players) {
+      const who = winner === null ? 'Draw' : winner === member ? 'You won' : `${this.nameOf(winner)} won`;
+      this.tell(member, channel, { title: `${who} ${howItEnded(game, game.ended!)}`, body: `Your game against ${this.namesOf(opponentsOf(game, member))} · ${this.about().name}` });
+    }
   }
 
   private turnAgainst(game: Game, member: number): string {
