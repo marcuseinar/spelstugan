@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { isPlayer } from '../shared/game';
 import type { Helper } from '../shared/land';
 import { HELPERS } from '../shared/land';
 import type { Reason, Village } from '../shared/village';
-import { canStop, helpersNow, isMover, mustBuild, pointsFor, reasonsIn, WHERE } from '../shared/village';
-import { listOf } from '../shared/words';
+import { canStop, helpersNow, isMover, mustBuild, pointsFor, reasonsIn, totalOf, WHERE } from '../shared/village';
 import { Face } from './art';
 import type { BoardProps } from './Board';
 import { Picture } from './landmarks';
 import { memberWith, nameFor } from './state';
-import { IconButton } from './ui';
-import { SIGNS, turnSoFar, wordsBefore, write } from './Village';
+import { Dialog, IconButton } from './ui';
+import { LandOf, turnSoFar, wordsBefore, write } from './Village';
 import { paintOf } from './World';
 
 /** What gives points: its name, and when. */
@@ -47,9 +47,10 @@ const helpersIn = ({ help }: Village): Helper[] => HELPERS.filter((one) => Objec
 /** How many of this kind help someone. */
 const countOf = ({ help, seats }: Village, player: number, helper: Helper): number => seats[player]!.helpers.filter((place) => help[place] === helper).length;
 
-/** Your card and your helpers, and under them what gives points in this game. */
+/** Your card and your helpers, and next to them what gives points in this game. A tap on that tells the rest. */
 export function VillageControls(props: BoardProps) {
   const { game, state, past, onMove, sending = false, onPick } = props;
+  const [isReading, setReading] = useState(false);
   const { now, words, asked, helper } = turnSoFar(props);
   const you = isPlayer(game, state.you) ? state.you : null;
   const card = you === null ? null : now.seats[you]!.card;
@@ -60,14 +61,15 @@ export function VillageControls(props: BoardProps) {
     const done = helper === null ? words : words.slice(0, words.lastIndexOf(helper));
     onPick?.(write(one === helper ? done : [...done, one]));
   };
-  if (game.ended && !past) return <Score {...props} now={now} />;
+  const read = (): void => setReading(true);
+  const rest = isReading && <Dialog title="What gives points" onClose={() => setReading(false)}><Score {...props} now={now} /></Dialog>;
+  if (game.ended && !past) return <><div className="kept"><Score {...props} now={now} onRead={read} /></div>{rest}</>;
   return (
     <>
       <div className="market" role="group" aria-label={you === null ? 'Landmarks' : 'Your card and landmarks'}>
         {card && (
           <button type="button" className="your-card" data-on={card} aria-pressed={asked === 'card'} aria-label={`Your card: ${card}`} onClick={() => ask('card')}>
-            <svg aria-hidden="true" viewBox="-10 -10 20 20"><path className="sign" d={`M0 0${SIGNS[card]}`} /></svg>
-            <span><small>{onMove ? 'Your card' : 'Next turn'}</small>{capital(card)}</span>
+            <LandOf card={card} />
           </button>
         )}
         {helpersIn(now).map((one) => {
@@ -86,39 +88,30 @@ export function VillageControls(props: BoardProps) {
             </button>
           );
         })}
+        <button type="button" className="goals" aria-label="What gives points" onClick={read}>
+          {now.goals.map((goal) => <span key={goal}>{GOAL[goal][0]}{you !== null && <b>{pointsFor(goal, now, you)}</b>}</span>)}
+        </button>
       </div>
-      <div className="kept">
-        <div className="goals" role="group" aria-label="What gives points">
-          {reasonsIn(now).map((reason) => (
-            <button key={reason} type="button" aria-pressed={asked === `goal ${reason}`} onClick={() => ask(`goal ${reason}`)}>
-              {GOAL[reason][0]}{you !== null && <b>{pointsFor(reason, now, you)}</b>}
-            </button>
-          ))}
-        </div>
-      </div>
+      {rest}
     </>
   );
 }
 
-/** What everyone got their points for, once the game is over. */
-function Score({ game, state, now, onPick, picked }: BoardProps & { now: Village }) {
+/** What everyone gets their points for, and when. Under the map there is no room to say when: then a tap on a goal does. */
+function Score({ game, state, now, onRead }: BoardProps & { now: Village; onRead?: () => void }) {
   return (
-    <div className="kept">
-      <table className="score">
-        <thead><tr><td />{game.players.map((player) => <th key={player} scope="col"><Face member={memberWith(state, player)} size="tiny" color={paintOf(game.players, player)} /><span className="visually-hidden">{nameFor(state, player)}</span></th>)}</tr></thead>
-        <tbody>
-          {reasonsIn(now).map((reason) => {
-            const what = `?goal ${reason}`;
-            return (
-              <tr key={reason}>
-                <th scope="row"><button type="button" aria-pressed={picked === what} onClick={() => onPick?.(picked === what ? null : what)}>{GOAL[reason][0]}</button></th>
-                {game.players.map((player) => <td key={player}>{pointsFor(reason, now, player)}</td>)}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <table className="score">
+      <thead><tr><td />{game.players.map((player) => <th key={player} scope="col"><Face member={memberWith(state, player)} size="tiny" color={paintOf(game.players, player)} /><span className="visually-hidden">{nameFor(state, player)}</span></th>)}</tr></thead>
+      <tbody>
+        {reasonsIn(now).map((reason) => (
+          <tr key={reason}>
+            <th scope="row">{onRead ? <button type="button" onClick={onRead}>{GOAL[reason][0]}</button> : <><strong>{GOAL[reason][0]}</strong><p>{GOAL[reason][1]}</p></>}</th>
+            {game.players.map((player) => <td key={player}>{pointsFor(reason, now, player)}</td>)}
+          </tr>
+        ))}
+      </tbody>
+      {!onRead && <tfoot><tr><th scope="row">Total</th>{game.players.map((player) => <td key={player}>{totalOf(now, player)}</td>)}</tr></tfoot>}
+    </table>
   );
 }
 
@@ -151,18 +144,14 @@ export function aboutTurn(props: BoardProps): ReactNode {
 
 function wordsAbout({ game, state, onMove }: BoardProps, now: Village, asked: string): ReactNode {
   const [what, which] = asked.split(' ');
-  if (what === 'card') return 'This is where you build. Nobody else sees your card before that.';
+  if (what === 'card') return <><strong>Your card</strong>: you build {WHERE[now.seats[state.you]!.card!]}{now.player === state.you ? '' : ' next turn'}. Nobody else sees it before that.</>;
   if (what === 'friend') {
     const player = Number(which);
     const { left } = now.seats[player]!;
-    const helpers = helpersIn(now).flatMap((one) => [[], [the(one)], [`two ${one.replace(/is$/, 'e')}s`]][countOf(now, player, one)]!);
-    return <><strong>{nameFor(state, player)}</strong>: {left} house{left === 1 ? '' : 's'} left, {helpers.length > 0 ? `and ${listOf(helpers)} to help` : 'and no landmarks yet'}.</>;
+    const helpers = helpersIn(now).flatMap((one) => [[], [one], [`two ${one.replace(/is$/, 'e')}s`]][countOf(now, player, one)]!);
+    return <><strong>{nameFor(state, player)}</strong>: {totalOf(now, player)} points, {left} house{left === 1 ? '' : 's'} left{helpers.length > 0 ? `. Landmarks: ${helpers.join(', ')}` : ', and no landmarks yet'}.</>;
   }
-  if (what === 'goal') {
-    const reason = reasonsIn(now).find((one) => one === which)!;
-    const points = game.players.map((player) => `${player === state.you ? 'you' : nameFor(state, player)} ${pointsFor(reason, now, player)}`);
-    return <><strong>{GOAL[reason][0]}</strong>: {GOAL[reason][1]} So far: {listOf(points)}.</>;
-  }
+  if (what === 'castles') return <><strong>Castles</strong>: {GOAL.castles[1]}</>;
   const helper = helpersIn(now).find((one) => one === which)!;
   return <>With <strong>{the(helper)}</strong> you {isMover(helper) ? 'move one of your houses' : 'build one more house'} {HELP[helper]}. {helpSays(now, isPlayer(game, state.you) ? state.you : null, helper, onMove !== undefined)}</>;
 }

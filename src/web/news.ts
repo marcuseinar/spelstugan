@@ -26,7 +26,7 @@ export const STORIES: readonly Story[] = [
       'The map is a new one every time, and so are the three goals that give points.',
       'Tap New table and choose Bygden. Keep your finger down when you build, and a magnifier shows you where the house will stand.',
     ],
-    picture: 'A map of grass, forests, deserts and lakes with houses in three colours, and under it the card that says where to build, and four landmarks.',
+    picture: 'A map of grass, forests, deserts and lakes with houses in three colours, and under it the card that says where to build, four landmarks and the three goals.',
   },
   {
     id: 'divider',

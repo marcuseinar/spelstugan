@@ -97,7 +97,8 @@ const PICTURES = {
     await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...VILLAGE }, '.game .village');
     const { x, y, width, height } = await page.locator('.game .village').boundingBox();
     const map = await cut(page, { x, y: y + height * 0.197, width, height: width * 0.462 });
-    return card(map, 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.market')), 'left: 32px; width: 336px; bottom: 17px; padding: 8px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
+    const row = await page.locator('.market').boundingBox();
+    return card(map, 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, { ...row, height: row.height - 3 }), 'left: 32px; width: 336px; bottom: 17px; padding: 7px 0 3px; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1')); // Without the line you pull.
   },
   clock: async (page, dark) => {
     const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];

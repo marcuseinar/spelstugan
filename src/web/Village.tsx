@@ -1,6 +1,6 @@
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { memo, useId, useRef, useState } from 'react';
-import type { Ground, Helper } from '../shared/land';
+import type { Ground, Helper, Land } from '../shared/land';
 import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land';
 import type { Village } from '../shared/village';
 import { FRIENDS, housesFor, isMover, mustBuild, placesFor, stepsIn, totalOf, turnIn, villageAt, withStep } from '../shared/village';
@@ -10,7 +10,7 @@ import { Friend, newMoves, paintOf } from './World';
 
 // ---- Your turn so far ------------------------------------------------------------
 
-/** What you picked: the words of your turn as far as you have come, and what you asked about. "C12 C13 harbour K3-?goal rows" has a house on its way to a lake. */
+/** What you picked: the words of your turn as far as you have come, and what you asked about. "C12 C13 harbour K3-?castles" has a house on its way to a lake. */
 export const write = (words: readonly string[], asked = ''): string | null => (words.length > 0 || asked ? `${words.join(' ')}?${asked}` : null);
 
 interface Turn {
@@ -87,6 +87,9 @@ const Lands = memo(({ ground, houses, hexes }: Pick<Village, 'ground' | 'houses'
   </>
 ));
 
+/** The land of a card, as it looks on the map. */
+export const LandOf = ({ card }: { card: Land }) => <svg aria-hidden="true" viewBox="93 58.4 34 45" preserveAspectRatio="xMidYMid slice"><Lands ground={HEXES.map(() => card)} houses={{}} hexes={HEXES.slice(60, 120)} /></svg>;
+
 /** What friends can point at: "forest C12", or "harbour G8". */
 const Spots = memo(({ ground, help }: Pick<Village, 'ground' | 'help'>) =>
   HEXES.map((hex) => {
@@ -129,7 +132,7 @@ export function Countryside(props: BoardProps) {
   const id = useId();
 
   const special = HEXES.filter((hex) => ground[hex] === 'helper' || ground[hex] === 'castle');
-  const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'goal castles');
+  const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'castles');
   const isLeft = (hex: number): boolean => Object.values(seats).filter(({ had }) => had.includes(hex)).length < FRIENDS;
   const arrived = newMoves(props).flatMap((move) => turnIn(move)[1].map(({ to }) => to)).filter((hex) => hex in houses && !drafted.includes(hex));
 
@@ -160,7 +163,7 @@ export function Countryside(props: BoardProps) {
     finger.current = null;
     if (at === null || at === 'aims') return;
     const [picture, there] = [nearest(special, at, ON_PICTURE), nearest(HEXES, at, ON_HEX)];
-    if (picture !== null) ask(help[picture] ? `helper ${help[picture]}` : 'goal castles');
+    if (picture !== null) ask(help[picture] ? `helper ${help[picture]}` : 'castles');
     else ask(there !== null && there in houses ? `friend ${houses[there]}` : '');
   };
 
@@ -263,7 +266,7 @@ export function Villagers(props: BoardProps) {
   const { game, state, past, onPick } = props;
   const { now, words, asked } = turnSoFar(props);
   return (
-    <ul className="travellers">
+    <ul className="travellers villagers">
       {game.players.map((player) => {
         const { left, helpers } = now.seats[player]!;
         const isPicked = asked === `friend ${player}`;
@@ -281,7 +284,6 @@ export function Villagers(props: BoardProps) {
             onTap={() => onPick?.(write(words, isPicked ? '' : `friend ${player}`))}
           >
             <i><svg className="house" aria-hidden="true" viewBox="-9 -9 18 17" style={{ color: paintOf(game.players, player) }}><House /></svg>{left}</i>
-            <i className="helpers">{helpers.map((place) => <Picture key={place} of={now.help[place]!} />)}</i>
           </Friend>
         );
       })}

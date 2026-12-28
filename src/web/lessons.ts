@@ -145,7 +145,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
       },
       {
         title: 'What gives points',
-        text: 'Three goals, not the same in every game, and 3 points for each castle you have a house beside. Tap one to see what it asks for. Once someone has built all 40 houses, the round is played to its end, and the most points win.',
+        text: 'Three goals, not the same in every game, and 3 points for each castle you have a house beside. Tap them to see what they ask for. Once someone has built all 40 houses, the round is played to its end, and the most points win.',
         start: `${VILLAGE}/flowers/forest`,
         before: ['flowers I2 J2 K2/forest', 'forest E1 F1 G1/desert'],
         then: ['forest L2 M2 N1/grass'],

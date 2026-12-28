@@ -224,8 +224,9 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
     await expect(phone.getByText('Your turn')).toBeHidden();
   }
   for (const phone of [first, second]) await expect(phone.locator('.map .house')).toHaveCount(6);
-  await second.getByRole('button', { name: /^Castles/ }).tap();
-  await reads(second, '3 points for each castle that you have a house beside. So far:');
+  await tap(second, 'What gives points');
+  await expect(second.getByRole('row', { name: /^Castles 3 points for each castle that you have a house beside\. \d+ \d+$/ })).toBeVisible();
+  await tap(second, 'Close');
 
   await giveUp(first);
   await reads(second, 'You won as the last one in the village');
