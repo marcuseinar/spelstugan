@@ -619,8 +619,11 @@ p.line { font-size: 15px; }
   .game:has(.world) + .talk .empty { display: none; }
 }
 
-/* Where a table is about as wide as it is high, the board isn't smaller beside its chat than above it. That is a phone lying down, and an open iPhone Duo with the list next to the table. */
-@container (min-width: 760px) or ((min-width: 500px) and (min-aspect-ratio: 6/7)) {
+/* On a wide table the map stays larger than on most phones, also when the last message gets its room. */
+@container (min-width: 560px) { .game:has(.world) { --board: min(100cqw, max((var(--all) - 440px) / 0.81, 330px)); } }
+
+/* A phone lying down has no height to share either. An open iPhone Duo is almost square, and with the list there too a chat beside the board felt awkward in the hand, though both would get larger. */
+@container (min-width: 760px) or ((min-width: 500px) and (max-height: 560px)) {
   .table { flex-direction: row; }
   .game { --most: var(--fold, 58cqw); --board: min(var(--most), var(--all) - 154px); max-width: var(--most); border: 0; }
   .game:has(.mountain) { --board: min(var(--most), var(--all) - 200px); }

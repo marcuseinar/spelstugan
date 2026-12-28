@@ -238,30 +238,41 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
   }
 });
 
-/** What has too little room at the table of a phone that lies down. */
+/** What is wrong at the table of a phone that lies down: beside the board there is room for the chat when it is closed, and under it when it is open. */
 const squeezed = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
     const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .world)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
-    const { left, width, height } = chat.getBoundingClientRect();
+    const { left, top, width, height } = chat.getBoundingClientRect();
+    const { right, bottom } = board.getBoundingClientRect();
+    const open = innerWidth > 900;
     const wrong: string[] = [];
-    if (left < board.getBoundingClientRect().right) wrong.push('the chat under the board');
-    if (width < 200 || height < 200) wrong.push(`a chat of ${width} by ${height}`);
-    if (innerWidth > 900 && game.scrollHeight > game.clientHeight + 1) wrong.push('the end of the game'); // On a closed phone it may scroll, for trips with long names.
+    if (open ? top < bottom : left < right) wrong.push(`the chat ${open ? 'beside' : 'under'} the board`);
+    if (!open && (width < 200 || height < 200)) wrong.push(`a chat of ${width} by ${height}`);
+    if (open && game.scrollHeight > game.clientHeight + 1) wrong.push('the end of the game'); // On a closed phone it may scroll, for trips with long names.
     if (chat.scrollWidth > chat.clientWidth) wrong.push('messages wider than the chat');
     for (const it of document.querySelectorAll('.offer strong')) if (it.clientHeight > 45) wrong.push(`${it.textContent} on more than two lines`);
     return wrong;
   });
 
-test('the chat is beside the board when the phone lies down, open or closed', async ({ page, context }) => {
+test('a phone that lies down shows the board, all you need to play, and what was said', async ({ page, context }) => {
   for (const table of await tablesFor(context)) {
     await page.goto(table);
-    await expect(page.getByText('Or so I thought')).toBeVisible();
+    const [last, hint] = [page.getByText('Or so I thought'), page.getByRole('button', { name: 'No thanks' })];
+    await expect(last).toBeVisible();
     await page.locator('.stage').evaluate((it) => (it.style.paddingRight = '84px')); // Beside the clock. Only a real phone says so itself.
-    for (const size of [{ width: 678, height: 466 }, { width: 798, height: 542 }, OPEN, { width: 1119, height: 787 }]) {
-      await page.setViewportSize(size); // The second and the last are that real one again.
+    for (const size of [{ width: 678, height: 466 }, { width: 798, height: 542 }]) {
+      await page.setViewportSize(size); // The second is that real one again, and so are the next, with and without the strip above the page.
       await expect.poll(() => squeezed(page)).toEqual([]);
     }
-    await expect(page.getByRole('button', { name: 'New table' })).toBeVisible(); // And there the list still is.
+    for (const height of [705, 787]) {
+      await page.setViewportSize({ width: 1119, height });
+      await expect(async () => {
+        if (await hint.count()) await hint.first().tap();
+        expect(await squeezed(page)).toEqual([]);
+        await expect(last).toBeInViewport({ ratio: 1, timeout: 200 });
+      }).toPass({ timeout: 10_000 });
+    }
+    await expect(page.getByRole('button', { name: 'New table' })).toBeVisible(); // The list is there too.
   }
 });
 
