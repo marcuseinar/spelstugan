@@ -272,13 +272,17 @@ for (const pages of [false, true]) {
     for (const table of tables) {
       await turnTo(page, CLOSED);
       await page.goto(table);
-      await page.getByPlaceholder('Say something').tap();
-      for (const { size, keyboards } of [{ size: CLOSED, keyboards: [340] }, ...POSES]) {
+      const message = page.getByPlaceholder('Say something');
+      await message.tap();
+      for (const { size, keyboards } of [...POSES, { size: CLOSED, keyboards: [340] }]) {
         for (const keyboard of keyboards) {
           await turnTo(page, size, keyboard);
           await expect.poll(() => cramped(page)).toEqual([]);
         }
       }
+      await message.blur();
+      await turnTo(page, CLOSED);
+      await expect.poll(() => cramped(page)).toEqual([]);
     }
   });
 }
