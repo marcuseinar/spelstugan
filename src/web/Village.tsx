@@ -138,12 +138,12 @@ export function Countryside(props: BoardProps) {
 
   // A hex is smaller than a finger. So while yours is down you see where the house will stand, enlarged above it, and can still slide to another place.
   const [aim, setAim] = useState<{ readonly hex: number | null; readonly byHand: boolean } | null>(null);
-  const finger = useRef<Spot | null>(null);
+  const finger = useRef<Spot | 'aims' | null>(null); // Where it landed, for the click that follows.
   const press = (event: PointerEvent): void => {
     if (!event.isPrimary || event.button !== 0) return;
     const at = spotOf(event);
     const hex = nearest(special, at, ON_PICTURE) === null ? nearest(places, at, NEAR) : null;
-    finger.current = hex === null ? at : null;
+    finger.current = hex === null ? at : 'aims';
     if (hex === null) return;
     event.stopPropagation(); // Or it would start to point.
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -156,8 +156,10 @@ export function Countryside(props: BoardProps) {
   };
   /** A tap where you can't build is a question. It goes by where the finger landed, because Chrome moves the click to the nearest place where you can. */
   const tap = (): void => {
-    if (!finger.current) return;
-    const [picture, there] = [nearest(special, finger.current, ON_PICTURE), nearest(HEXES, finger.current, ON_HEX)];
+    const at = finger.current;
+    finger.current = null;
+    if (at === null || at === 'aims') return;
+    const [picture, there] = [nearest(special, at, ON_PICTURE), nearest(HEXES, at, ON_HEX)];
     if (picture !== null) ask(help[picture] ? `helper ${help[picture]}` : 'goal churches');
     else ask(there !== null && there in houses ? `friend ${houses[there]}` : '');
   };
@@ -209,6 +211,7 @@ export function Countryside(props: BoardProps) {
             y={y - 8.7}
             width="20"
             height="17.4"
+            onClick={() => finger.current === null && choose(hex)} // A screen reader clicks without a finger.
             onKeyDown={(event: KeyboardEvent) => {
               if (event.key !== 'Enter' && event.key !== ' ') return;
               event.preventDefault();

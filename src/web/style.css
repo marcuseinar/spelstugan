@@ -636,7 +636,9 @@ p.line { font-size: 15px; }
 .market .your-card { grid-column: span 2; padding: 0 9px; gap: 7px; justify-content: start; background: var(--land); color: #1d2623; font-size: 15px; line-height: 1.1; text-align: left; }
 .your-card svg { flex: none; width: 27px; height: 27px; }
 .your-card small { display: block; font-size: 12px; font-weight: 500; }
-.market button > svg:only-child { width: 31px; height: 31px; }
+.market .helper { gap: 3px; color: #1d2623; }
+.market .helper svg { width: 31px; height: 31px; }
+.market .helper b { font: 700 16px/1 var(--display); }
 .market .helps { box-shadow: inset 0 0 0 2.5px var(--turn), 0 1.5px 0 #9db4bd; }
 .market .none { opacity: 0.4; }
 .market [aria-pressed='true'] { background: var(--lamp); }
@@ -671,18 +673,22 @@ p.line { font-size: 15px; }
 .game:has(.mountain) { --usual: min(0.5 * var(--all), max(var(--all) - 370px, 0.36 * var(--all))); --fits: calc((var(--all) - var(--rest) - 177px - var(--more, 0px)) / 0.953); }
 
 /* The names on the map have to stay readable, so there the chat gives way instead. If even that isn't enough, what's under the map scrolls. */
-.game:has(.map) { --shape: 0.81; --under: 222px; --least: 300px; --usual: max(var(--fits), var(--least)); --fits: calc((var(--all) - var(--rest) - var(--under) - var(--more, 0px)) / var(--shape)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
-.game:has(.village) { --shape: 0.86; --under: 236px; --least: 350px; }
+.game:has(.map) { --shape: 0.81; --under: 222px; --beside: 256px; --usual: max(var(--fits), 300px); --fits: calc((var(--all) - var(--rest) - var(--under) - var(--more, 0px)) / var(--shape)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
+.game:has(.village) { --shape: 0.86; --under: 236px; --beside: 270px; }
 .game:has(.map) ~ .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
 .game:has(.map) ~ .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
 @container (max-height: 700px) {
-  .game:has(.world) { --fits: calc((var(--all) - var(--rest) - 182px - var(--more, 0px)) / 0.81); }
+  .game:has(.world) { --under: 182px; }
+  .game:has(.village) { --under: 200px; }
+  .goals { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .goals button { flex: 1 0 auto; min-height: 32px; padding: 0 6px; display: flex; gap: 4px; white-space: nowrap; }
   .game > .market.waits, .game > .offered + .kept { display: none; }
   .game > .kept:has(.hand) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .game > .kept .hand { flex: none; width: 300px; }
   .game > .kept .hand + .trips { flex: none; overflow: visible; }
   .game:has(.map) ~ .talk .empty { display: none; }
 }
+.game:has(.score) { --under: 270px; }
 
 /* The line between a board and the chat under it. You can grab all of it, and most easily its middle. */
 .divider { display: none; }
@@ -702,7 +708,7 @@ p.line { font-size: 15px; }
   .table { flex-direction: row; }
   .game { --most: var(--fold, 58cqw); --board: min(var(--most), var(--all) - 154px); max-width: var(--most); border: 0; }
   .game:has(.mountain) { --board: min(var(--most), var(--all) - 200px); }
-  .game:has(.map) { --board: min(var(--most), max((var(--all) - var(--under) - 34px) / var(--shape), 330px)); }
+  .game:has(.map) { --board: min(var(--most), max((var(--all) - var(--beside)) / var(--shape), 330px)); }
   .game:has(.time-up) { --time-up: 54px; }
   .game > .kept .trips { flex-wrap: wrap; } /* A mouse can't swipe. */
   .trying { --board: min(var(--most), var(--all) - 190px); }
@@ -713,7 +719,6 @@ p.line { font-size: 15px; }
 @container (max-height: 500px) {
   .clocks em:not(.paid) { display: none; } /* A phone on its side has no room for what you are about to get, only for when you do. */
 }
-@container (max-height: 560px) { .goals button { min-height: 32px; display: flex; gap: 5px; } }
 /* While a keyboard takes half the screen: no status line, and where it is low the board goes beside the chat. With room to spare it gets all of the height, and what you write goes beside it too. */
 @container (max-height: 560px) {
   .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer, .travellers, .market, .offered, .kept) { display: none; }

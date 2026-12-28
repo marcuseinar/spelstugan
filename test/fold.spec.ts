@@ -36,7 +36,7 @@ const tablesFor = async (context: BrowserContext): Promise<readonly string[]> =>
   for (const name of ['Bo', 'Carin', 'Christoffer']) await post(`/${id}/join`, { code: invite, name });
   await signIn(context, cookie);
   const tables: string[] = [];
-  for (const kind of ['chess', 'climb', 'rails']) {
+  for (const kind of ['chess', 'climb', 'rails', 'village']) {
     anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [2] : [2, 3, 4] });
     const { channel } = await anna.next('channel');
     anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Nobody can stop me this time. '.repeat(5) });
@@ -193,7 +193,7 @@ const misplaced = (page: Page, fold: number): Promise<string[]> =>
 /** What is wrong while you write. Nothing should be under the keyboard, and on an open phone the field is beside a larger board. */
 const cramped = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
-    const [board, field] = ['.game :is(.board, .mountain, .world)', 'textarea'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+    const [board, field] = ['.game :is(.board, .mountain, .map)', 'textarea'].map((one) => document.querySelector(one)!.getBoundingClientRect());
     const open = innerWidth > 640;
     const wrong: string[] = [];
     if (Math.max(board.bottom, field.bottom) > innerHeight) wrong.push('under the keyboard');
@@ -241,7 +241,7 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
 /** What is wrong at the table of a phone that lies down: beside the board there is room for the chat when it is closed, and under it when it is open. */
 const squeezed = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
-    const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .world)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
+    const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .map)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
     const { left, top, width, height } = chat.getBoundingClientRect();
     const { right, bottom } = board.getBoundingClientRect();
     const open = innerWidth > 900;
@@ -287,7 +287,7 @@ test('you can pull the line between a board and its chat, and every game keeps i
     await page.mouse.move(middle, top + by, { steps: 4 });
     await page.mouse.up();
   };
-  await page.addInitScript(() => ['known:chess', 'known:climb', 'known:rails', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
+  await page.addInitScript(() => ['known:chess', 'known:climb', 'known:rails', 'known:village', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
   const left: [table: string, size: typeof OPEN, height: number][] = [];
   for (const table of await tablesFor(context)) {
     await page.goto(table);

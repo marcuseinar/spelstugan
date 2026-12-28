@@ -77,7 +77,7 @@ export function VillageControls(props: BoardProps) {
             <button
               key={one}
               type="button"
-              className={canHelp.includes(one) || isCalled ? 'helps' : count === 0 ? 'none' : undefined}
+              className={`helper${canHelp.includes(one) || isCalled ? ' helps' : count === 0 ? ' none' : ''}`}
               aria-pressed={isCalled || asked === `helper ${one}`}
               aria-label={canHelp.includes(one) ? `Call the ${one}` : capital(the(one))}
               onClick={() => (canHelp.includes(one) || isCalled ? call(one) : ask(`helper ${one}`))}

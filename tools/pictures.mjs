@@ -29,6 +29,12 @@ const TRAVEL = {
   moves: 'kept 2,21/3 0,kept 2/19 29,37/4 0,kept 3,17/2 0,24/3 0,2/1 0,6/1 0,30/4 0,23/3 0,34/4 0,42/5 0,5/1 0,blue 1/white,pile,white 0/green,pile'.split(','),
 };
 
+// It's Bo's turn again. He is about to build on a meadow, and three helpers wait for him.
+const VILLAGE = {
+  start: 'cow pickup-turned bus crane:hamlets quarters street//field/',
+  moves: 'field L12 K12 M11,field A8 B8 C8/heath,heath F13 G13 G12,field L10 K11 N11 crane K12-J14,heath A9 B9 B10 cow C11/heath,bog L3 L4 K4,forest J10 J11 I11 crane M11-O11,heath C10 A10 L8 cow B12/heath,meadow E13 D13 C13,heath H11 G11 F11 crane J10-I8,heath M8 M7 M6 bus D8 cow E8 pickup C11-N7/meadow,bog K5 L5 K3 bus H13,bog I14 F10 G9 crane I14-G14 pickup F10-F8,meadow C12 E9 E10 bus L9 pickup E9-A7 cow A12 cow C7/meadow,meadow R13 S13 S14,forest K15 O10 P9 crane P9-Q11 cow P11'.split(','),
+};
+
 /** Puts a made-up game on Bo's phone, and waits for what only that game has. Returns what makes it go on. */
 async function pretend(page, game, shows) {
   let phone;
@@ -86,6 +92,12 @@ const PICTURES = {
     await pretend(page, { kind: 'rails', players: [1, 2, 3], ended: null, ...TRAVEL }, '.game .world');
     const { x, y, width } = await page.locator('.game .world').boundingBox();
     return card(await cut(page, { x, y, width, height: width * 0.462 }), 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.kept')), 'left: 32px; width: 336px; bottom: 8px; padding: 9px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
+  },
+  village: async (page, dark) => {
+    await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...VILLAGE }, '.game .village');
+    const { x, y, width, height } = await page.locator('.game .village').boundingBox();
+    const map = await cut(page, { x, y: y + height * 0.197, width, height: width * 0.462 });
+    return card(map, 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.market')), 'left: 32px; width: 336px; bottom: 17px; padding: 8px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
   },
   clock: async (page, dark) => {
     const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];
