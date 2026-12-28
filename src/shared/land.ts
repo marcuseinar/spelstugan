@@ -1,6 +1,7 @@
 /**
  * The countryside that villages are built in. The map is four of these landscapes, each of which can lie turned half around.
  * They are our own. A game only remembers which ones it has, so change nothing in them once friends have played there.
+ * A server can have others (see its LANDSCAPES), and games on those bring them along.
  */
 
 /** The places that help you, which the players know as landmarks. With the first five you build one more house, and with the others you move one. Each has a landscape of its own. */
@@ -104,11 +105,22 @@ export const SIDE = 20;
 const HALF = SIDE / 2;
 export const HEXES = Array.from({ length: SIDE * SIDE }, (_, hex) => hex);
 
+/** "farm" is ours, and "farm=ggt~d…" brings its hundred letters along. Either can lie turned: "farm-turned". */
+const WRITTEN = /^(\w+)(?:=([gtdfc~^*+]{100}))?(-turned)?$/;
+
+/** The landscapes a server can deal: its own if they are all in there, one for each place, and otherwise ours. */
+export function landscapesIn(own = ''): readonly string[] {
+  const some = own.trim().split(/\s+/);
+  const isWhole = some.length === HELPERS.length && HELPERS.every((helper) => some.some((one) => WRITTEN.exec(one)?.[1] === helper));
+  return isWhole ? some : HELPERS;
+}
+
 /** What lies on every hex, and what can help you where, for the four landscapes of a map: "harbour farm paddock-turned tavern". */
 export function mapOf(landscapes: string): { readonly ground: Ground[]; readonly help: Record<number, Helper> } {
   const quarters = landscapes.split(' ').map((one) => {
-    const [helper, turned] = one.split('-') as [Helper, string?];
-    const letters = [...LANDSCAPES[helper].replace(/\s/g, '')];
+    const [, name, brought, turned] = WRITTEN.exec(one)!;
+    const helper = name as Helper;
+    const letters = [...(brought ?? LANDSCAPES[helper].replace(/\s/g, ''))];
     return { helper, letters: turned ? letters.reverse() : letters };
   });
   const ground = HEXES.map((hex) => GROUNDS[quarters[quarterOf(hex)]!.letters[(rowOf(hex) % HALF) * HALF + (hex % HALF)]!]!);

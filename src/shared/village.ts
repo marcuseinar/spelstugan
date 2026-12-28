@@ -1,10 +1,10 @@
 import { draw } from './chance';
 import type { Chance, Game, Rules } from './game';
 import type { Ground, Helper, Land } from './land';
-import { HELPERS, HEXES, hexNamed, isAtEdge, LANDS, mapOf, nameOfHex, nextTo, quarterOf, rowOf, SIDE, stepsFrom, WAYS } from './land';
+import { HELPERS, HEXES, hexNamed, isAtEdge, LANDS, landscapesIn, mapOf, nameOfHex, nextTo, quarterOf, rowOf, SIDE, stepsFrom, WAYS } from './land';
 import { listOf } from './words';
 
-// This plays like Kingdom Builder, with the same kinds of land and of places. The landscapes are our own, and so are the pictures and the words.
+// This plays like Kingdom Builder, with the same kinds of land and of places. The landscapes in this code are our own, and so are the pictures and the words.
 
 /** Everyone's houses, and how many of them a turn is about. */
 export const HOUSES = 40;
@@ -304,8 +304,8 @@ export const village: Rules = {
   pitch: 'Build houses in a countryside that is new every time. Three goals decide what gives points, and they change too. For two to four.',
   seats: [2, 4],
   turnIsRound: true,
-  deal(players, roll) {
-    const landscapes = draw(HELPERS, QUARTERS, roll).map((one) => `${one}${roll(2) === 1 ? '' : '-turned'}`);
+  deal(players, roll, own) {
+    const landscapes = draw(landscapesIn(own), QUARTERS, roll).map((one) => `${one}${roll(2) === 1 ? '' : '-turned'}`);
     const table = [landscapes, draw(GOALS, SCORED, roll)].map((part) => part.join(' ')).join(':');
     return [table, ...draw(LANDS.flatMap((land) => Array<Land>(COPIES).fill(land)), players, roll)].join('/');
   },

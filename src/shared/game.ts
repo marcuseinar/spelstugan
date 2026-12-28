@@ -54,8 +54,8 @@ export interface Rules {
   readonly seats: readonly [number, number];
   /** Whether a round in the log is one player's turn, and not everyone's. */
   readonly turnIsRound: boolean;
-  /** What a new game starts with, for `start`, when chance decides that. */
-  readonly deal?: (players: number, roll: Chance) => string;
+  /** What a new game starts with, for `start`, when chance decides that. A server can have landscapes of its own for it. */
+  readonly deal?: (players: number, roll: Chance, own?: string) => string;
   /** The game as one member may see it, when it has secrets. Whoever only watches knows none of them. */
   readonly seenBy?: (game: Game, member: number) => Game;
   readonly playerOf: (game: Game, move: number) => number;
@@ -88,8 +88,8 @@ const ENDINGS: Readonly<Record<string, string>> = { resigned: 'by resignation', 
 
 export const chance: Chance = (sides = 6) => Math.floor(Math.random() * sides) + 1;
 
-export function newGame(kind: Kind, players: readonly number[], roll = chance): Game {
-  const start = GAMES[kind].deal?.(players.length, roll);
+export function newGame(kind: Kind, players: readonly number[], roll = chance, own?: string): Game {
+  const start = GAMES[kind].deal?.(players.length, roll, own);
   return { kind, players, moves: [], ended: null, ...(start && { start }) };
 }
 

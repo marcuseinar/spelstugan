@@ -86,6 +86,18 @@ describe('the countryside', () => {
     expect([straight, turned].map(({ help }) => names(HEXES.filter((hex) => help[hex] === 'farm')))).toEqual(['L7 P9', 'O2 S4']);
   });
 
+  it('can be dealt from other landscapes, which the game brings along, but only from a whole set', () => {
+    const others = HELPERS.map((helper) => `${helper}=*${'~'.repeat(98)}+`).join(' ');
+    const deal = (own?: string): Game => newGame('village', [ANNA, BO], dice(4), own);
+    const { ground, help } = now(deal(others));
+    expect(ground.filter((one) => one === 'lake')).toHaveLength(4 * 98);
+    const [first, last] = [hexes('A1 K1 A11 K11'), hexes('J10 T10 J20 T20')];
+    expect(first.map((hex, quarter) => [ground[hex], ground[last[quarter]!]].toSorted())).toEqual(Array(4).fill(['castle', 'helper']));
+    expect(new Set(first.map((hex) => ground[hex])).size).toBe(2); // Some lie turned.
+    expect(new Set(Object.values(help)).size).toBe(4);
+    for (const broken of [others.slice(0, -1), others.replace('~', 'x'), others.replace('farm', 'barn'), '']) expect(deal(broken)).toEqual(deal());
+  });
+
   it('has six hexes around each one that is not at the edge, and the same way back', () => {
     expect(names(nextTo(hexNamed('C3')!)).split(' ').toSorted()).toEqual(['B2', 'B3', 'B4', 'C2', 'C4', 'D3']);
     expect(names(nextTo(hexNamed('C4')!)).split(' ').toSorted()).toEqual(['B4', 'C3', 'C5', 'D3', 'D4', 'D5']);

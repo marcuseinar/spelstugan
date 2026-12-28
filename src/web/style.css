@@ -617,8 +617,8 @@ p.line { font-size: 15px; }
 .village.past .area { fill: color-mix(in srgb, var(--land, #fff) 55%, #d5d8d3); }
 .country :is(.grid, .seams) { fill: none; stroke: #ffffff73; stroke-width: 0.9; }
 .country .seams { stroke: #fffc; stroke-width: 2; }
-.country .faded { opacity: 0.55; }
 .country .around { fill: var(--turn); stroke: var(--turn); stroke-width: 5; stroke-linejoin: round; }
+.country .pale { fill: var(--ground); opacity: 0.45; }
 .country .special > path { fill: #fff; stroke: #dd9f1b; stroke-width: 1.9; }
 .country .special[data-on='castle'] > path { stroke: #9aa7b0; }
 .country .spent > path { stroke: #f1d9a4; }

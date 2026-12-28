@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game } from '../shared/game';
-import { GAMES, giveUp, howItEnded, isPlayer, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
+import { chance, GAMES, giveUp, howItEnded, isPlayer, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import { inWords, isLate, isStrict, remindAt, tick, upAt, withMoreTime, withTime } from '../shared/time';
@@ -397,7 +397,7 @@ export class Group extends DurableObject<Env> {
 
     const players = shuffled([...against, member]);
     // An app that was opened before games listed their players looks for white and black.
-    const [now, plain] = [Date.now(), newGame(kind, players)];
+    const [now, plain] = [Date.now(), newGame(kind, players, chance, this.env.LANDSCAPES)];
     const game = { ...(time ? withTime(plain, time, now) : plain), white: players[0], black: players[1], at: now };
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));

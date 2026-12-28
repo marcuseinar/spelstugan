@@ -177,8 +177,9 @@ export function Countryside(props: BoardProps) {
       onClick={tap}
     >
       <g id={id} className="country">
-        <g className={places.length > 0 ? 'faded' : undefined}><Lands ground={ground} houses={houses} hexes={HEXES} /><path className="seams" d={SEAMS} /></g>
-        {places.length > 0 && <><path className="around" d={onEach(places, HEX)} /><Lands ground={ground} houses={houses} hexes={places} /></>}
+        <Lands ground={ground} houses={houses} hexes={HEXES} />
+        <path className="seams" d={SEAMS} />
+        {places.length > 0 && <><path className="around" d={onEach(places, HEX)} /><Lands ground={ground} houses={houses} hexes={places} /><path className="pale" d={onEach(places, HEX)} /></>}
         {special.map((hex) => {
           const [x, y] = middleOf(hex);
           const of = help[hex] ?? 'castle';
