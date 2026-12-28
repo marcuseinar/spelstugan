@@ -22,7 +22,7 @@ export const STORIES: readonly Story[] = [
     icon: 'rules',
     headline: 'Open your iPhone Duo like a book',
     text: [
-      'At a table, the game has one page and the chat the other. The board is as large as it can be, and nothing you press lies on the fold.',
+      'Tap your own letter at the bottom left and switch on Two pages. At a table, the game then gets one half of the open phone and its chat the other, with a larger board and nothing to press on the fold.',
       'Turn the phone a quarter, and the chat is above the game. Fold it halfway like that, and it stands by itself with the game flat on the table.',
     ],
     picture: 'An open phone with a chess board on the left and its chat on the right, and the same phone turned a quarter, with the chat above a mountain with climbers.',

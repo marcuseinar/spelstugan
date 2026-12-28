@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { connect, post, signIn } from '../tools/friends.mjs';
 
@@ -6,13 +6,16 @@ const OPEN = { width: 951, height: 669 }; // An iPhone Duo.
 const CLOSED = { width: 466, height: 678 };
 /**
  * The ways to hold it open, where its fold is then, and what its keyboard takes with Apple's bar above it, measured on a real one.
- * iOS can keep the strip with the clock, 84 or 82 pixels, to itself.
+ * Upright, the keyboard gets larger when you fold the phone halfway. iOS can keep the strip with the clock, 84 or 82 pixels, to
+ * itself. The last two are that real one, with Safari set to 85%.
  */
 const POSES = [
-  { size: OPEN, fold: 475.5, keyboard: 346 },
-  { size: { width: 867, height: 669 }, fold: 475.5, keyboard: 346 },
-  { size: { width: 669, height: 951 }, fold: 475.5, keyboard: 564 },
-  { size: { width: 669, height: 869 }, fold: 393.5, keyboard: 564 },
+  { size: OPEN, fold: 475.5, keyboards: [346] },
+  { size: { width: 867, height: 669 }, fold: 475.5, keyboards: [346] },
+  { size: { width: 669, height: 951 }, fold: 475.5, keyboards: [434, 564] },
+  { size: { width: 669, height: 869 }, fold: 393.5, keyboards: [434, 564] },
+  { size: { width: 1119, height: 787 }, fold: 559.5, keyboards: [407] },
+  { size: { width: 787, height: 1022 }, fold: 462.6, keyboards: [510, 663] },
 ];
 test.use({ viewport: OPEN });
 
@@ -22,6 +25,23 @@ const holds = (page: Page, screen: { width: number; height: number }): Promise<u
     Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
     for (const side of ['width', 'height'] as const) Object.defineProperty(screen, side, { configurable: true, value: size[side] });
   }, screen);
+
+const asksForTwoPages = (page: Page): Promise<unknown> => page.addInitScript(() => localStorage.setItem('settings', '{"pages":true}'));
+
+/** Signs Anna in, and gives her a table of every game. */
+const tablesFor = async (context: BrowserContext): Promise<readonly string[]> => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  await signIn(context, cookie);
+  const tables: string[] = [];
+  for (const kind of ['chess', 'climb', 'rails']) {
+    anna.send({ type: 'new-game', kind, against: [2] });
+    tables.push(`/g/${id}/${(await anna.next('channel')).channel.id}`);
+  }
+  return tables;
+};
 
 test.beforeEach(async ({ page }) => {
   await holds(page, CLOSED); // A Duo tells this one also when it is open.
@@ -125,12 +145,13 @@ const turnTo = async (page: Page, { width, height }: { width: number; height: nu
 
 test('an open phone stays a book while you write', async ({ page }) => {
   await page.clock.install();
+  await asksForTwoPages(page);
   await page.reload();
   const html = page.locator('html');
   await page.getByLabel('Your name').focus();
-  for (const { size, keyboard } of POSES) {
+  for (const { size, keyboards: [keyboard, larger = keyboard] } of POSES) {
     const pages = size.width > size.height ? 'beside' : 'stacked';
-    for (const covered of [keyboard, keyboard, 0]) {
+    for (const covered of [keyboard, larger, 0] as number[]) {
       await turnTo(page, { width: 678, height: 466 }, 100); // iOS also does this for a moment when you leave the app, to take its picture.
       await expect(html).not.toHaveAttribute('data-pages');
       await turnTo(page, size, covered);
@@ -179,16 +200,11 @@ const cramped = (page: Page): Promise<string[]> =>
   });
 
 test('an open phone is a book, and keeps your place in it', async ({ page, context }) => {
-  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
-  const anna = connect(id, cookie);
-  const { invite } = await anna.next('welcome');
-  await post(`/${id}/join`, { code: invite, name: 'Bo' });
-  await signIn(context, cookie);
-  for (const kind of ['chess', 'climb', 'rails']) {
-    anna.send({ type: 'new-game', kind, against: [2] });
-    const { channel } = await anna.next('channel');
+  const tables = await tablesFor(context);
+  await asksForTwoPages(page);
+  for (const table of tables) {
     await page.setViewportSize(CLOSED);
-    await page.goto(`/g/${id}/${channel.id}`);
+    await page.goto(table);
     const message = page.getByPlaceholder('Say something');
     await message.fill('Half a thought');
     await message.blur();
@@ -206,27 +222,70 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
     await page.getByRole('button', { name: 'Close' }).tap();
     await expect(message).toHaveValue('Half a thought');
     await message.tap();
-    await turnTo(page, CLOSED, 340);
-    await expect.poll(() => cramped(page)).toEqual([]);
-    for (const { size, fold, keyboard } of POSES) {
-      await turnTo(page, size, keyboard);
-      await expect.poll(() => cramped(page)).toEqual([]);
-      await turnTo(page, size); // The keyboard can go while the field is still in use, or be a real one.
+    for (const { size, fold } of POSES) {
+      await page.setViewportSize(size); // The keyboard can go while the field is still in use, or be a real one.
       await expect.poll(() => misplaced(page, fold)).toEqual([]);
     }
   }
 
-  await page.goto(`/g/${id}`);
-  for (const { size, fold } of POSES.slice(0, 2)) {
+  await page.goto(tables[0]!.replace(/\/\d+$/, ''));
+  for (const { size, fold } of POSES.filter(({ size }) => size.width > size.height)) {
     await page.setViewportSize(size);
     await expect.poll(() => misplaced(page, fold)).toEqual([]); // The list and a chat.
   }
 });
 
-test('an iPad is no book', async ({ page }) => {
-  await holds(page, { width: 744, height: 1133 });
-  await page.setViewportSize({ width: 1133, height: 744 });
+for (const pages of [false, true]) {
+  test(`the board stays large while you write, with ${pages ? 'two pages' : 'the list beside it'}`, async ({ page, context }) => {
+    const tables = await tablesFor(context);
+    if (pages) await asksForTwoPages(page);
+    for (const table of tables) {
+      await turnTo(page, CLOSED);
+      await page.goto(table);
+      await page.getByPlaceholder('Say something').tap();
+      for (const { size, keyboards } of [{ size: CLOSED, keyboards: [340] }, ...POSES]) {
+        for (const keyboard of keyboards) {
+          await turnTo(page, size, keyboard);
+          await expect.poll(() => cramped(page)).toEqual([]);
+        }
+      }
+    }
+  });
+}
+
+test('only an iPhone Duo offers two pages, and only who asks for them gets them', async ({ page, context }) => {
+  const [table = ''] = await tablesFor(context);
+  const [html, message] = [page.locator('html'), page.getByPlaceholder('Say something')];
+  const settings = page.getByRole('button', { name: 'You and this device' });
+  await page.goto(table);
+  await expect(message).toBeVisible();
+  await expect(html).not.toHaveAttribute('data-pages');
+  await settings.tap();
+  const flip = page.getByRole('switch', { name: 'Two pages' });
+  const atOnce = (it: HTMLElement): string | undefined => {
+    it.click();
+    return document.documentElement.dataset.pages;
+  };
+  expect(await flip.evaluate(atOnce)).toBe('beside');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Spelstugan' })).toBeVisible();
-  await expect(page.locator('html')).not.toHaveAttribute('data-pages');
+  await expect(message).toBeVisible();
+  await expect(html).toHaveAttribute('data-pages', 'beside');
+  await page.getByRole('button', { name: 'Back', exact: true }).tap();
+  await settings.tap();
+  await flip.tap();
+  await expect(html).not.toHaveAttribute('data-pages');
+
+  for (const [screen, size, offered] of [
+    [{ width: 393, height: 852 }, { width: 393, height: 793 }, 0],
+    [{ width: 744, height: 1133 }, { width: 1133, height: 744 }, 0], // An iPad.
+    [{ width: 414, height: 896 }, { width: 867, height: 585 }, 1], // A browser inside another app tells the screen of another phone.
+  ] as const) {
+    await holds(page, screen);
+    await page.setViewportSize(size);
+    await page.goto(table.replace(/\/\d+$/, ''));
+    await settings.tap();
+    await expect(page.getByRole('switch', { name: 'Sound' })).toBeVisible();
+    await expect(flip).toHaveCount(offered);
+    if (!offered) await expect(html).not.toHaveAttribute('data-pages');
+  }
 });

@@ -636,18 +636,24 @@ p.line { font-size: 15px; }
 @container (max-height: 500px) {
   .clocks em:not(.paid) { display: none; } /* A phone on its side has no room for what you are about to get, only for when you do. */
 }
-/* While a keyboard takes half the screen: no status line, and on the shortest screens the board goes beside the chat. */
+/* While a keyboard takes half the screen: no status line, and where it is low the board goes beside the chat. With room to spare it gets all of the height, and what you write goes beside it too. */
 @container (max-height: 560px) {
   .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer, .travellers, .market, .offered, .kept) { display: none; }
   .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 0.55 * var(--all)); }
   .composer:focus-within { padding-bottom: 10px; }
 }
-@container (max-height: 360px) or ((min-width: 440px) and (max-height: 420px)) {
+@container (max-width: 559px) and ((max-height: 360px) or ((min-width: 440px) and (max-height: 420px))) {
   .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / 45cqw minmax(0, 1fr); }
   .table:has(textarea:focus) .game { container-type: size; --board: min(100cqw, 100cqh); max-width: none; border: 0; } /* The board fits what a growing message leaves. */
   .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 100cqh / 0.81); }
   .table:has(textarea:focus) .talk { display: contents; }
   .table:has(textarea:focus) :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
+}
+@container (min-width: 560px) and (max-height: 560px) {
+  .table:has(textarea:focus) { flex-direction: row; }
+  .table:has(textarea:focus) .game { --board: min(50cqw, 100cqh - 56px); max-width: none; border: 0; }
+  .table:has(textarea:focus) .game:has(.world) { --board: min(50cqw, (100cqh - 56px) / 0.81); }
+  .table:has(textarea:focus) .game + .talk { min-height: 0; border-left: 1px solid var(--line); }
 }
 .composer .icon-button { width: 46px; min-height: 46px; background: var(--pine); color: var(--on-pine); }
 .composer .field { flex: 1; min-width: 0; display: flex; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
@@ -775,7 +781,7 @@ dialog:has(.demo) { overflow-x: clip; }
   .conversation { min-height: 38px; }
 }
 
-/* An open iPhone Duo: one thing on each page, and nothing you press on the fold. See turnPages in screen.ts. A table has both pages, so there its .channel comes first. */
+/* An open iPhone Duo as a book, for who wants that: one thing on each page, and nothing you press on the fold. See turnPages in screen.ts. A table has both pages, so there its .channel comes first. */
 :root[data-pages='beside'] {
   .page { position: relative; max-width: none; padding-left: calc(var(--fold) + 28px); justify-content: safe center; }
   .page > .cottage { position: absolute; inset: 0 calc(100% - var(--fold)) 0 0; height: max-content; margin: auto; }
@@ -793,7 +799,9 @@ dialog:has(.demo) { overflow-x: clip; }
 :root[data-pages='stacked'] {
   dialog { inset: calc(var(--top, 0px) + var(--height, 100%)) 0 auto; margin: 0 auto; translate: 0 calc(-100% - 12px); max-height: calc(min(var(--fold), var(--height, 100%)) - 24px); }
   .demo { --board: min(100vw - 28px, 0.42 * var(--fold)); }
-  .channel:first-child {
+}
+@container (min-height: 561px) {
+  :root[data-pages='stacked'] .channel:first-child {
     .table { flex-direction: column-reverse; }
     .talk { border: 0; }
     .composer { padding-bottom: 12px; } /* The bottom of the screen is under the game. */
@@ -827,15 +835,6 @@ dialog:has(.demo) { overflow-x: clip; }
       > .kept .trips { flex-wrap: nowrap; }
     }
     .game:has(.world) { --board: min(100cqw - 240px, (var(--room) - 100px) / 0.81); }
-  }
-}
-/* The keyboard, with Apple's own bar above it that we can't hide, leaves 305 to 387 points. The board gets all of that height, beside the chat and what you write. */
-@container (max-height: 560px) {
-  :root[data-pages] .channel:first-child .table:has(textarea:focus) {
-    display: flex; flex-direction: row;
-    .game { container-type: normal; height: auto; padding: 0; --board: min(50cqw, 100cqh - 56px); }
-    .game:has(.world) { --board: min(50cqw, (100cqh - 56px) / 0.81); }
-    .talk { display: flex; border-left: 1px solid var(--line); }
   }
 }
 

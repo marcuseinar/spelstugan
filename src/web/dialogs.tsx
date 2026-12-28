@@ -13,6 +13,8 @@ import type { Look } from './look';
 import { choose, LOOKS, useLook } from './look';
 import { PictureDialog, YourPicture } from './Picture';
 import { go, linkTo } from './route';
+import { onDuo } from './screen';
+import { set, useSettings } from './settings';
 import { turnSound, useSound } from './sound';
 import type { GroupState } from './state';
 import { nameFor } from './state';
@@ -199,7 +201,7 @@ export function YouDialog({ live, state, onClose }: Props) {
     <Dialog title="You and this device" onClose={onClose}>
       <YourPicture state={state} onPhoto={setPhoto} />
       <LookChoice />
-      <SoundSwitch />
+      <DeviceSwitches />
       <TellSwitches live={live} />
       {onIPhone && !inApp && (
         <button type="button" className="soft" onClick={() => void moveToHomeScreen().then((text) => live.apply({ type: 'notice', text }))}>
@@ -258,17 +260,25 @@ function LookChoice() {
   );
 }
 
-function SoundSwitch() {
-  const on = useSound();
+function DeviceSwitches() {
+  const sound = useSound();
+  const { pages } = useSettings();
   return (
     <div className="tell sound">
-      <div>
-        <p className="grow">
-          <strong id="sound">Sound</strong>
-          <span className="quiet">When a chess piece lands.</span>
-        </p>
-        <button type="button" role="switch" className="switch" aria-labelledby="sound" aria-checked={on} onClick={() => turnSound(!on)} />
-      </div>
+      <Switch name="sound" title="Sound" text="When a chess piece lands." on={sound} onTurn={turnSound} />
+      {onDuo() && <Switch name="pages" title="Two pages" text="A game gets one half of the open phone, and its chat the other." on={pages} onTurn={(on) => set({ pages: on })} />}
+    </div>
+  );
+}
+
+function Switch({ name, title, text, on, onTurn }: { name: string; title: string; text: string; on: boolean; onTurn: (on: boolean) => void }) {
+  return (
+    <div>
+      <p className="grow">
+        <strong id={name}>{title}</strong>
+        <span className="quiet">{text}</span>
+      </p>
+      <button type="button" role="switch" className="switch" aria-labelledby={name} aria-checked={on} onClick={() => onTurn(!on)} />
     </div>
   );
 }

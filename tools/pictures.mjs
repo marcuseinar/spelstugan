@@ -56,6 +56,7 @@ const PICTURES = {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'standalone', { value: true });
       for (const [side, value] of [['width', 466], ['height', 678]]) Object.defineProperty(screen, side, { value });
+      localStorage.setItem('settings', '{"pages":true}');
     });
     await page.setViewportSize({ width: 951, height: 669 });
     await page.reload();

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { inApp, onIPhone } from './device';
 import { MOST, note, tryAnotherWay } from './readings';
+import { onChoice, settings } from './settings';
 
 const { documentElement: page } = document;
 const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!;
@@ -39,7 +40,7 @@ export function startFillingScreen(): void {
     look();
     width = paged = innerWidth;
     // In landscape the clock is beside the page or gone, but iOS can still keep its strip above the page, 47 to 82 pixels high.
-    // It doesn't always say so, but then the page is a little too wide for its height. (With a keyboard it is far too wide.)
+    // It doesn't always say so, but then the page is a little too wide for its height.
     // The two screens of a Duo have nearly the same shape, so it doesn't matter that it only tells the size of the outer one.
     const excess = (innerWidth / page.clientHeight) * (Math.min(screen.width, screen.height) / Math.max(screen.width, screen.height));
     const cut = onPhone && innerWidth > innerHeight && excess > 1.01 && excess < 1.25;
@@ -86,6 +87,7 @@ export function startFillingScreen(): void {
     now(event);
   });
   addEventListener('focusout', later); // Not now, or a button moves away before the tap on it counts.
+  onChoice(look);
   now();
 }
 
@@ -112,15 +114,19 @@ function follow({ height, offsetTop, scale }: VisualViewport): void {
 
 // An iPad has a larger screen. A Duo tells the size of its outer one, 466 by 678, also when it is open.
 const onPhone = onIPhone && Math.min(screen.width, screen.height) < 700;
+const isDuo = (width: number, height: number): boolean => onPhone && Math.max(width, height) < 1.7 * Math.min(width, height); // Other iPhones are longer.
+const isOpen = (width: number, height: number): boolean => isDuo(width, height) && width > (width > height ? 850 : 640);
+/** Whether this is an iPhone Duo. In a browser inside another app the screen can be that of another phone, and then only an open one shows. */
+export const onDuo = (): boolean => isDuo(screen.width, screen.height) || isOpen(innerWidth, innerHeight);
 
 /**
- * An open iPhone Duo is a book: a game has one page and its chat the other, and nothing you press lies on the fold. The pages are
- * beside each other, or stacked when you turn it. Both are 475.5 by 669 points, but the app doesn't always get all of them: iOS
+ * An open iPhone Duo can be a book: a game has one page and its chat the other, and nothing you press lies on the fold. The pages
+ * are beside each other, or stacked when you turn it. Both are 475.5 by 669 points, but the app doesn't always get all of them: iOS
  * can keep the strip with the clock to itself, and Safari its buttons. So --fold is how much of the app the game's page is.
  */
 function turnPages(width: number, height: number): void {
   const [short, long] = [Math.min(width, height), Math.max(width, height)];
-  const open = onPhone && long < 1.7 * short && width > (width > height ? 850 : 640); // Other iPhones are longer.
+  const open = settings().pages && isOpen(width, height);
   const pages = open ? (width > height ? 'beside' : 'stacked') : undefined;
   page.style.setProperty('--fold', open ? `${Math.max(long / 2, (475.5 / 669) * short)}px` : '');
   if (pages === page.dataset.pages) return;
