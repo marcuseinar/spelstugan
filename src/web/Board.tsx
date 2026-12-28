@@ -3,11 +3,13 @@ import type { Game, Kind } from '../shared/game';
 import { aboutPicked, RailsControls } from './Cards';
 import { Captured, ChessBoard, MiniChessBoard, questionOf } from './ChessBoard';
 import { ClimbControls } from './Dice';
+import { aboutTurn, VillageControls } from './Helpers';
 import { aRoundAgo, beatAfter, buzzOf } from './motion';
 import { MiniMountain, Mountain, ropeOf } from './Mountain';
 import { Safely } from './Safely';
 import type { Beat, Place } from './show';
 import type { GroupState } from './state';
+import { Countryside, MiniCountryside, Villagers } from './Village';
 import { MiniWorld, paintOf, Travellers, World } from './World';
 
 export interface BoardProps {
@@ -69,6 +71,7 @@ const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured, questionOf },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
   rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: paintOf },
+  village: { Board: Countryside, Mini: MiniCountryside, Edge: Villagers, Controls: VillageControls, about: aboutTurn, colorOf: paintOf },
 };
 
 export function Board(props: BoardProps) {

@@ -171,4 +171,4 @@ const PICTURES = {
 } as const;
 
 /** Who can help you in the village, and its church. */
-export const Picture = ({ of, ...place }: { of: keyof typeof PICTURES } & SVGProps<SVGSVGElement>) => <svg className="picture" aria-hidden="true" viewBox="0 0 32 32" {...place}>{PICTURES[of]}</svg>;
+export const Picture = ({ of, ...place }: { of: keyof typeof PICTURES } & SVGProps<SVGSVGElement>) => <svg aria-hidden="true" viewBox="0 0 32 32" {...place}>{PICTURES[of]}</svg>;

@@ -504,8 +504,10 @@ p.line { font-size: 15px; }
 .fall strong { color: var(--ink); }
 .fall span { margin-left: 7px; }
 
+.map { display: block; width: var(--board); height: auto; user-select: none; -webkit-user-select: none; }
+
 /* The train game: the map with the friends along its lower edge, the wagons on the table, and what only you have */
-.world { display: block; width: var(--board); height: auto; background: #c4e0ea; user-select: none; -webkit-user-select: none; }
+.world { background: #c4e0ea; }
 .world.past { background: #d5d8d3; }
 .world image { pointer-events: none; }
 .world text { font: 700 10.6px 'Figtree Variable', system-ui, sans-serif; fill: #1f2328; stroke: #fffffff0; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; text-anchor: middle; pointer-events: none; }
@@ -561,6 +563,10 @@ p.line { font-size: 15px; }
   .travellers :is(.face, i:last-child) { display: none; } /* Their names and the colour of their tracks are enough. A tap tells the rest. */
 }
 .outline { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+.pointing:has(.village) + .travellers { margin-top: 6px; } /* You build along that edge. */
+.travellers .house { width: 15px; height: 14px; }
+.travellers .helpers { gap: 0; }
+.travellers .helpers svg { width: 15px; height: 15px; }
 
 .market, .offered { width: 100%; padding: 2px 12px 8px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .market button { min-height: 44px; padding: 0; border-radius: 12px; background: #dfeaee; box-shadow: 0 1.5px 0 #9db4bd; }
@@ -589,6 +595,55 @@ p.line { font-size: 15px; }
 .offered b { display: flex; align-items: center; gap: 5px; }
 .offered svg { width: 13px; height: 13px; fill: currentColor; }
 
+/* Bygden: the countryside with everyone's houses, and under it your card, your helpers and what gives points */
+[data-on='meadow'] { --land: #b9df86; --sign: #7fb04a; }
+[data-on='forest'] { --land: #5fa765; --sign: #2f7540; }
+[data-on='field'] { --land: #f8de72; --sign: #d3a21f; }
+[data-on='heath'] { --land: #d5a9dd; --sign: #9a5aa8; }
+[data-on='bog'] { --land: #c99767; --sign: #8d5c30; }
+[data-on='lake'] { --land: #86c8ee; --sign: #d5eefb; }
+[data-on='mountain'] { --land: #c3c9cd; --sign: #7d868c; }
+.sign { fill: none; stroke: var(--sign); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+:is([data-on='forest'], [data-on='mountain']) .sign { fill: var(--sign); stroke: none; }
+[data-on='heath'] .sign { stroke-width: 2.3; }
+.area { fill: var(--land, #fff); }
+.village.past .area { fill: color-mix(in srgb, var(--land, #fff) 55%, #d5d8d3); }
+.country :is(.grid, .seams) { fill: none; stroke: #ffffff73; stroke-width: 0.9; }
+.country .seams { stroke: #fffc; stroke-width: 2; }
+.country .faded { opacity: 0.55; }
+.country .around { fill: var(--turn); stroke: var(--turn); stroke-width: 5; stroke-linejoin: round; }
+.country .special > path { fill: #fff; }
+.country .spent svg { opacity: 0.3; }
+.country .plots { fill: #fff; stroke: currentColor; stroke-width: 1.6; } /* Where someone just built. */
+.house { fill: currentColor; stroke: #fff; stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.house .door { fill: #fff; stroke: none; }
+.country .drops { animation: drop 0.35s var(--after) var(--glide) backwards; }
+@keyframes drop { from { transform: translateY(-16px); opacity: 0; } }
+.country .lifted { transform: translateY(-4px); opacity: 0.55; }
+.country .beats { transform-box: fill-box; transform-origin: center; animation: beat 0.7s 3; }
+.village .can { fill: #0000; cursor: pointer; outline: none; }
+.village .can:focus-visible { stroke: #1d2623; stroke-width: 2.5; }
+.loupe { pointer-events: none; }
+.loupe > circle { fill: var(--ground); stroke: #1d262340; stroke-width: 3; }
+
+.market .your-card { grid-column: span 2; padding: 0 9px; gap: 7px; justify-content: start; background: var(--land); color: #1d2623; font-size: 15px; line-height: 1.1; text-align: left; }
+.your-card svg { flex: none; width: 27px; height: 27px; }
+.your-card small { display: block; font-size: 12px; font-weight: 500; }
+.market button > svg:only-child { width: 31px; height: 31px; }
+.market .helps { box-shadow: inset 0 0 0 2.5px var(--turn), 0 1.5px 0 #9db4bd; }
+.market .none { opacity: 0.4; }
+.market [aria-pressed='true'] { background: var(--lamp); }
+.goals { flex: 1 0 100%; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.goals button { min-height: 44px; padding: 0 2px; border-radius: 11px; display: grid; align-content: center; gap: 3px; color: var(--ink); font-size: 13px; line-height: 1.1; font-weight: 550; }
+.goals b { font: 700 17px/1 var(--display); }
+.goals [aria-pressed='true'], .score [aria-pressed='true'] { background: var(--lamp); color: #2b2206; }
+.score { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.2; }
+.score th { padding: 0; font-weight: 500; text-align: left; }
+.score :is(td, thead th) { width: 17%; text-align: center; font-variant-numeric: tabular-nums; }
+.score .face { margin: 0 auto 4px; }
+.score button { min-height: 27px; padding: 0 10px; border-radius: 9px; background: none; color: var(--ink); font-weight: 500; }
+.score tr + tr > * { border-top: 1px solid var(--line); }
+
 .mini-board .light { fill: var(--pale); }
 .mini-board .dark { fill: var(--strong); }
 .mini-board .last { fill: #e3d489; }
@@ -601,6 +656,7 @@ p.line { font-size: 15px; }
 .ring.held { scale: 1.95; border-width: 2.5px; background: color-mix(in srgb, var(--face) 22%, transparent); } /* Wide enough to see around a finger. */
 .ring .face { position: absolute; top: -9px; right: -2px; box-shadow: 0 0 0 2px #fff; } /* Not past its square, or it would be cut off at the edge of a phone. */
 
+.village ~ .ring { margin: -7px; padding: 4px; border-width: 3px; box-sizing: content-box; } /* Around the hex, which is small. */
 .mountain ~ .ring { border-width: 3px; box-shadow: 0 0 0 2px #fff; } /* The ropes at its edges stay in sight. */
 .mountain ~ .ring.held { scale: 1.06; background: color-mix(in srgb, var(--face) 40%, transparent); } /* A trail is long enough to see past a finger. */
 
@@ -608,26 +664,27 @@ p.line { font-size: 15px; }
 .game:has(.mountain) { --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 370px, 0.36 * var(--all))); }
 
 /* The names on the map have to stay readable, so there the chat gives way instead. If even that isn't enough, what's under the map scrolls. */
-.game:has(.world) { --board: min(100cqw, max((var(--all) - 330px) / 0.81, 300px)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
-.game:has(.world) + .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
-.game:has(.world) + .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
+.game:has(.map) { --shape: 0.81; --under: 256px; --board: min(100cqw, max((var(--all) - var(--under) - 74px) / var(--shape), 300px)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
+.game:has(.village) { --shape: 0.86; --under: 270px; }
+.game:has(.map) + .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
+.game:has(.map) + .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
 @container (max-height: 700px) {
   .game > .market.waits, .game > .offered + .kept { display: none; }
   .game > .kept:has(.hand) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .game > .kept .hand { flex: none; width: 300px; }
   .game > .kept .hand + .trips { flex: none; overflow: visible; }
-  .game:has(.world) + .talk .empty { display: none; }
+  .game:has(.map) + .talk .empty { display: none; }
 }
 
 /* On a wide table the map stays larger than on most phones, also when the last message gets its room. */
-@container (min-width: 560px) { .game:has(.world) { --board: min(100cqw, max((var(--all) - 440px) / 0.81, 330px)); } }
+@container (min-width: 560px) { .game:has(.map) { --board: min(100cqw, max((var(--all) - var(--under) - 184px) / var(--shape), 330px)); } }
 
 /* A phone lying down has no height to share either. An open iPhone Duo is almost square, and with the list there too a chat beside the board felt awkward in the hand, though both would get larger. */
 @container (min-width: 760px) or ((min-width: 500px) and (max-height: 560px)) {
   .table { flex-direction: row; }
   .game { --most: var(--fold, 58cqw); --board: min(var(--most), var(--all) - 154px); max-width: var(--most); border: 0; }
   .game:has(.mountain) { --board: min(var(--most), var(--all) - 200px); }
-  .game:has(.world) { --board: min(var(--most), max((var(--all) - 256px) / 0.81, 330px)); }
+  .game:has(.map) { --board: min(var(--most), max((var(--all) - var(--under)) / var(--shape), 330px)); }
   .game:has(.time-up) { --time-up: 54px; }
   .game > .kept .trips { flex-wrap: wrap; } /* A mouse can't swipe. */
   .trying { --board: min(var(--most), var(--all) - 190px); }
@@ -638,23 +695,24 @@ p.line { font-size: 15px; }
 @container (max-height: 500px) {
   .clocks em:not(.paid) { display: none; } /* A phone on its side has no room for what you are about to get, only for when you do. */
 }
+@container (max-height: 560px) { .goals button { min-height: 32px; display: flex; gap: 5px; } }
 /* While a keyboard takes half the screen: no status line, and where it is low the board goes beside the chat. With room to spare it gets all of the height, and what you write goes beside it too. */
 @container (max-height: 560px) {
   .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer, .travellers, .market, .offered, .kept) { display: none; }
-  .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 0.55 * var(--all)); }
+  .table:has(textarea:focus) .game:has(.map) { --board: min(100cqw, 0.55 * var(--all)); }
   .composer:focus-within { padding-bottom: 10px; }
 }
 @container (max-width: 559px) and ((max-height: 360px) or ((min-width: 440px) and (max-height: 420px))) {
   .table:has(textarea:focus) { display: grid; grid-template: minmax(0, 1fr) auto / 45cqw minmax(0, 1fr); }
   .table:has(textarea:focus) .game { container-type: size; --board: min(100cqw, 100cqh); max-width: none; border: 0; } /* The board fits what a growing message leaves. */
-  .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 100cqh / 0.81); }
+  .table:has(textarea:focus) .game:has(.map) { --board: min(100cqw, 100cqh / var(--shape)); }
   .table:has(textarea:focus) .talk { display: contents; container-type: normal; } /* Safari would still ask it how high the table is, get no answer, and hide the board. */
   .table:has(textarea:focus) :is(.composer, .answering, .to-latest) { grid-column: 1 / -1; }
 }
 @container (min-width: 560px) and (max-height: 560px) {
   .table:has(textarea:focus) { flex-direction: row; }
   .table:has(textarea:focus) .game { --board: min(50cqw, 100cqh - 56px); max-width: none; border: 0; }
-  .table:has(textarea:focus) .game:has(.world) { --board: min(50cqw, (100cqh - 56px) / 0.81); }
+  .table:has(textarea:focus) .game:has(.map) { --board: min(50cqw, (100cqh - 56px) / var(--shape)); }
   .table:has(textarea:focus) .game + .talk { min-height: 0; border-left: 1px solid var(--line); }
 }
 .composer .icon-button { width: 46px; min-height: 46px; background: var(--pine); color: var(--on-pine); }
@@ -727,8 +785,8 @@ dialog:has(.demo) { overflow-x: clip; }
 .dialog:has(.demo) { display: flex; flex-direction: column; gap: 4px; padding-inline: calc(14px + var(--left)) calc(14px + var(--right)); }
 .dialog:has(.demo) header { margin: 0 -6px 0 8px; }
 .demo { --board: min(100vw - 28px, 35dvh, 380px); position: sticky; top: 0; z-index: 1; padding: 6px 0 10px; background: var(--surface); display: grid; justify-items: center; pointer-events: none; }
-.demo :is(.board, .mountain, .world) { border-radius: 14px; overflow: hidden; }
-.demo:has(.world) { --board: min(100vw - 28px, 48dvh, 420px); }
+.demo :is(.board, .mountain, .map) { border-radius: 14px; overflow: hidden; }
+.demo:has(.map) { --board: min(100vw - 28px, 48dvh, 420px); }
 .demo-cards { width: min(100%, 420px); margin: 8px 0 -6px; }
 .demo-cards > * { padding-inline: 0; }
 .demo-dice { width: 100%; height: 82px; margin-bottom: -6px; display: grid; align-items: center; }
@@ -840,7 +898,7 @@ dialog:has(.demo) { overflow-x: clip; }
       > .kept { grid-area: 1 / 1 / -1; align-self: end; width: var(--board); }
       > .kept .trips { flex-wrap: nowrap; }
     }
-    .game:has(.world) { --board: min(100cqw - 240px, (var(--room) - 100px) / 0.81); }
+    .game:has(.map) { --board: min(100cqw - 240px, (var(--room) - 100px) / var(--shape)); }
   }
 }
 

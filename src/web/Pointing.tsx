@@ -77,13 +77,15 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
     press.current.spot = spot;
     onPoint(spot);
   };
-  const begin = ({ isPrimary, button, target, pointerId, clientX: x, clientY: y }: PointerEvent): void => {
+  const land = ({ isPrimary }: PointerEvent): void => {
     if (!isPrimary) return;
     onTouch();
     clearTimeout(press.current.timer);
     press.current.phase = 'up';
+  };
+  const begin = ({ isPrimary, button, target, pointerId, clientX: x, clientY: y }: PointerEvent): void => {
     const on = target as Element;
-    if (button !== 0 || on.closest('button:not([data-place])')) return;
+    if (!isPrimary || button !== 0 || on.closest('button:not([data-place])')) return;
     const timer = window.setTimeout(() => {
       on.setPointerCapture(pointerId); // Or a mouse would lose the board at its edge.
       press.current.phase = 'pointing';
@@ -116,7 +118,8 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
     <div
       ref={board}
       className="pointing"
-      onPointerDown={begin}
+      onPointerDownCapture={land}
+      onPointerDown={begin} // Doesn't hear of a finger that the board itself has a use for.
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}

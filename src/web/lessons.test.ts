@@ -4,6 +4,7 @@ import type { Game, Kind } from '../shared/game';
 import { GAMES, KINDS, newGame, play, turnOf } from '../shared/game';
 import type { Card } from '../shared/rails';
 import { isMade, longestOf, pileIn, railsAt, trackOf } from '../shared/rails';
+import { pointsFor, villageAt } from '../shared/village';
 import { LESSONS, momentsOf } from './lessons';
 
 /** Asks for a move of the train game again, and lets chance give the same cards. */
@@ -24,9 +25,16 @@ function railsAgain(game: Game, move: string): Game | null {
   });
 }
 
+/** Plays a turn of Bygden again, with every card that can come up after it until the same one does. */
+function villageAgain(game: Game, move: string): Game | null {
+  const came = Array.from({ length: 25 }, (_, card) => play(game, turnOf(game)!, move.split('/')[0]!, () => card + 1));
+  return came.find((one) => one?.moves.at(-1) === move) ?? null;
+}
+
 /** Plays a move from the log again, with the same dice. */
 function again(game: Game, move: string): Game | null {
   if (game.kind === 'rails') return railsAgain(game, move);
+  if (game.kind === 'village') return villageAgain(game, move);
   if (move === 'anchored') return play(game, turnOf(game)!, 'anchor');
   const dice = game.kind === 'climb' ? diceOf(move) : [];
   if (dice.length === 0) return play(game, turnOf(game)!, move);
@@ -59,7 +67,7 @@ describe.each(KINDS)('how to play %s', (kind) => {
   });
 });
 
-it('shows the win, the summit, the draw and the tracks that it talks about', () => {
+it('shows the win, the summit, the draw, the tracks and the points that it talks about', () => {
   const last = (kind: Kind, title: string): Game => {
     const { start, before, then } = LESSONS[kind].rules.find((rule) => rule.title === title)!;
     return [...before, ...then].reduce<Game>((game, move) => again(game, move)!, { ...newGame(kind, [1, 2]), ...(start && { start }) });
@@ -71,4 +79,7 @@ it('shows the win, the summit, the draw and the tracks that it talks about', () 
   expect(isMade(railsAt(trips!, trips!.moves.length), 1, 19)).toBe(true);
   expect([longest!.moves.length - 1, longest!.moves.length].map((ply) => [1, 2].map((player) => longestOf(railsAt(longest!, ply), player)))).toEqual([[9, 10], [11, 10]]);
   expect(GAMES.rails.remark(end!)).toBe('Last round');
+  const [helped, scored] = ['Get help', 'What gives points'].map((title) => last('village', title));
+  expect([1, 3].map((ply) => villageAt(helped!, ply).seats[1]!.helpers.length)).toEqual([1, 1]);
+  expect(([0, 1] as const).map((back) => (['rows', 'town', 'street', 'churches'] as const).map((reason) => pointsFor(reason, villageAt(scored!, scored!.moves.length - 1 + back), 1)))).toEqual([[1, 1, 6, 0], [2, 3, 10, 3]]);
 });
