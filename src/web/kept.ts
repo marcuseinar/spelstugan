@@ -15,6 +15,7 @@ const SHOWN = 'shown:';
 const PLANS = 'plans:';
 const DRAFTS = 'drafts:';
 const KNOWN = 'known:';
+const PULLED = 'pulled:';
 const keyFor = (group: string): string => PREFIX + group;
 
 /** The latest of a group, small enough to keep on this device. */
@@ -89,6 +90,10 @@ export const keepDraft = (group: string, channel: number, draft: Draft): void =>
 /** The games whose rules you don't need to be offered on this device. */
 export const knowsRules = (kind: Kind): boolean => trying(() => localStorage.getItem(KNOWN + kind)) !== null;
 export const keepKnown = (kind: Kind): void => void trying(() => localStorage.setItem(KNOWN + kind, 'yes'));
+
+/** How wide you made the board of a game, on a table of this width. */
+export const recallPulled = (kind: Kind, table: number): number | null => Number(trying(() => localStorage.getItem(`${PULLED}${kind}:${table}`))) || null;
+export const keepPulled = (kind: Kind, table: number, board: number): void => void trying(() => localStorage.setItem(`${PULLED}${kind}:${table}`, `${board}`));
 
 /** The groups on this device, in the order you came to them. */
 export function recallOrder(): string[] {

@@ -7,6 +7,7 @@ import { LIMITS } from '../shared/protocol';
 import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
 import { colorIn } from './Board';
+import { Divider } from './Divider';
 import type { Moment } from './GamePanel';
 import { commentOn, GamePanel, momentOf as nameMoment, whatHappened } from './GamePanel';
 import { isNewTo, NewToIt } from './HowTo';
@@ -140,6 +141,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
             )}
           </Safely>
         )}
+        {game && <Divider kind={game.kind} />}
         <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
       </div>
     </main>

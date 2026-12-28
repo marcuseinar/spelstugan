@@ -50,6 +50,22 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  // The same phone twice, with a finger that still holds the line.
+  divider: async (page) => {
+    await page.evaluate(() => localStorage.setItem('told-no', 'yes'));
+    await page.setViewportSize({ width: 400, height: 664 });
+    const middle = async () => { const { x, y, width } = await page.locator('.divider').boundingBox(); return [x + width / 2, y + 10]; };
+    const pulled = async (by, place) => {
+      const [x, y] = await middle();
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + by, { steps: 5 });
+      const [screen, [, line]] = [await cut(page, { x: 0, y: 0, width: 400, height: 664 }), await middle()];
+      await page.mouse.up();
+      return `<div style="position: absolute; top: 29px; width: 400px; zoom: 0.346; ${place}">${card(screen, 'width: 400px; border-radius: 36px')}<i style="position: absolute; left: 166px; top: ${line - 34}px; width: 68px; height: 68px; border-radius: 50%; background: #6b877c70; box-shadow: 0 0 0 4px #ffffffc0, 0 4px 20px #0006"></i></div>`;
+    };
+    return (await pulled(900, 'left: 125px')) + (await pulled(-900, 'left: 631px'));
+  },
   // An iPhone Duo, open and then turned a quarter. It tells the size of its outer screen.
   book: async (page) => {
     const phone = async (width, height, place) => card(await cut(page, { x: 0, y: 0, width, height }), `width: ${width * 0.215}px; top: 50%; translate: 0 -50%; border-radius: 11px; outline: 4px solid #0a0d0c; ${place}`);
