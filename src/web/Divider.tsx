@@ -33,8 +33,9 @@ export function Divider({ kind }: { kind: Kind }) {
     const { width, height } = board().getBoundingClientRect();
     table().style.setProperty('--pulled', `${Math.max(SMALLEST, width + (by * width) / height)}px`);
   };
+  /** Keeps what you asked for. That can be more than fits right now. */
   const leave = (): void => {
-    keepPulled(kind, table().offsetWidth, board().getBoundingClientRect().width);
+    keepPulled(kind, table().offsetWidth, parseFloat(table().style.getPropertyValue('--pulled')));
     lookAgain();
   };
   const top = (): number => line.current!.getBoundingClientRect().top;

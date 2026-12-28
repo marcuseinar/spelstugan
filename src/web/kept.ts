@@ -91,7 +91,7 @@ export const keepDraft = (group: string, channel: number, draft: Draft): void =>
 export const knowsRules = (kind: Kind): boolean => trying(() => localStorage.getItem(KNOWN + kind)) !== null;
 export const keepKnown = (kind: Kind): void => void trying(() => localStorage.setItem(KNOWN + kind, 'yes'));
 
-/** How wide you made the board of a game, on a table of this width. */
+/** How wide you want the board of a game, on a table of this width. */
 export const recallPulled = (kind: Kind, table: number): number | null => Number(trying(() => localStorage.getItem(`${PULLED}${kind}:${table}`))) || null;
 export const keepPulled = (kind: Kind, table: number, board: number): void => void trying(() => localStorage.setItem(`${PULLED}${kind}:${table}`, `${board}`));
 

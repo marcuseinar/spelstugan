@@ -20,7 +20,7 @@ export const STORIES: readonly Story[] = [
     id: 'divider',
     day: '2026-12-28',
     icon: 'pull',
-    headline: 'Give the chat more room, or the board',
+    headline: 'Choose how much chat you see',
     text: [
       'At a table on your phone, there is a small handle between the board and the chat. Pull it up to read more, or down for a larger board. The last message stays in sight.',
       'Each game remembers where you left it. On an iPhone Duo, so does each way you hold the phone.',
