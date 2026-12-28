@@ -674,7 +674,7 @@ p.line { font-size: 15px; }
 
 /* The names on the map have to stay readable, so there the chat gives way instead. If even that isn't enough, what's under the map scrolls. */
 .game:has(.map) { --shape: 0.81; --under: 222px; --beside: 256px; --usual: max(var(--fits), 300px); --fits: calc((var(--all) - var(--rest) - var(--under) - var(--more, 0px)) / var(--shape)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
-.game:has(.village) { --shape: 0.86; --under: 236px; --beside: 270px; }
+.game:has(.village) { --shape: 0.861; --under: 236px; --beside: 270px; }
 .game:has(.map) ~ .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
 .game:has(.map) ~ .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
 @container (max-height: 700px) {
