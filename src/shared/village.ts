@@ -1,7 +1,7 @@
 import { draw } from './chance';
 import type { Chance, Game, Rules } from './game';
-import type { Ground, Land } from './land';
-import { HEXES, hexNamed, isAtEdge, LANDS, LANDSCAPES, mapOf, nameOfHex, nextTo, quarterOf, rowOf, SIDE, stepsFrom, WAYS } from './land';
+import type { Ground, Helper, Land } from './land';
+import { HELPERS, HEXES, hexNamed, isAtEdge, LANDS, mapOf, nameOfHex, nextTo, quarterOf, rowOf, SIDE, stepsFrom, WAYS } from './land';
 import { listOf } from './words';
 
 // This plays like Kingdom Builder. The landscapes are our own, and so are the helpers, the names and the pictures.
@@ -16,9 +16,7 @@ export const FRIENDS = 2;
 const QUARTERS = 4;
 const SCORED = 3;
 
-/** The first five build one more house, and the others move one. */
-export const HELPERS = ['hammer', 'cow', 'tractor', 'compass', 'bus', 'pickup', 'boat', 'crane'] as const;
-export type Helper = (typeof HELPERS)[number];
+/** Whether they move a house, instead of building one more. */
 export const isMover = (helper: Helper): boolean => HELPERS.indexOf(helper) > 4;
 
 /** What can give points. A game has three of these, and always the churches. */
@@ -164,14 +162,12 @@ export function turnByChance(before: Village, roll: Chance): string {
 
 // ---- What has been done ------------------------------------------------------
 
-/** The table before the first move: "0 3 5t 7:boat cow crane bus:rows town street/forest/bog" has the map, its helpers and the goals, and then everyone's first card. */
+/** The table before the first move: "boat cow crane-turned bus:rows town street/forest/bog" has the map and the goals, and then everyone's first card. */
 function laidOut({ start, players }: Game): Village {
   const [table, ...cards] = start!.split('/');
-  const [landscapes, helpers, goals] = table!.split(':').map((part) => part.split(' '));
-  const ground = mapOf(landscapes!.join(' '));
-  const help = Object.fromEntries(HEXES.filter((hex) => ground[hex] === 'helper').map((hex) => [hex, helpers![quarterOf(hex)] as Helper]));
+  const [landscapes, goals] = table!.split(':');
   const seats = players.map((player, seat): [number, Seat] => [player, { left: HOUSES, card: (cards[seat] || null) as Land | null, helpers: [], had: [] }]);
-  return { ground, help, goals: goals as Goal[], houses: {}, player: players[0]!, turn: 1, still: EACH, ready: [], fresh: [], used: [], away: [], isOver: false, seats: Object.fromEntries(seats), gone: [] };
+  return { ...mapOf(landscapes!), goals: goals!.split(' ') as Goal[], houses: {}, player: players[0]!, turn: 1, still: EACH, ready: [], fresh: [], used: [], away: [], isOver: false, seats: Object.fromEntries(seats), gone: [] };
 }
 
 /** The table after one step. Whether it was allowed is up to whoever asks. */
@@ -309,8 +305,8 @@ export const village: Rules = {
   seats: [2, 4],
   turnIsRound: true,
   deal(players, roll) {
-    const landscapes = draw([...LANDSCAPES.keys()], QUARTERS, roll).map((one) => `${one}${roll(2) === 1 ? '' : 't'}`);
-    const table = [landscapes, draw(HELPERS, QUARTERS, roll), draw(GOALS, SCORED, roll)].map((part) => part.join(' ')).join(':');
+    const landscapes = draw(HELPERS, QUARTERS, roll).map((one) => `${one}${roll(2) === 1 ? '' : '-turned'}`);
+    const table = [landscapes, draw(GOALS, SCORED, roll)].map((part) => part.join(' ')).join(':');
     return [table, ...draw(LANDS.flatMap((land) => Array<Land>(COPIES).fill(land)), players, roll)].join('/');
   },
   seenBy(game, member) {
