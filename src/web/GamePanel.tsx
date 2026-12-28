@@ -63,65 +63,71 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const { beat } = show;
   // While something still happens on the board, nothing here gives away how it ends.
   const turn = beat && !then ? playerOf(game, beat.from) : turnOf(game);
+  const sending = state.moving.find((moving) => moving.channel === channel);
+  const slow = !then && sending?.slow === true;
   const yours = turn === state.you;
-  const remark = turn === null ? null : GAMES[game.kind].remark(game);
+  const remark = turn === null || slow ? null : GAMES[game.kind].remark(game);
   const moment = game.ended ? null : ply; // What you pick belongs to it. Once the game is over you keep it, wherever you look.
   const move = (name: string): void => {
-    setPick(null);
-    live.send({ type: 'move', channel, ply: played, move: name });
+    if (sending) return;
+    live.move({ channel, move: name, ply: played, thrown: game.dice !== undefined });
   };
   const back = (): void => void (ply > 0 && onLook({ ply: ply - 1, undone: true }));
   const forward = (): void => void (then && onLook(ply + 1 < played ? { ply: ply + 1, undone: false } : null));
 
+  // A move that your board shows before the server has it: one on its way, or one you are asked about. In other games only the server knows what comes of it.
+  const early = sending && canTry(game) ? { move: sending.move, undone: false } : yours && tried?.ply === played ? tried : null;
+  const seen = early && !early.undone ? played + 1 : played;
+
   // Only a game that goes on makes a sound: not looking back in it, and not the boards that show how to play.
-  const heard = useRef(played);
+  const heard = useRef(seen);
   useEffect(() => {
-    const landed = tried?.ply === heard.current && !tried.undone; // When you tried it, before you made it.
-    if (played > heard.current && !then && !landed) void playLanding(game);
-    heard.current = played;
-  }, [played]);
+    if (seen > heard.current && !then) void playLanding(game);
+    heard.current = seen;
+  }, [seen]);
 
   useArrows(back, forward);
 
   const canMove = yours && !then && !beat;
-  const trying = canMove && tried?.ply === played ? tried : null;
-  const question = trying && !trying.undone && questionIn(game, trying.move);
+  const trying = then ? null : early;
+  const isAhead = !then && seen > played;
+  const asked = canMove && !slow && tried?.ply === played && !tried.undone ? tried : null;
   const tryOut = (name: string): void => {
     if (!asks || !questionIn(game, name)) return move(name);
     setTried({ move: name, ply: played, undone: false });
-    void playLanding(game);
   };
   const tryMoves = (...moves: string[]): void => {
     if (moves.length > 0) void playLanding(game);
     onTry({ ply, moves, at: moves.length, by: null });
   };
-  const tries = canTry(game) && !canMove && !beat; // On your turn a move is a real one, and then you find this in the menu.
+  const tries = canTry(game) && !canMove && !isAhead && !beat; // On your turn a move is a real one, and then you find this in the menu.
   const board = {
     game: trying ? { ...game, moves: [...game.moves, trying.move] } : game,
     state,
-    ply: question ? played + 1 : show.at.ply,
+    ply: isAhead ? seen : show.at.ply,
     past: then !== null,
     undone: trying?.undone ?? then?.undone ?? false,
     beat,
     onSkip: show.skip,
-    onMove: tries ? tryMoves : canMove && !question ? tryOut : undefined,
+    onMove: tries ? tryMoves : canMove && !isAhead ? tryOut : undefined,
+    sending: sending !== undefined,
     onOther: tries ? () => tryMoves() : undefined,
     picked: pick?.at === moment ? pick.what : null,
     onPick: (what: string | null) => setPick(what === null ? null : { what, at: moment }),
   };
-  const about = aboutPick(board);
-  const toDo = canMove && GAMES[game.kind].toDo?.(game);
+  const about = !slow && aboutPick(board);
+  const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
   return (
     <section className="game" aria-label="Game">
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>
       <Edge {...board} />
-      {trying && question ? (
+      {asked ? (
         <div className="status">
-          <p className="grow" role="status">{question}</p>
-          <button type="button" className="small" onClick={() => setTried({ ...trying, undone: true })}>Undo</button>
-          <button type="button" className="small go-on your-move" onClick={() => move(trying.move)}>Make the move</button>
+          <p className="grow" role="status">{questionIn(game, asked.move)}</p>
+          <button type="button" className="small" disabled={board.sending} onClick={() => setTried({ ...asked, undone: true })}>Undo</button>
+          <button type="button" className="small go-on your-move" disabled={board.sending} onClick={() => move(asked.move)}>Make the move</button>
         </div>
       ) : about ? (
         <div className="status">{about}</div>
@@ -134,16 +140,16 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
             </div>
           )}
           <p className="grow" role="status">
-            {then ? momentOf(state, game, ply) : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
+            {then ? momentOf(state, game, ply) : slow ? 'Sending your move' : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
             {then === null && remark !== null && `${yours ? '' : ' ·'} ${remark}`}
             {toDo && <span className="quiet">{toDo}</span>}
-            {then === null && !beat && <TimeLeft state={state} game={game} />}
+            {then === null && !beat && !slow && <TimeLeft state={state} game={game} />}
           </p>
           {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
-          {then && <button type="button" className={yours ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours ? 'Make your move' : 'Back to now'}</button>}
+          {then && <button type="button" className={yours && !sending ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours && !sending ? 'Make your move' : 'Back to now'}</button>}
           {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents, game.time)}>Play again</button>}
           {then === null && !beat && plan && <button type="button" className="small" onClick={() => onTry({ ...plan, at: 0, by: null })}>Your plan</button>}
-          {then === null && !show.behind && <GameMenu onTry={canTry(game) ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={hasSettings(game.kind) ? () => setChoosing(true) : null} onGiveUp={() => setResigning(true)} />}
+          {then === null && !show.behind && <GameMenu onTry={canTry(game) && !isAhead ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={hasSettings(game.kind) ? () => setChoosing(true) : null} onGiveUp={() => setResigning(true)} />}
         </div>
       )}
       <Clocks state={state} game={game} />

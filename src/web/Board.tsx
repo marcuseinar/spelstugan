@@ -25,6 +25,8 @@ export interface BoardProps {
   readonly onSkip: () => void;
   /** Left out when it isn't your move to make. */
   readonly onMove: ((move: string) => void) | undefined;
+  /** Whether the move you just made is on its way. Then everything stays where it is, and you can't make another. */
+  readonly sending?: boolean;
   /** You tapped a piece that isn't the one to move. */
   readonly onOther?: (() => void) | undefined;
   /** A place to show all possible moves from, to teach them. */

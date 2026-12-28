@@ -197,6 +197,56 @@ test('two friends travel by train, and only see what the other has when it is ov
   expect(errors).toEqual([]);
 });
 
+test('a move that gets lost on the way goes again by itself, in every game', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  const tableWhereAnnaBegins = async (kind: string): Promise<string> => {
+    for (;;) {
+      anna.send({ type: 'new-game', kind, against: [2] });
+      const { channel } = await anna.next('channel');
+      if (channel.game.players[0] === 1) return `/g/${id}/${channel.id}`;
+    }
+  };
+  const [chess, climb, rails] = [await tableWhereAnnaBegins('chess'), await tableWhereAnnaBegins('climb'), await tableWhereAnnaBegins('rails')];
+  await signIn(context, cookie);
+  let dead = false; // Like a phone in a tunnel: it takes what you send, and nobody gets it.
+  await page.routeWebSocket(/live/, (phone) => {
+    if (dead) return void phone.close();
+    const server = phone.connectToServer();
+    phone.onMessage((data) => void (dead || server.send(data)));
+    server.onMessage((data) => void (dead || phone.send(data)));
+  });
+
+  await page.goto(chess);
+  await reads(page, 'Your turn');
+  dead = true;
+  await slide(page, 'e2', 'e4');
+  await reads(page, 'Sending your move');
+  await expect(page.locator('[data-place=e4] .piece')).toBeVisible();
+  dead = false;
+  await reads(page, 'Bo to move');
+  expect((await anna.next('game')).game.moves).toEqual(['e4']);
+
+  // Closing the app before the move has gone loses nothing either.
+  await page.goto(climb);
+  await reads(page, 'Your turn');
+  dead = true;
+  await tap(page, 'Roll the dice');
+  await reads(page, 'Sending your move');
+  await page.goto(rails);
+  for (const trip of [0, 2]) await page.getByRole('group', { name: 'Trips to choose from' }).getByRole('button').nth(trip).tap();
+  await tap(page, 'Keep 2');
+  await reads(page, 'Sending your move');
+  await page.goto(`/g/${id}`);
+  await expect(page.getByText('Sending your move')).toHaveCount(2);
+  dead = false;
+  await expect(page.getByText('Sending your move')).toHaveCount(0);
+  expect((await anna.next('game')).game).toMatchObject({ kind: 'climb', dice: expect.anything() });
+  expect((await anna.next('game')).game).toMatchObject({ kind: 'rails', moves: [expect.stringContaining('kept 2')] });
+});
+
 test('a table that breaks takes nothing else with it', async ({ page, context }) => {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
   const anna = connect(id, cookie);

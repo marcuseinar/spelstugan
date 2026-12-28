@@ -20,6 +20,17 @@ export interface Pending {
   readonly refused?: string;
 }
 
+/** A move you made here, for as long as the game still stands where you made it. */
+export interface Moving {
+  readonly channel: number;
+  readonly move: string;
+  /** How many moves had been played, and whether dice lay on the table. */
+  readonly ply: number;
+  readonly thrown: boolean;
+  /** Whether it takes so long to get there that you should know. */
+  readonly slow?: boolean;
+}
+
 export interface Writer {
   readonly channel: number;
   readonly member: number;
@@ -46,6 +57,7 @@ export interface GroupState extends Roles {
   readonly online: readonly number[];
   readonly threads: Readonly<Record<number, Thread>>;
   readonly pending: readonly Pending[];
+  readonly moving: readonly Moving[];
   readonly writing: readonly Writer[];
   readonly pointing: readonly Pointer[];
   readonly deviceCode: string | null;
@@ -58,6 +70,7 @@ export type LocalEvent =
   | { readonly type: 'disconnected' }
   | { readonly type: 'ended'; readonly why: Ended }
   | { readonly type: 'saying'; readonly pending: Pending }
+  | { readonly type: 'moving' | 'slow'; readonly moving: Moving }
   | ({ readonly type: 'stopped-typing' } & Writer)
   | { readonly type: 'discard'; readonly nonce: string }
   | { readonly type: 'notice'; readonly text: string | null }
@@ -77,6 +90,7 @@ export const EMPTY: GroupState = {
   online: [],
   threads: {},
   pending: [],
+  moving: [],
   writing: [],
   pointing: [],
   deviceCode: null,
@@ -88,7 +102,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
   switch (event.type) {
     case 'welcome': {
       const { type: _type, version: _version, now, ...group } = event;
-      return { ...state, ...group, connected: true, session: state.session + 1, ahead: now - Date.now() };
+      return withoutMade({ ...state, ...group, connected: true, session: state.session + 1, ahead: now - Date.now() });
     }
     case 'history': {
       const { channel, messages, more, before } = event;
@@ -132,7 +146,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       const isMove = before !== event.game.moves.length; // A throw of the dice isn't.
       // Whoever pointed at the board as it was before this move is done with that.
       const pointing = state.pointing.filter(({ channel, ply }) => !isMove || channel !== event.channel || ply !== before);
-      return withChannel({ ...state, pointing }, event.channel, { game: event.game });
+      return withoutMade(withChannel({ ...state, pointing }, event.channel, { game: event.game }));
     }
     case 'member':
       return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member].sort((a, b) => a.id - b.id) };
@@ -148,7 +162,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, deviceCode: event.code };
     case 'refused': {
       const { nonce, reason } = event;
-      if (nonce === undefined) return { ...state, notice: reason };
+      if (nonce === undefined) return { ...state, notice: reason, moving: [] }; // If it was your move, you can make another. If it wasn't, the line works, so your move gets there too.
       return { ...state, pending: state.pending.map((message) => (message.nonce === nonce ? { ...message, refused: reason } : message)) };
     }
 
@@ -158,6 +172,10 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, connected: false, ended: event.why };
     case 'saying':
       return { ...state, pending: [...withoutPending(state, event.pending.nonce), event.pending] };
+    case 'moving':
+      return { ...state, moving: [...state.moving, event.moving] };
+    case 'slow':
+      return { ...state, moving: state.moving.map((one) => (one === event.moving ? { ...one, slow: true } : one)) };
     case 'stopped-typing':
       return { ...state, writing: without(state.writing, event) };
     case 'discard':
@@ -181,6 +199,15 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   if (message.id <= (last?.id ?? 0)) return next; // Sent again after a lost connection, but it had arrived the first time.
   const reading = !mine ? { unread: unread + 1 } : unread === 0 ? { read: message.id } : {};
   return withChannel(next, message.channel, { last: message, ...reading });
+}
+
+/** Drops your moves that the server has, or that came too late: those games have gone on, or are over. */
+function withoutMade(state: GroupState): GroupState {
+  const isToCome = ({ channel, ply, thrown }: Moving): boolean => {
+    const game = channelWith(state, channel)?.game;
+    return game ? turnOf(game) === state.you && game.moves.length === ply && (game.dice !== undefined) === thrown : false;
+  };
+  return { ...state, moving: state.moving.filter(isToCome) };
 }
 
 const withoutPending = (state: GroupState, nonce: string): Pending[] => state.pending.filter((message) => message.nonce !== nonce);
@@ -229,4 +256,7 @@ export const latestFirst = (a: Channel, b: Channel): number => lastActive(b) - l
 /** The friends who are here now, besides you. */
 export const othersHere = (state: GroupState): Member[] => state.members.filter(({ id }) => id !== state.you && state.online.includes(id));
 
-export const isYourTurn = (state: GroupState, { game }: Channel): boolean => game !== null && turnOf(game) === state.you;
+/** Whether you have moved there, and it takes a while to get to the others. */
+export const isSending = (state: GroupState, channel: number): boolean => state.moving.some((one) => one.channel === channel && one.slow);
+
+export const isYourTurn = (state: GroupState, { id, game }: Channel): boolean => game !== null && turnOf(game) === state.you && !isSending(state, id);

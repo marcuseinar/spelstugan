@@ -18,20 +18,20 @@ const cards = (count: number, card: Card): string => `${count} ${card === 'engin
 const signed = (number: number): string => `${number < 0 ? '−' : '+'}${Math.abs(number)}`;
 
 /** The wagons on the table, and under them what you have in your hand. */
-export function RailsControls({ game, state, ply, past, onMove, picked = null, onPick }: BoardProps) {
+export function RailsControls({ game, state, ply, past, onMove, sending = false, picked = null, onPick }: BoardProps) {
   const rails = railsAt(game, ply);
   const { open, player, seats } = rails;
   const who = shownIn(rails, state.you, picked);
   const { hand, kept } = seats[who ?? player]!;
   const { offered } = seats[player]!;
-  const choices = new Set(onMove ? choicesIn(rails) : []);
+  const choices = new Set(onMove && !sending ? choicesIn(rails) : []);
   const isOver = game.ended !== null && !past;
   // What came in during the last turn stands out, until somebody else has moved.
   const got = game.moves.slice(0, ply).filter((_, move) => playerOf(game, move) === who && roundOf(game, move) === roundOf(game, ply - 1)).map(cardOf);
   return (
     <>
       {offered && isChoosing(rails, onMove) ? (
-        <Offer offered={offered} chosen={keeping(picked)} onChoose={(places) => onPick?.(places.length > 0 ? `keep ${places.join(' ')}` : null)} />
+        <Offer offered={offered} chosen={keeping(picked)} disabled={sending} onChoose={(places) => onPick?.(places.length > 0 ? `keep ${places.join(' ')}` : null)} />
       ) : (
         !isOver && (
           <div className={onMove || past || who === null ? 'market' : 'market waits'} role="group" aria-label="On the table">
@@ -77,14 +77,14 @@ const Tally = ({ name, score: { tracks, longest, trips } }: { name: string; scor
 );
 
 /** The trips you may choose from. The ones you tap show on the map. */
-function Offer({ offered, chosen, onChoose }: { offered: readonly number[]; chosen: readonly number[]; onChoose: (places: number[]) => void }) {
+function Offer({ offered, chosen, disabled, onChoose }: { offered: readonly number[]; chosen: readonly number[]; disabled: boolean; onChoose: (places: number[]) => void }) {
   return (
     <div className="offered" role="group" aria-label="Trips to choose from">
       {offered.map((trip, place) => {
         const [from, to, worth] = TRIPS[trip]!;
         const isChosen = chosen.includes(place);
         return (
-          <button key={trip} type="button" aria-pressed={isChosen} aria-label={`${from}–${to}, ${points(worth)}`} onClick={() => onChoose(isChosen ? chosen.filter((one) => one !== place) : [...chosen, place].toSorted())}>
+          <button key={trip} type="button" disabled={disabled} aria-pressed={isChosen} aria-label={`${from}–${to}, ${points(worth)}`} onClick={() => onChoose(isChosen ? chosen.filter((one) => one !== place) : [...chosen, place].toSorted())}>
             <span>{from}<br />{to}</span>
             <b><Trips />{worth}</b>
           </button>
@@ -98,14 +98,14 @@ function Offer({ offered, chosen, onChoose }: { offered: readonly number[]; chos
 
 /** What is said about it in the place of whose turn it is, with a button if that is something you can do. */
 export function aboutPicked(props: BoardProps): ReactNode {
-  const { game, ply, onMove, picked = null, onPick } = props;
+  const { game, ply, onMove, sending = false, picked = null, onPick } = props;
   if (picked === null || game.ended) return null;
   const [text, button] = wordsAbout(props, picked);
   return (
     <>
       <p className="grow says" role="status">{text}</p>
       {button && onMove ? (
-        <button type="button" className="small go-on your-move" disabled={!choicesIn(railsAt(game, ply)).includes(picked)} onClick={() => onMove(picked)}>{button}</button>
+        <button type="button" className="small go-on your-move" disabled={sending || !choicesIn(railsAt(game, ply)).includes(picked)} onClick={() => onMove(picked)}>{button}</button>
       ) : (
         <IconButton icon="close" label="Close" onClick={() => onPick?.(null)} />
       )}
