@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { questionOf } from './ChessBoard';
 import { settingsFrom } from './settings';
 
-const USUAL = { board: 'green', pieces: 'classic', asks: false, dots: true, season: 'summer', pace: 'normal', missed: true };
+const USUAL = { board: 'green', pieces: 'classic', asks: false, dots: true, season: 'summer', pace: 'normal', missed: true, pages: false };
 
 describe('settings', () => {
   it('begins with the usual ones, whatever was kept', () => {

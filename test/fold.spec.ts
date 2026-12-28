@@ -1,11 +1,53 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import { connect, post, signIn } from '../tools/friends.mjs';
 
 const OPEN = { width: 951, height: 669 }; // An iPhone Duo.
+const CLOSED = { width: 466, height: 678 };
+/**
+ * The ways to hold it open, where its fold is then, and what its keyboard takes with Apple's bar above it, measured on a real one.
+ * Upright, the keyboard gets larger when you fold the phone halfway. iOS can keep the strip with the clock, 84 or 82 pixels, to
+ * itself. The last two are that real one, with Safari set to 85%.
+ */
+const POSES = [
+  { size: OPEN, fold: 475.5, keyboards: [346] },
+  { size: { width: 867, height: 669 }, fold: 475.5, keyboards: [346] },
+  { size: { width: 669, height: 951 }, fold: 475.5, keyboards: [434, 564] },
+  { size: { width: 669, height: 869 }, fold: 393.5, keyboards: [434, 564] },
+  { size: { width: 1119, height: 787 }, fold: 559.5, keyboards: [407] },
+  { size: { width: 787, height: 1022 }, fold: 462.6, keyboards: [510, 663] },
+];
 test.use({ viewport: OPEN });
 
+/** Opened from the Home Screen, on something with a screen of this size. */
+const holds = (page: Page, screen: { width: number; height: number }): Promise<unknown> =>
+  page.addInitScript((size) => {
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    for (const side of ['width', 'height'] as const) Object.defineProperty(screen, side, { configurable: true, value: size[side] });
+  }, screen);
+
+const asksForTwoPages = (page: Page): Promise<unknown> => page.addInitScript(() => localStorage.setItem('settings', '{"pages":true}'));
+
+/** Signs Anna in, and gives her a table of every game, with as many friends as it has room for. She has answered a long message at each. */
+const tablesFor = async (context: BrowserContext): Promise<readonly string[]> => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  for (const name of ['Bo', 'Carin', 'Christoffer']) await post(`/${id}/join`, { code: invite, name });
+  await signIn(context, cookie);
+  const tables: string[] = [];
+  for (const kind of ['chess', 'climb', 'rails']) {
+    anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [2] : [2, 3, 4] });
+    const { channel } = await anna.next('channel');
+    anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Nobody can stop me this time. '.repeat(5) });
+    anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Or so I thought', replyTo: (await anna.next('said')).message.id });
+    tables.push(`/g/${id}/${channel.id}`);
+  }
+  return tables;
+};
+
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true })); // Opened from the Home Screen.
+  await holds(page, CLOSED); // A Duo tells this one also when it is open.
   await page.goto('/');
 });
 
@@ -39,6 +81,8 @@ test('the app stays clear of the keyboard, and only of that', async ({ page }) =
 });
 
 test('the app asks for a strip that is missing above it, but not forever', async ({ page }) => {
+  await page.clock.install();
+  await page.reload();
   const asked: string[] = [];
   await page.exposeFunction('hear', (content: string) => asked.push(content));
   const usual = await page.evaluate(() => {
@@ -46,9 +90,236 @@ test('the app asks for a strip that is missing above it, but not forever', async
     new MutationObserver(() => (window as unknown as { hear(content: string): void }).hear(viewport.content)).observe(viewport, { attributes: true });
     return viewport.content;
   });
-  await says(page, { height: 587 }, 587);
-  await expect.poll(() => asked.length).toBe(6);
-  await page.waitForTimeout(2000);
+  for (const size of [CLOSED, { width: 678, height: 466 }, ...POSES.map(({ size }) => size), OPEN]) {
+    await page.setViewportSize(size);
+    await says(page, { height: size.height }, size.height);
+    await page.clock.runFor(10_000);
+  }
+  expect(asked).toEqual([]);
   const other = usual.replace('viewport-fit=cover', 'viewport-fit=auto');
-  expect(asked).toEqual([other, usual, other, usual, other, usual]);
+  for (const edge of ['0px', '34px']) { // This phone hears it but doesn't help, and then it doesn't even hear it.
+    await page.evaluate((edge) => (document.querySelector<HTMLElement>('#screen')!.style.paddingBottom = edge), edge);
+    await says(page, { height: 587 }, 587);
+    await page.clock.runFor(3000);
+    expect(asked.length).toBeLessThan(10); // It can take a while before iOS is done.
+    await page.clock.runFor(60_000);
+    expect(asked.splice(0)).toEqual(Array(5).fill([other, usual]).flat());
+    await page.setViewportSize(CLOSED);
+    await says(page, { height: CLOSED.height }, CLOSED.height);
+    await page.setViewportSize(OPEN);
+  }
+});
+
+for (const [name, phone, upright, turned, strip] of [
+  ['an open Duo', CLOSED, { width: 669, height: 869 }, OPEN, 82],
+  ['a Duo with the clock beside the page', CLOSED, { width: 669, height: 869 }, { width: 867, height: 669 }, 82],
+  ['an ordinary iPhone', { width: 393, height: 852 }, { width: 393, height: 793 }, { width: 852, height: 393 }, 59],
+] as const) {
+  test(`the app gets that strip back from ${name}, which keeps quiet about it and is slow to listen`, async ({ page }) => {
+    await holds(page, phone);
+    await page.reload();
+    await page.exposeFunction('giveBack', () => page.setViewportSize(turned));
+    await page.setViewportSize(upright);
+    await page.evaluate(() => {
+      const [viewport, edges] = [document.querySelector<HTMLMetaElement>('meta[name=viewport]')!, document.querySelector<HTMLElement>('#screen')!];
+      edges.style.paddingBottom = '34px';
+      const listen = (): void => {
+        const clear = edges.style.paddingBottom === '0px';
+        if (viewport.content.includes('viewport-fit=auto')) edges.style.paddingBottom = '0px';
+        else if (clear) (window as unknown as { giveBack(): void }).giveBack();
+      };
+      setTimeout(() => setInterval(listen, 300), 2000); // Not while you turn it.
+    });
+    await page.setViewportSize({ width: turned.width, height: turned.height - strip });
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(turned.height);
+  });
+}
+
+/** Turns, opens or closes the phone. Since iOS 27.3 a keyboard makes the page lower, but not the window of the app. */
+const turnTo = async (page: Page, { width, height }: { width: number; height: number }, keyboard = 0): Promise<void> => {
+  await page.setViewportSize({ width, height: height - keyboard });
+  const turned = ([width, height, left]: readonly [number, number, number]): boolean => {
+    if (innerWidth !== width || innerHeight !== left) return false;
+    for (const [name, value] of Object.entries({ outerWidth: width, outerHeight: height })) Object.defineProperty(window, name, { configurable: true, value });
+    return dispatchEvent(new Event('resize'));
+  };
+  await expect.poll(() => page.evaluate(turned, [width, height, height - keyboard] as const)).toBe(true);
+};
+
+test('an open phone stays a book while you write', async ({ page }) => {
+  await page.clock.install();
+  await asksForTwoPages(page);
+  await page.reload();
+  const html = page.locator('html');
+  await page.getByLabel('Your name').focus();
+  for (const { size, keyboards: [keyboard, larger = keyboard] } of POSES) {
+    const pages = size.width > size.height ? 'beside' : 'stacked';
+    for (const covered of [keyboard, larger, 0] as number[]) {
+      await turnTo(page, { width: 678, height: 466 }, 100); // iOS also does this for a moment when you leave the app, to take its picture.
+      await expect(html).not.toHaveAttribute('data-pages');
+      await turnTo(page, size, covered);
+      await expect(html).toHaveAttribute('data-pages', pages);
+      await page.clock.runFor(2000);
+    }
+  }
+  await turnTo(page, { width: 867, height: 585 });
+  await page.clock.runFor(2000);
+  await turnTo(page, { width: 867, height: 239 }); // In a browser inside another app, the window gets lower as well.
+  await expect(html).toHaveAttribute('data-pages', 'beside');
+});
+
+/** What is not on the page where it belongs, and what you press that lies on the fold. */
+const misplaced = (page: Page, fold: number): Promise<string[]> =>
+  page.evaluate((fold) => {
+    const beside = innerWidth > innerHeight;
+    const span = (it: Element): [number, number] => {
+      const { left, top, right, bottom } = it.getBoundingClientRect();
+      return beside ? [left, right] : [top, bottom];
+    };
+    const isFirst = (it: Element): boolean => span(it)[1] < fold + 1;
+    const isSecond = (it: Element): boolean => span(it)[0] > fold - 1;
+    const wrong: string[] = [];
+    const [game, chat, dialog, board] = ['.game', '.talk', 'dialog', '.game .board'].map((one) => document.querySelector(one));
+    if (game && !(beside ? isFirst : isSecond)(game)) wrong.push('the game');
+    if (chat && !(beside || !game ? isSecond : isFirst)(chat)) wrong.push('the chat');
+    if (dialog && !isSecond(dialog)) wrong.push('the dialog');
+    if (board && board.clientWidth < 475) wrong.push(`a board of ${board.clientWidth}`);
+    for (const it of document.querySelectorAll('button, a, input, textarea, [tabindex="0"]')) {
+      if (it.checkVisibility() && !isFirst(it) && !isSecond(it)) wrong.push(it.getAttribute('aria-label') ?? it.textContent ?? '');
+    }
+    return wrong;
+  }, fold);
+
+/** What is wrong while you write. Nothing should be under the keyboard, and on an open phone the field is beside a larger board. */
+const cramped = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const [board, field] = ['.game :is(.board, .mountain, .world)', 'textarea'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+    const open = innerWidth > 640;
+    const wrong: string[] = [];
+    if (Math.max(board.bottom, field.bottom) > innerHeight) wrong.push('under the keyboard');
+    if (open && field.left < board.right) wrong.push('the field under the board');
+    if (board.width < (open ? 240 : 200)) wrong.push(`a board of ${board.width}`);
+    return wrong;
+  });
+
+test('an open phone is a book, and keeps your place in it', async ({ page, context }) => {
+  const tables = await tablesFor(context);
+  await asksForTwoPages(page);
+  for (const table of tables) {
+    await page.setViewportSize(CLOSED);
+    await page.goto(table);
+    const message = page.getByPlaceholder('Say something');
+    await message.fill('Half a thought');
+    await message.blur();
+    for (const { size, fold } of POSES) {
+      await page.setViewportSize(size);
+      await expect.poll(() => misplaced(page, fold)).toEqual([]);
+    }
+    await page.getByRole('button', { name: 'More', exact: true }).tap();
+    await page.getByRole('menuitem', { name: 'How to play' }).tap();
+    for (const { size, fold } of POSES) {
+      await page.setViewportSize(size);
+      await expect.poll(() => misplaced(page, fold)).toEqual([]);
+    }
+    await page.setViewportSize(CLOSED);
+    await page.getByRole('button', { name: 'Close' }).tap();
+    await expect(message).toHaveValue('Half a thought');
+    await message.tap();
+    for (const { size, fold } of POSES) {
+      await page.setViewportSize(size); // The keyboard can go while the field is still in use, or be a real one.
+      await expect.poll(() => misplaced(page, fold)).toEqual([]);
+    }
+  }
+
+  await page.goto(tables[0]!.replace(/\/\d+$/, ''));
+  for (const { size, fold } of POSES.filter(({ size }) => size.width > size.height)) {
+    await page.setViewportSize(size);
+    await expect.poll(() => misplaced(page, fold)).toEqual([]); // The list and a chat.
+  }
+});
+
+/** What has too little room at the table of a phone that lies down. */
+const squeezed = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .world)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
+    const { left, width, height } = chat.getBoundingClientRect();
+    const wrong: string[] = [];
+    if (left < board.getBoundingClientRect().right) wrong.push('the chat under the board');
+    if (width < 200 || height < 200) wrong.push(`a chat of ${width} by ${height}`);
+    if (innerWidth > 900 && game.scrollHeight > game.clientHeight + 1) wrong.push('the end of the game'); // On a closed phone it may scroll, for trips with long names.
+    if (chat.scrollWidth > chat.clientWidth) wrong.push('messages wider than the chat');
+    for (const it of document.querySelectorAll('.offer strong')) if (it.clientHeight > 45) wrong.push(`${it.textContent} on more than two lines`);
+    return wrong;
+  });
+
+test('the chat is beside the board when the phone lies down, open or closed', async ({ page, context }) => {
+  for (const table of await tablesFor(context)) {
+    await page.goto(table);
+    await expect(page.getByText('Or so I thought')).toBeVisible();
+    await page.locator('.stage').evaluate((it) => (it.style.paddingRight = '84px')); // Beside the clock. Only a real phone says so itself.
+    for (const size of [{ width: 678, height: 466 }, { width: 798, height: 542 }, OPEN, { width: 1119, height: 787 }]) {
+      await page.setViewportSize(size); // The second and the last are that real one again.
+      await expect.poll(() => squeezed(page)).toEqual([]);
+    }
+    await expect(page.getByRole('button', { name: 'New table' })).toBeVisible(); // And there the list still is.
+  }
+});
+
+for (const pages of [false, true]) {
+  test(`the board stays large while you write, with ${pages ? 'two pages' : 'the list beside it'}`, async ({ page, context }) => {
+    const tables = await tablesFor(context);
+    if (pages) await asksForTwoPages(page);
+    for (const table of tables) {
+      await turnTo(page, CLOSED);
+      await page.goto(table);
+      const message = page.getByPlaceholder('Say something');
+      await message.tap();
+      for (const { size, keyboards } of [...POSES, { size: CLOSED, keyboards: [340] }]) {
+        for (const keyboard of keyboards) {
+          await turnTo(page, size, keyboard);
+          await expect.poll(() => cramped(page)).toEqual([]);
+        }
+      }
+      await message.blur();
+      await turnTo(page, CLOSED);
+      await expect.poll(() => cramped(page)).toEqual([]);
+    }
+  });
+}
+
+test('only an iPhone Duo offers two pages, and only who asks for them gets them', async ({ page, context }) => {
+  const [table = ''] = await tablesFor(context);
+  const [html, message] = [page.locator('html'), page.getByPlaceholder('Say something')];
+  const settings = page.getByRole('button', { name: 'You and this device' });
+  await page.goto(table);
+  await expect(message).toBeVisible();
+  await expect(html).not.toHaveAttribute('data-pages');
+  await settings.tap();
+  const flip = page.getByRole('switch', { name: 'Two pages' });
+  const atOnce = (it: HTMLElement): string | undefined => {
+    it.click();
+    return document.documentElement.dataset.pages;
+  };
+  expect(await flip.evaluate(atOnce)).toBe('beside');
+  await page.reload();
+  await expect(message).toBeVisible();
+  await expect(html).toHaveAttribute('data-pages', 'beside');
+  await page.getByRole('button', { name: 'Back', exact: true }).tap();
+  await settings.tap();
+  await flip.tap();
+  await expect(html).not.toHaveAttribute('data-pages');
+
+  for (const [screen, size, offered] of [
+    [{ width: 393, height: 852 }, { width: 393, height: 793 }, 0],
+    [{ width: 744, height: 1133 }, { width: 1133, height: 744 }, 0], // An iPad.
+    [{ width: 414, height: 896 }, { width: 867, height: 585 }, 1], // A browser inside another app tells the screen of another phone.
+  ] as const) {
+    await holds(page, screen);
+    await page.setViewportSize(size);
+    await page.goto(table.replace(/\/\d+$/, ''));
+    await settings.tap();
+    await expect(page.getByRole('switch', { name: 'Sound' })).toBeVisible();
+    await expect(flip).toHaveCount(offered);
+    if (!offered) await expect(html).not.toHaveAttribute('data-pages');
+  }
 });
