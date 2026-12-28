@@ -15,7 +15,7 @@ import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { go } from './route';
 import type { GroupState } from './state';
-import { isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from './state';
+import { isSending, isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { shortly } from './words';
 
@@ -229,6 +229,7 @@ export function latestIn(state: GroupState, channel: Channel): ReactNode {
   const turn = turnOf(game);
   if (turn === null) return resultOf(state, game);
   if (turn !== state.you) return <>{nameFor(state, turn)} to move<LeftInList state={state} game={game} short /></>;
+  if (isSending(state, channel.id)) return 'Sending your move';
   const move = game.moves.length - 1;
   return move < 0 ? 'You make the first move' : `${nameFor(state, playerOf(game, move))} ${wordsFor(game, move)}`;
 }

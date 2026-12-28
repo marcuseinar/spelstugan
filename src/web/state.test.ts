@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Game } from '../shared/game';
-import { newGame, play } from '../shared/game';
+import { giveUp, newGame, play } from '../shared/game';
 import type { GroupEvent, Message } from '../shared/protocol';
-import type { GroupState, LocalEvent } from './state';
+import type { GroupState, LocalEvent, Moving } from './state';
 import { pack, unpack } from './kept';
-import { EMPTY, isYourTurn, reduce, titleOf, writingIn } from './state';
+import { EMPTY, isSending, isYourTurn, reduce, titleOf, writingIn } from './state';
 
 const message = (id: number, member = 2): Message => ({ id, channel: 1, member, text: `Message ${id}`, at: id, ply: null, about: null, spot: null, line: null, replyTo: null, reactions: [] });
 const said = (id: number, member = 2, nonce = `n${id}`): GroupEvent => ({ type: 'said', message: message(id, member), nonce });
@@ -70,6 +70,38 @@ describe('what a phone shows', () => {
     expect(titleOf(before, before.channels[1]!)).toBe('Bo');
     expect(isYourTurn(before, before.channels[1]!)).toBe(false);
     expect(isYourTurn(before, reduce(before, { type: 'game', channel: 2, game }).channels[1]!)).toBe(true);
+  });
+
+  it('keeps your move until the server has it, also across a lost connection', () => {
+    const now = (game: Game): GroupEvent => ({ type: 'game', channel: 2, game });
+    const back = (game: Game): GroupEvent => ({ ...welcome, channels: [{ id: 2, name: '', unread: 0, read: 0, game, last: null }] });
+    const first = play(newGame('chess', [2, 1]), 2, 'e4')!;
+    const waiting = after(now(first), { type: 'moving', moving: { channel: 2, move: 'e5', ply: 1, thrown: false } }, { type: 'disconnected' });
+    const left = (event: GroupEvent) => reduce(waiting, event).moving.map(({ move }) => move);
+    expect([left(back(first)), left(now({ ...first, since: 5 })), left(said(1))]).toEqual([['e5'], ['e5'], ['e5']]); // More time, or a message, changes nothing.
+    expect([left(back(play(first, 1, 'e5')!)), left(now(play(first, 1, 'e5')!))]).toEqual([[], []]);
+    expect([left(now(play(first, 1, 'c5')!)), left(now(giveUp(first, 1, 'time')!)), left(welcome)]).toEqual([[], [], []]); // Too late.
+    expect([left({ type: 'refused', reason: 'No' }), left({ type: 'refused', reason: 'No', nonce: 'x' })]).toEqual([[], ['e5']]); // The second was about a message.
+  });
+
+  it('keeps a throw until the dice have landed, and what you do with them until that is done', () => {
+    const now = (game: Game): GroupEvent => ({ type: 'game', channel: 2, game });
+    const start = newGame('climb', [1, 2]);
+    const landed = play(start, 1, 'roll', () => 1)!;
+    const waiting = (game: Game, move: string) => after(now(game), { type: 'moving', moving: { channel: 2, move, ply: 0, thrown: game.dice !== undefined } });
+    const left = (state: GroupState, game: Game) => reduce(state, now(game)).moving.length;
+    expect([left(waiting(start, 'roll'), start), left(waiting(start, 'roll'), landed)]).toEqual([1, 0]);
+    expect([left(waiting(landed, '2 2'), landed), left(waiting(landed, '2 2'), play(landed, 1, '2 2')!)]).toEqual([1, 0]);
+  });
+
+  it('says so when a move takes a while to get there, and then it is no longer your turn', () => {
+    const moving: Moving = { channel: 2, move: 'e5', ply: 1, thrown: false };
+    const moved = after({ type: 'game', channel: 2, game: play(newGame('chess', [2, 1]), 2, 'e4')! }, { type: 'moving', moving });
+    const says = (state: GroupState) => [isYourTurn(state, state.channels[1]!), isSending(state, 2)];
+    expect(says(moved)).toEqual([true, false]);
+    expect(says(reduce(moved, { type: 'slow', moving }))).toEqual([false, true]);
+    expect(says(unpack(pack(moved)))).toEqual([false, true]); // The app was closed before it got there.
+    expect(says(reduce(unpack(pack(moved)), { type: 'refused', reason: 'No' }))).toEqual([true, false]);
   });
 
   it('removes deleted messages, and the name of someone who left', () => {

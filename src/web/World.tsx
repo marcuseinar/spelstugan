@@ -80,10 +80,10 @@ function arrivingIn({ game, state: { you }, ply, past }: BoardProps): number[] {
 }
 
 export function World(props: BoardProps) {
-  const { game, state, ply, past, onMove, picked = null, onPick } = props;
+  const { game, state, ply, past, onMove, sending = false, picked = null, onPick } = props;
   const rails = railsAt(game, ply);
   const { laid, player, seats } = rails;
-  const choices = new Set(onMove ? choicesIn(rails) : []);
+  const choices = new Set(onMove && !sending ? choicesIn(rails) : []);
   const choosing = isChoosing(rails, onMove);
   const arriving = arrivingIn(props);
 
