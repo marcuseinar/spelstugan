@@ -28,17 +28,20 @@ const holds = (page: Page, screen: { width: number; height: number }): Promise<u
 
 const asksForTwoPages = (page: Page): Promise<unknown> => page.addInitScript(() => localStorage.setItem('settings', '{"pages":true}'));
 
-/** Signs Anna in, and gives her a table of every game. */
+/** Signs Anna in, and gives her a table of every game, with as many friends as it has room for. She has answered a long message at each. */
 const tablesFor = async (context: BrowserContext): Promise<readonly string[]> => {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
   const anna = connect(id, cookie);
   const { invite } = await anna.next('welcome');
-  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  for (const name of ['Bo', 'Carin', 'Christoffer']) await post(`/${id}/join`, { code: invite, name });
   await signIn(context, cookie);
   const tables: string[] = [];
   for (const kind of ['chess', 'climb', 'rails']) {
-    anna.send({ type: 'new-game', kind, against: [2] });
-    tables.push(`/g/${id}/${(await anna.next('channel')).channel.id}`);
+    anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [2] : [2, 3, 4] });
+    const { channel } = await anna.next('channel');
+    anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Nobody can stop me this time. '.repeat(5) });
+    anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Or so I thought', replyTo: (await anna.next('said')).message.id });
+    tables.push(`/g/${id}/${channel.id}`);
   }
   return tables;
 };
@@ -232,6 +235,33 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
   for (const { size, fold } of POSES.filter(({ size }) => size.width > size.height)) {
     await page.setViewportSize(size);
     await expect.poll(() => misplaced(page, fold)).toEqual([]); // The list and a chat.
+  }
+});
+
+/** What has too little room at the table of a phone that lies down. */
+const squeezed = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .world)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
+    const { left, width, height } = chat.getBoundingClientRect();
+    const wrong: string[] = [];
+    if (left < board.getBoundingClientRect().right) wrong.push('the chat under the board');
+    if (width < 200 || height < 200) wrong.push(`a chat of ${width} by ${height}`);
+    if (innerWidth > 900 && game.scrollHeight > game.clientHeight + 1) wrong.push('the end of the game'); // On a closed phone it may scroll, for trips with long names.
+    if (chat.scrollWidth > chat.clientWidth) wrong.push('messages wider than the chat');
+    for (const it of document.querySelectorAll('.offer strong')) if (it.clientHeight > 45) wrong.push(`${it.textContent} on more than two lines`);
+    return wrong;
+  });
+
+test('the chat is beside the board when the phone lies down, open or closed', async ({ page, context }) => {
+  for (const table of await tablesFor(context)) {
+    await page.goto(table);
+    await expect(page.getByText('Or so I thought')).toBeVisible();
+    await page.locator('.stage').evaluate((it) => (it.style.paddingRight = '84px')); // Beside the clock. Only a real phone says so itself.
+    for (const size of [{ width: 678, height: 466 }, { width: 798, height: 542 }, OPEN, { width: 1119, height: 787 }]) {
+      await page.setViewportSize(size); // The second and the last are that real one again.
+      await expect.poll(() => squeezed(page)).toEqual([]);
+    }
+    await expect(page.getByRole('button', { name: 'New table' })).toBeVisible(); // And there the list still is.
   }
 });
 
