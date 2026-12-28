@@ -373,10 +373,17 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 
 /* A game: the board above its chat, or beside it when there is room */
 .table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.talk { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; --pulled: initial; } /* Or every step of a pull would go through all the messages. */
 .no-board { width: max(var(--board), 290px); min-height: var(--board); overflow-y: auto; padding: 20px 28px; display: grid; align-content: safe center; justify-items: center; gap: 12px; text-align: center; }
-/* The board gives way to the chat. */
-.game { --all: calc(100cqh - var(--clocks) - var(--time-up, 0px)); --clocks: 0px; --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all))); flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line); }
+/* The board gives way to the chat. It is as wide as you left it when you pulled the line between them, or else as usual. */
+.game {
+  --all: calc(100cqh - var(--clocks) - var(--time-up, 0px)); --clocks: 0px;
+  --rest: calc(184px + env(safe-area-inset-bottom)); /* The header, the last message and the field. */
+  --usual: min(0.5 * var(--all), max(var(--all) - 290px, 0.36 * var(--all)));
+  --fits: calc(var(--all) - var(--rest) - 79px - var(--more, 0px)); /* With that message still in sight. */
+  --board: min(100cqw, var(--usual));
+  flex: none; display: flex; flex-direction: column; align-items: center; border-bottom: 1px solid var(--line);
+}
 [data-board] { --pale: #e6eadf; --strong: #86a38f; --last: #efe3a6; --last-strong: #c9bc6b; }
 [data-board='blue'] { --pale: #e6ecf1; --strong: #86a2bb; --last: #f0e4a4; --last-strong: #c6bd76; }
 [data-board='wood'] { --pale: #f1e0c3; --strong: #bd8d62; --last: #dfe39a; --last-strong: #a9ad55; }
@@ -661,30 +668,41 @@ p.line { font-size: 15px; }
 .mountain ~ .ring.held { scale: 1.06; background: color-mix(in srgb, var(--face) 40%, transparent); } /* A trail is long enough to see past a finger. */
 
 /* The mountain leaves room for the dice. */
-.game:has(.mountain) { --board: min(100cqw, 0.5 * var(--all), max(var(--all) - 370px, 0.36 * var(--all))); }
+.game:has(.mountain) { --usual: min(0.5 * var(--all), max(var(--all) - 370px, 0.36 * var(--all))); --fits: calc((var(--all) - var(--rest) - 177px - var(--more, 0px)) / 0.953); }
 
 /* The names on the map have to stay readable, so there the chat gives way instead. If even that isn't enough, what's under the map scrolls. */
-.game:has(.map) { --shape: 0.81; --under: 256px; --board: min(100cqw, max((var(--all) - var(--under) - 74px) / var(--shape), 300px)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
-.game:has(.village) { --shape: 0.86; --under: 270px; }
-.game:has(.map) + .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
-.game:has(.map) + .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
+.game:has(.map) { --shape: 0.81; --under: 222px; --least: 300px; --usual: max(var(--fits), var(--least)); --fits: calc((var(--all) - var(--rest) - var(--under) - var(--more, 0px)) / var(--shape)); flex-shrink: 1; min-height: 0; overflow-y: auto; }
+.game:has(.village) { --shape: 0.86; --under: 236px; --least: 350px; }
+.game:has(.map) ~ .talk { min-height: calc(64px + env(safe-area-inset-bottom)); }
+.game:has(.map) ~ .talk:has(.offer) { min-height: calc(136px + env(safe-area-inset-bottom)); }
 @container (max-height: 700px) {
+  .game:has(.world) { --fits: calc((var(--all) - var(--rest) - 182px - var(--more, 0px)) / 0.81); }
   .game > .market.waits, .game > .offered + .kept { display: none; }
   .game > .kept:has(.hand) { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .game > .kept .hand { flex: none; width: 300px; }
   .game > .kept .hand + .trips { flex: none; overflow: visible; }
-  .game:has(.map) + .talk .empty { display: none; }
+  .game:has(.map) ~ .talk .empty { display: none; }
 }
 
-/* On a wide table the map stays larger than on most phones, also when the last message gets its room. */
-@container (min-width: 560px) { .game:has(.map) { --board: min(100cqw, max((var(--all) - var(--under) - 184px) / var(--shape), 330px)); } }
+/* The line between a board and the chat under it. You can grab all of it, and most easily its middle. */
+.divider { display: none; }
+@container (max-width: 759px) and (min-height: 561px) {
+  .game { --board: min(100cqw, var(--pulled, var(--usual)), max(var(--usual), var(--fits))); }
+  .game:has(.time-up) { --more: 54px; }
+  .trying { --more: 46px; }
+  .table:has(aside.offer) .game:not(:has(.map)) { --more: 72px; } /* A hint, until you close it. */
+  .divider { position: relative; z-index: 1; flex: none; height: 20px; margin: -10px 0; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: row-resize; }
+  .divider::before { content: ''; position: absolute; inset: -2px calc(50% - 60px) -14px; }
+  .divider::after { content: ''; position: absolute; top: 7px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 99px; background: var(--edge); box-shadow: -4px 0 var(--page), 4px 0 var(--page); transition: background 0.15s, scale 0.15s var(--glide); }
+  .divider:active::after { background: var(--pine); scale: 1.2; }
+}
 
 /* A phone lying down has no height to share either. An open iPhone Duo is almost square, and with the list there too a chat beside the board felt awkward in the hand, though both would get larger. */
 @container (min-width: 760px) or ((min-width: 500px) and (max-height: 560px)) {
   .table { flex-direction: row; }
   .game { --most: var(--fold, 58cqw); --board: min(var(--most), var(--all) - 154px); max-width: var(--most); border: 0; }
   .game:has(.mountain) { --board: min(var(--most), var(--all) - 200px); }
-  .game:has(.map) { --board: min(var(--most), max((var(--all) - var(--under)) / var(--shape), 330px)); }
+  .game:has(.map) { --board: min(var(--most), max((var(--all) - var(--under) - 34px) / var(--shape), 330px)); }
   .game:has(.time-up) { --time-up: 54px; }
   .game > .kept .trips { flex-wrap: wrap; } /* A mouse can't swipe. */
   .trying { --board: min(var(--most), var(--all) - 190px); }
@@ -713,7 +731,7 @@ p.line { font-size: 15px; }
   .table:has(textarea:focus) { flex-direction: row; }
   .table:has(textarea:focus) .game { --board: min(50cqw, 100cqh - 56px); max-width: none; border: 0; }
   .table:has(textarea:focus) .game:has(.map) { --board: min(50cqw, (100cqh - 56px) / var(--shape)); }
-  .table:has(textarea:focus) .game + .talk { min-height: 0; border-left: 1px solid var(--line); }
+  .table:has(textarea:focus) .game ~ .talk { min-height: 0; border-left: 1px solid var(--line); }
 }
 .composer .icon-button { width: 46px; min-height: 46px; background: var(--pine); color: var(--on-pine); }
 .composer .field { flex: 1; min-width: 0; display: flex; align-items: flex-start; border: 1px solid var(--line); border-radius: 16px; background: var(--field); }
@@ -860,6 +878,7 @@ dialog:has(.demo) { overflow-x: clip; }
     .game { width: var(--fold); }
   }
 }
+:root[data-pages] .divider { display: none; } /* There the fold is the line between them. */
 :root[data-pages='stacked'] {
   dialog { inset: calc(var(--top, 0px) + var(--height, 100%)) 0 auto; margin: 0 auto; translate: 0 calc(-100% - 12px); max-height: calc(min(var(--fold), var(--height, 100%)) - 24px); }
   .demo { --board: min(100vw - 28px, 0.42 * var(--fold)); }
