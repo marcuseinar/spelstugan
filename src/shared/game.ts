@@ -2,8 +2,9 @@ import { chess } from './chess';
 import { climb } from './climb';
 import { rails } from './rails';
 import type { Time } from './time';
+import { village } from './village';
 
-export type Kind = 'chess' | 'climb' | 'rails';
+export type Kind = 'chess' | 'climb' | 'rails' | 'village';
 
 /** A game between members, whichever it is. Playing its moves again gives the board at any moment. */
 export interface Game {
@@ -81,11 +82,11 @@ export interface Rules {
   readonly endings: Readonly<Record<string, string>>;
 }
 
-export const GAMES: Readonly<Record<Kind, Rules>> = { chess, climb, rails };
+export const GAMES: Readonly<Record<Kind, Rules>> = { chess, climb, rails, village };
 export const KINDS = Object.keys(GAMES) as Kind[];
 const ENDINGS: Readonly<Record<string, string>> = { resigned: 'by resignation', left: 'because the other player left', time: 'by the clock' };
 
-const chance: Chance = (sides = 6) => Math.floor(Math.random() * sides) + 1;
+export const chance: Chance = (sides = 6) => Math.floor(Math.random() * sides) + 1;
 
 export function newGame(kind: Kind, players: readonly number[], roll = chance): Game {
   const start = GAMES[kind].deal?.(players.length, roll);

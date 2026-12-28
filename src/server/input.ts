@@ -109,7 +109,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       return kind && isPartyFor(kind, input.against) && time !== null ? { type, kind, against: input.against, time } : null;
     }
     case 'move':
-      return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= 10 ? { type, channel, ply, move } : null;
+      return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= LIMITS.move ? { type, channel, ply, move } : null;
     case 'resign':
     case 'more-time':
     case 'time-out':

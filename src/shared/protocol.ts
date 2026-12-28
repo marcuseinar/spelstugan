@@ -157,7 +157,7 @@ export type GroupEvent =
   | { readonly type: 'device-code'; readonly code: string }
   | { readonly type: 'refused'; readonly reason: string; readonly nonce?: string };
 
-export const LIMITS = { name: 30, groupName: 40, channelName: 30, spot: 20, line: 100, text: 2000, trouble: 200, members: 50, channels: 50, games: 30 } as const;
+export const LIMITS = { name: 30, groupName: 40, channelName: 30, spot: 20, move: 200, line: 100, text: 2000, trouble: 200, members: 50, channels: 50, games: 30 } as const;
 
 /** Why a live socket was closed for good. Anything else is worth reconnecting for. */
 export const CLOSED = { notSignedIn: 4401, noGroup: 4404, left: 4410, removed: 4411 } as const;

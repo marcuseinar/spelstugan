@@ -1,8 +1,9 @@
 import { positionAfter } from '../shared/chess';
 import { climbAt, pairingsFor } from '../shared/climb';
 import type { Game, Kind } from '../shared/game';
-import { turnOf } from '../shared/game';
+import { chance, turnOf } from '../shared/game';
 import { choicesIn, railsAt } from '../shared/rails';
+import { turnByChance, villageAt } from '../shared/village';
 import { TRACKS } from '../shared/world';
 import type { Entry } from './group';
 import { Group as RealGroup } from './group';
@@ -40,6 +41,7 @@ const CHOICES: Readonly<Record<Kind, (game: Game) => readonly string[]>> = {
     const long = choices.filter((choice) => choice.startsWith('lay') && (spacesOf(choice) > 2 || pieces < 6 || cards > 9));
     return long.length > 0 ? long : choices.filter((choice) => !choice.startsWith('lay'));
   },
+  village: (game) => [turnByChance(villageAt(game, game.moves.length), chance)],
 };
 
 export class Group extends RealGroup {
