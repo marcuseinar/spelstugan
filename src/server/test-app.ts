@@ -6,7 +6,6 @@ import { choicesIn, railsAt } from '../shared/rails';
 import { TRACKS } from '../shared/world';
 import type { Entry } from './group';
 import { Group as RealGroup } from './group';
-import { groupWith } from './groups';
 import type { Env } from './index';
 import app from './index';
 
@@ -15,15 +14,7 @@ import app from './index';
  * everything: your own group hears what goes wrong, and it has two friends in it who play by themselves.
  */
 export default {
-  async fetch(request, env, ctx) {
-    const { origin, pathname } = new URL(request.url);
-    if (pathname === '/api/screen') {
-      // The numbers of the screen, see readings.ts. Goes before this ships.
-      const notes = groupWith(env, 'screen') as unknown as { note(text: string): Promise<void>; notes(): Promise<string> };
-      if (request.method !== 'POST') return new Response(await notes.notes());
-      if (request.headers.get('origin') === origin) await notes.note((await request.text()).slice(0, 50_000));
-      return new Response('Thanks');
-    }
+  fetch(request, env, ctx) {
     const [, yours] = /__Host-login-([a-z0-9]{12})=/.exec(request.headers.get('cookie') ?? '') ?? [];
     return app.fetch(request, { ...env, REPORTS: yours }, ctx);
   },
@@ -52,14 +43,6 @@ const CHOICES: Readonly<Record<Kind, (game: Game) => readonly string[]>> = {
 };
 
 export class Group extends RealGroup {
-  note(text: string): void {
-    this.ctx.storage.kv.put(`screen:${Date.now()}:${Math.random()}`, text);
-  }
-
-  notes(): string {
-    return [...this.ctx.storage.kv.list<string>({ prefix: 'screen:' })].map(([at, text]) => `## ${at}\n${text}`).join('\n\n');
-  }
-
   override async create(groupName: string, memberName: string): Promise<Entry> {
     const entry = await super.create(groupName, memberName);
     if ('refused' in entry) return entry;
