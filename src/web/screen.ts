@@ -34,10 +34,10 @@ export function startFillingScreen(): void {
     look();
     width = innerWidth;
     // In landscape the clock is beside the page or gone, but iOS can still keep its strip above the page, 47 to 82 pixels high.
-    const strip = (Math.max(innerHeight, whole.offsetHeight) - page.clientHeight) * seen.scale;
-    // On an open Duo all of these numbers can be wrong. But it is 951 by 669, so a page can't be wider than that for its height.
-    const shape = innerWidth / page.clientHeight;
-    const cut = page.dataset.pages === 'beside' ? shape > 1.45 && shape < 1.7 : innerWidth > innerHeight && strip > 40 && strip < 100;
+    // It doesn't always say so, but then the page is a little too wide for its height. (With a keyboard it is far too wide.)
+    // The two screens of a Duo have nearly the same shape, so it doesn't matter that it only tells the size of the outer one.
+    const excess = (innerWidth / page.clientHeight) * (Math.min(screen.width, screen.height) / Math.max(screen.width, screen.height));
+    const cut = onPhone && innerWidth > innerHeight && excess > 1.01 && excess < 1.25;
     if ((cut || seen.height < 1) && onIPhone && inApp && !isWriting() && asked < 5) askForWholeScreen();
   };
   const later = (): void => {

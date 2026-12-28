@@ -84,22 +84,30 @@ test('the app asks for a strip that is missing above it, but not forever', async
   }
 });
 
-test('the app gets that strip back from a phone that keeps quiet about it, and is slow to listen', async ({ page }) => {
-  await page.exposeFunction('giveBack', () => page.setViewportSize(OPEN));
-  await page.setViewportSize({ width: 669, height: 869 });
-  await page.evaluate(() => {
-    const [viewport, edges] = [document.querySelector<HTMLMetaElement>('meta[name=viewport]')!, document.querySelector<HTMLElement>('#screen')!];
-    edges.style.paddingBottom = '34px';
-    const listen = (): void => {
-      const clear = edges.style.paddingBottom === '0px';
-      if (viewport.content.includes('viewport-fit=auto')) edges.style.paddingBottom = '0px';
-      else if (clear) (window as unknown as { giveBack(): void }).giveBack();
-    };
-    setTimeout(() => setInterval(listen, 300), 2000); // Not while you turn it.
+for (const [name, phone, upright, turned, strip] of [
+  ['an open Duo', CLOSED, { width: 669, height: 869 }, OPEN, 82],
+  ['a Duo with the clock beside the page', CLOSED, { width: 669, height: 869 }, { width: 867, height: 669 }, 82],
+  ['an ordinary iPhone', { width: 393, height: 852 }, { width: 393, height: 793 }, { width: 852, height: 393 }, 59],
+] as const) {
+  test(`the app gets that strip back from ${name}, which keeps quiet about it and is slow to listen`, async ({ page }) => {
+    await holds(page, phone);
+    await page.reload();
+    await page.exposeFunction('giveBack', () => page.setViewportSize(turned));
+    await page.setViewportSize(upright);
+    await page.evaluate(() => {
+      const [viewport, edges] = [document.querySelector<HTMLMetaElement>('meta[name=viewport]')!, document.querySelector<HTMLElement>('#screen')!];
+      edges.style.paddingBottom = '34px';
+      const listen = (): void => {
+        const clear = edges.style.paddingBottom === '0px';
+        if (viewport.content.includes('viewport-fit=auto')) edges.style.paddingBottom = '0px';
+        else if (clear) (window as unknown as { giveBack(): void }).giveBack();
+      };
+      setTimeout(() => setInterval(listen, 300), 2000); // Not while you turn it.
+    });
+    await page.setViewportSize({ width: turned.width, height: turned.height - strip });
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBe(turned.height);
   });
-  await page.setViewportSize({ width: 951, height: 587 });
-  await takes(page, 0, 669);
-});
+}
 
 /** What is not on the page where it belongs, and what you press that lies on the fold. */
 const misplaced = (page: Page, fold: number): Promise<string[]> =>
