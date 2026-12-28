@@ -276,6 +276,44 @@ test('a phone that lies down shows the board, all you need to play, and what was
   }
 });
 
+test('you can pull the line between a board and its chat, and every game keeps it where you left it', async ({ page, context }) => {
+  const [line, last] = [page.getByRole('slider', { name: 'Size of the chat' }), page.getByText('Or so I thought')];
+  const height = (): Promise<number> => page.locator('.scroller').evaluate((it) => it.offsetHeight);
+  const pull = async (by: number): Promise<void> => {
+    const { x, y, width } = (await line.boundingBox())!;
+    const [middle, top] = [x + width / 2, y + 10];
+    await page.mouse.move(middle, top);
+    await page.mouse.down();
+    await page.mouse.move(middle, top + by, { steps: 4 });
+    await page.mouse.up();
+  };
+  await page.addInitScript(() => ['known:chess', 'known:climb', 'known:rails', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
+  const left: [table: string, size: typeof OPEN, height: number][] = [];
+  for (const table of await tablesFor(context)) {
+    await page.goto(table);
+    await expect(last).toBeVisible();
+    for (const size of [CLOSED, { width: 787, height: 1022 }, { width: 1119, height: 787 }]) {
+      await page.setViewportSize(size);
+      await expect(page.locator('.table')).not.toHaveAttribute('style', /pulled: \d/); // This way of holding it has a line of its own.
+      const usual = await height();
+      await pull(-80);
+      expect(Math.abs((await height()) - usual - 80)).toBeLessThan(3);
+      await pull(900);
+      await expect(last).toBeInViewport({ ratio: 1 });
+      expect(await page.locator('.game').evaluate((it) => it.scrollHeight - it.clientHeight)).toBeLessThan(2);
+      await pull(-50);
+      left.push([table, size, await height()]);
+    }
+    await page.setViewportSize({ width: 678, height: 466 });
+    await expect(line).toBeHidden(); // The chat is beside the board.
+  }
+  for (const [table, size, was] of left) {
+    if (!page.url().endsWith(table)) await page.goto(table);
+    await page.setViewportSize(size);
+    await expect.poll(height).toBe(was);
+  }
+});
+
 for (const pages of [false, true]) {
   test(`the board stays large while you write, with ${pages ? 'two pages' : 'the list beside it'}`, async ({ page, context }) => {
     const tables = await tablesFor(context);

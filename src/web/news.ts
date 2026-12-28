@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'divider',
+    day: '2026-12-28',
+    icon: 'pull',
+    headline: 'Choose how much chat you see',
+    text: [
+      'At a table on your phone, there is a small handle between the board and the chat. Pull it up to read more, or down for a larger board. The last message stays in sight.',
+      'Each game remembers where you left it. On an iPhone Duo, so does each way you hold the phone.',
+    ],
+    picture: 'The same table twice. On one phone the chess board is as wide as the screen and there is one message under it. On the other a finger has pulled the chat up, and there are four.',
+  },
+  {
     id: 'book',
     day: '2026-12-28',
     icon: 'rules',
