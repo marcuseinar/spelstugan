@@ -163,6 +163,20 @@ describe('what a phone shows', () => {
     expect(spots(now(first), point('e5', 1), point('e4', 0, 3), now({ ...first, dice: [1, 2, 3, 4] }))).toHaveLength(2); // A throw of the dice is no move.
   });
 
+  it('lets go of every moment in a game when there is a rematch, but not of the chat', () => {
+    const first = play(newGame('chess', [2, 1]), 2, 'e4')!;
+    const comment: GroupEvent = { type: 'history', channel: 2, more: false, messages: [{ ...message(1), channel: 2, ply: 1, about: 1, spot: 'e4', line: ['e5'] }] };
+    const point: GroupEvent = { type: 'pointing', channel: 2, member: 2, ply: 1, spot: 'e5' };
+    const before = after({ type: 'game', channel: 2, game: first }, comment, point);
+    const rematch = { ...newGame('chess', [1, 2]), round: 1 };
+    const came: GroupEvent = { ...welcome, channels: [{ id: 2, name: '', unread: 0, read: 0, game: rematch, last: null }] };
+    for (const event of [{ type: 'game', channel: 2, game: rematch } as const, came]) { // Also when it began while the phone was away.
+      const state = reduce(before, event);
+      expect(state.threads[2]?.messages).toEqual([{ ...message(1), channel: 2 }]);
+      expect([state.pointing, reduce(state, point).pointing]).toEqual([[], []]);
+    }
+  });
+
   it('opens with the latest it saw and what you had not sent yet, but no sign-in code', () => {
     const many = Array.from({ length: 60 }, (_, index) => index + 1);
     const state = after(page(many), { type: 'device-code', code: 'secret' }, { type: 'saying', pending: { channel: 1, text: 'Hi', nonce: 'x', replyTo: null, about: null, spot: null, line: null } });

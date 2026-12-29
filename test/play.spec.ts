@@ -44,10 +44,10 @@ function complaintsOf(...phones: Page[]): readonly string[] {
   return errors;
 }
 
-async function giveUp(page: Page): Promise<void> {
+async function giveUp(page: Page, name = 'Give up'): Promise<void> {
   await tap(page, 'More');
-  await page.getByRole('menuitem', { name: 'Give up' }).tap();
-  await page.getByRole('dialog').getByRole('button', { name: 'Give up' }).tap();
+  await page.getByRole('menuitem', { name }).tap();
+  await page.getByRole('dialog').getByRole('button', { name }).tap();
 }
 
 /** Nobody falls on the first roll of the first turns: every trail is still free. */
@@ -127,6 +127,36 @@ test('two friends meet, and play chess and Toppstugan', async ({ page: anna, bro
   await reads(black, /(Anna|Bo)'s idea/);
   await expect(black.locator('[data-place=e4] .piece')).toBeVisible();
   await tap(black, 'Done');
+
+  // A rematch at the same table: the chat stays, and the game before it can still be looked at.
+  await tap(white, 'Rematch');
+  await reads(white, /Waiting for (Anna|Bo)/);
+  await reads(black, /(Anna|Bo) wants a rematch/);
+  await field.fill('Here we go');
+  await tap(black, 'Rematch');
+  await reads(black, 'Your turn'); // The other one begins now.
+  await expect(field).toHaveValue('Here we go');
+  await reads(white, 'Too quick');
+  await tap(white, /won by checkmate/);
+  await reads(white, 'What if');
+  await tap(white, 'To the rematch');
+  await reads(white, /(Anna|Bo) to move/);
+
+  // With auto rematch on for both, giving up leads straight to the next.
+  for (const phone of [black, white]) {
+    await tap(phone, 'More');
+    await phone.getByRole('menuitemcheckbox', { name: 'Auto rematch' }).tap();
+    await expect(phone.getByRole('menuitemcheckbox', { name: 'Auto rematch' })).toBeChecked();
+    await phone.keyboard.press('Escape');
+  }
+  await giveUp(black, 'Resign');
+  await reads(white, 'Your turn');
+  await expect(white.getByRole('button', { name: 'You won by resignation' })).toBeVisible();
+  await tap(white, 'More');
+  await white.getByRole('menuitemcheckbox', { name: 'Auto rematch' }).tap(); // Off again, so that it ends here.
+  await white.keyboard.press('Escape');
+  await giveUp(white, 'Resign');
+  await reads(white, /(Anna|Bo) wants a rematch/);
 
   await tap(bo, 'Back');
   await startTable(bo, 'Toppstugan', 'Anna', 'No time limit', '5 min', 'Strict');

@@ -110,6 +110,29 @@ describe('the pretend friends in a test app', () => {
     expect(await wait()).toBe(false);
   });
 
+  it('want a rematch when you do, and have it by themselves once you have', async () => {
+    const { cia, start, wait } = await ciasGroup();
+    const { channel } = await start('chess', [BO]);
+    const send = async (command: Parameters<typeof cia.send>[0]) => {
+      cia.send(command);
+      return (await cia.next('game')).game;
+    };
+    await send({ type: 'resign', channel });
+    expect((await send({ type: 'rematch', channel })).wants).toEqual([CIA]);
+    expect(await wait()).toBe(true);
+    let game = (await cia.next('game')).game;
+    while (game.ended) ({ game } = await cia.next('game'));
+    expect(game.round).toBe(1);
+    await send({ type: 'auto-rematch', channel, on: true });
+    while (!game.auto?.includes(BO)) {
+      await wait();
+      ({ game } = await cia.next('game'));
+    }
+    game = await send({ type: 'resign', channel });
+    while (game.ended) ({ game } = await cia.next('game'));
+    expect(game.round).toBe(2);
+  });
+
   it('are gone with the last person', async () => {
     const { id, cia, cookie, start, wait } = await ciasGroup();
     await start('climb', [ANNA, BO]);

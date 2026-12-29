@@ -59,7 +59,7 @@ function useAsked<T>(): [T | null, (asked: T | null) => void] {
 export function useStartGame(live: LiveGroup, state: GroupState, opened: () => void = () => {}): (kind: Kind, against: readonly number[], time?: Time) => void {
   const [asked, setAsked] = useAsked<{ kind: Kind; against: readonly number[]; after: number }>();
   const isIt = (game: Game | null): boolean =>
-    game?.kind === asked?.kind && game?.players.length === asked!.against.length + 1 && [state.you, ...asked!.against].every((member) => isPlayer(game!, member));
+    game?.kind === asked?.kind && !game?.ended && game?.players.length === asked!.against.length + 1 && [state.you, ...asked!.against].every((member) => isPlayer(game!, member));
   const made = asked && state.channels.find(({ id, game }) => id > asked.after && game && isIt(game));
   useEffect(() => {
     if (!made) return;

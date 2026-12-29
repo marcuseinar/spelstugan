@@ -1,10 +1,9 @@
 import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
-import { canTry, GAMES, howItEnded, isPlayer, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import { canTry, GAMES, howItEnded, isPlayer, keenOf, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import { aboutPick, Board, Controls, Edge, questionIn } from './Board';
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
-import { useStartGame } from './dialogs';
 import { HowToDialog } from './HowTo';
 import { hasSettings, SettingsDialog } from './SettingsDialog';
 import { useSettings } from './settings';
@@ -15,7 +14,9 @@ import { Pointing } from './Pointing';
 import { useShow } from './show';
 import { playLanding } from './sound';
 import type { GroupState } from './state';
-import { memberWith, nameFor } from './state';
+import { askingYou, memberWith, nameFor, roundAt } from './state';
+import { go } from './route';
+import { listOf } from '../shared/words';
 import { Dialog, Icon, IconButton, useArrows } from './ui';
 
 /** An earlier moment in a game, as how many moves had been played. */
@@ -55,7 +56,6 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const [tried, setTried] = useState<Tried | null>(null);
   const [pick, setPick] = useState<{ readonly what: string; readonly at: number | null } | null>(null);
   const { asks } = useSettings();
-  const startGame = useStartGame(live, state);
   const opponents = opponentsOf(game, state.you);
   const left = stillIn(game).filter((id) => id !== state.you);
   const { givingUp } = GAMES[game.kind];
@@ -119,6 +119,9 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     onPick: (what: string | null) => setPick(what === null ? null : { what, at: moment }),
   };
   const about = !slow && aboutPick(board);
+  const plays = isPlayer(game, state.you) && game.next === undefined && opponents.every((id) => memberWith(state, id)?.name);
+  const keen = keenOf(game);
+  const isOver = then === null && !beat && game.ended !== null;
   const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
   return (
     <section className="game" aria-label="Game">
@@ -146,13 +149,15 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
             {then ? momentOf(state, game, ply) : slow ? 'Sending your move' : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
             {then === null && remark !== null && `${yours ? '' : ' ·'} ${remark}`}
             {toDo && <span className="quiet">{toDo}</span>}
+            {isOver && plays && keen.length > 0 && <span className="quiet">{keen.includes(state.you) ? `Rematch? Waiting for ${listOf(opponents.filter((id) => !keen.includes(id)).map((id) => nameFor(state, id)))}` : rematchAskedBy(state, game)}</span>}
             {then === null && !beat && !slow && <TimeLeft state={state} game={game} />}
           </p>
           {show.behind && <button type="button" className="small go-on" onClick={show.skip}>Skip</button>}
           {then && <button type="button" className={yours && !sending ? 'small go-on your-move' : 'small go-on'} onClick={() => onLook(null)}>{yours && !sending ? 'Make your move' : 'Back to now'}</button>}
-          {then === null && !beat && isPlayer(game, state.you) && game.ended && opponents.every((id) => memberWith(state, id)?.name) && <button type="button" className="small" onClick={() => startGame(game.kind, opponents, game.time)}>Play again</button>}
+          {isOver && plays && !keen.includes(state.you) && <button type="button" className={keen.length > 0 ? 'small go-on' : 'small'} onClick={() => live.send({ type: 'rematch', channel })}>Rematch</button>}
+          {isOver && state.channels.some(({ id }) => id === game.next) && <button type="button" className="small" onClick={() => go(`/g/${live.id}/${game.next}`)}>To the rematch</button>}
           {then === null && !beat && plan && <button type="button" className="small" onClick={() => onTry({ ...plan, at: 0, by: null })}>Your plan</button>}
-          {then === null && !show.behind && <GameMenu onTry={canTry(game) && !isAhead ? () => tryMoves() : null} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={hasSettings(game.kind) ? () => setChoosing(true) : null} onGiveUp={() => setResigning(true)} />}
+          {then === null && !show.behind && <GameMenu onTry={canTry(game) && !isAhead ? () => tryMoves() : null} auto={plays ? (game.auto ?? []).includes(state.you) : null} onAuto={(on) => live.send({ type: 'auto-rematch', channel, on })} givingUp={stillIn(game).includes(state.you) && !game.ended ? givingUp : null} onLearn={() => setLearning(true)} onChoose={hasSettings(game.kind) ? () => setChoosing(true) : null} onGiveUp={() => setResigning(true)} />}
         </div>
       )}
       <Clocks state={state} game={game} />
@@ -167,7 +172,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
             type="button"
             className="danger"
             onClick={() => {
-              live.send({ type: 'resign', channel });
+              live.send({ type: 'resign', channel, round: roundAt(game) });
               setResigning(false);
             }}
           >
@@ -180,7 +185,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
 }
 
 /** What you seldom need in a game. */
-function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; givingUp: string | null; onLearn: () => void; onChoose: (() => void) | null; onGiveUp: () => void }) {
+function GameMenu({ onTry, auto, onAuto, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; auto: boolean | null; onAuto: (on: boolean) => void; givingUp: string | null; onLearn: () => void; onChoose: (() => void) | null; onGiveUp: () => void }) {
   return (
     <Menu.Root>
       <Menu.Trigger className="icon-button" aria-label="More"><Icon of="more" /></Menu.Trigger>
@@ -191,6 +196,7 @@ function GameMenu({ onTry, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (()
             {onTry && <Menu.Item className="choice" onClick={onTry}><Icon of="branch" />Try moves</Menu.Item>}
             <Menu.Item className="choice" onClick={onLearn}><Icon of="rules" />How to play</Menu.Item>
             {onChoose && <Menu.Item className="choice" onClick={onChoose}><Icon of="settings" />Settings</Menu.Item>}
+            {auto !== null && <Menu.CheckboxItem className="choice" checked={auto} onCheckedChange={onAuto}><Icon of="again" /><span className="grow">Auto rematch</span><Menu.CheckboxItemIndicator className="ticked"><Icon of="check" /></Menu.CheckboxItemIndicator></Menu.CheckboxItem>}
             {givingUp !== null && <Menu.Item className="choice bad" onClick={onGiveUp}><Icon of="leave" />{givingUp}</Menu.Item>}
           </Menu.Popup>
         </Menu.Positioner>
@@ -223,6 +229,12 @@ export function whatHappened(state: GroupState, game: Game, ply: number): string
 
 /** Whether its name is all there is to say about a move: "played Nf3", but not "fell" or "took a red card". */
 const hasName = (game: Game, ply: number): boolean => wordsFor(game, ply - 1).split(' ').slice(1).join(' ') === nameOf(game, ply - 1);
+
+/** "Bo wants a rematch", or null when nobody waits for you to say yes. */
+export function rematchAskedBy(state: GroupState, game: Game): string | null {
+  const asking = askingYou(state, game);
+  return asking.length === 0 ? null : `${listOf(asking.map((id) => nameFor(state, id)))} ${asking.length === 1 ? 'wants' : 'want'} a rematch`;
+}
 
 export function resultOf(state: GroupState, game: Game): string {
   const { ended } = game;

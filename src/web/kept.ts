@@ -73,17 +73,25 @@ export const recallShown = (group: string, channel: number): number => byChannel
 export const keepShown = (group: string, channel: number, ply: number): void => keepFor(SHOWN + group, channel, ply);
 
 /** The moves you last tried in a game, for as long as it goes the way you thought. Nobody else gets them. */
-export const recallPlan = (group: string, channel: number): Line | null => byChannel<Line>(PLANS + group)[channel] ?? null;
-export const keepPlan = (group: string, channel: number, { ply, moves }: Line): void => keepFor(PLANS + group, channel, { ply, moves });
+export const recallPlan = (group: string, channel: number, round: number): Line | null => {
+  const plan = byChannel<Line & { round?: number }>(PLANS + group)[channel];
+  return plan && (plan.round ?? 0) === round ? plan : null;
+};
+export const keepPlan = (group: string, channel: number, round: number, { ply, moves }: Line): void => keepFor(PLANS + group, channel, { ply, moves, round });
 
 /** A message you haven't sent yet, with what it answers and what it is about. */
 export interface Draft {
   readonly text: string;
   readonly replyTo: Quote | null;
   readonly about: About | null;
+  /** Which game at the table that is a moment in. */
+  readonly round?: number;
 }
 const NO_DRAFT: Draft = { text: '', replyTo: null, about: null };
-export const recallDraft = (group: string, channel: number): Draft => byChannel<Draft>(DRAFTS + group)[channel] ?? NO_DRAFT;
+export const recallDraft = (group: string, channel: number, round = 0): Draft => {
+  const draft = byChannel<Draft>(DRAFTS + group)[channel] ?? NO_DRAFT;
+  return (draft.round ?? 0) === round ? draft : { ...draft, about: null };
+};
 /** Without a word it is no message yet, and then nothing is kept. */
 export const keepDraft = (group: string, channel: number, draft: Draft): void => keepFor(DRAFTS + group, channel, oneLine(draft.text) === '' ? undefined : draft);
 

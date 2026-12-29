@@ -1,8 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Game } from '../shared/game';
-import { GAMES, giveUp, howItEnded, isPlayer, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
+import type { Game, Kind } from '../shared/game';
+import { GAMES, giveUp, howItEnded, isPlayer, keenOf, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
+import type { Time } from '../shared/time';
 import { inWords, isLate, isStrict, remindAt, tick, upAt, withMoreTime, withTime } from '../shared/time';
 import type { Trouble } from '../shared/trouble';
 import { listOf } from '../shared/words';
@@ -22,6 +23,7 @@ const BURST = { messages: 15, within: 10_000 };
 const IN_A_ROW = 5 * 60_000; // of messages this close together, only the first makes a sound
 const MOST_TROUBLE = 20; // reports a day. Anyone could send them, and by then we know.
 const OUR_FACE = '/icon-180.png';
+const FULL = 'Finish a few games first.';
 const MOST_TOLD = 200; // characters of a message: a notification shows little more, and can hold 4 kB
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped, not even after its delivery was undone. */
@@ -58,6 +60,9 @@ const MIGRATIONS = [
   `ALTER TABLE messages ADD COLUMN spot TEXT;`,
   `CREATE TABLE pictures (member INTEGER PRIMARY KEY, address TEXT NOT NULL, jpeg BLOB NOT NULL);`,
   `ALTER TABLE messages ADD COLUMN line TEXT;`,
+  // Messages stay at their table when it plays a rematch. This is the channel that the game they were written in moved to.
+  `ALTER TABLE messages ADD COLUMN past INTEGER;
+   CREATE INDEX messages_by_past ON messages (past, id) WHERE past IS NOT NULL;`,
 ];
 
 /** What a table is called while this version can't follow its game. Its chat goes on. */
@@ -264,7 +269,11 @@ export class Group extends DurableObject<Env> {
       case 'move':
         return this.move(command, member, socket);
       case 'resign':
+        if (command.round !== undefined && command.round !== (this.games().get(command.channel)?.round ?? 0)) return;
         return this.endGame(command.channel, member, 'resigned');
+      case 'rematch':
+      case 'auto-rematch':
+        return this.wantRematch(command, member, socket);
       case 'more-time':
       case 'time-out':
         return this.decide(command, member);
@@ -308,7 +317,7 @@ export class Group extends DurableObject<Env> {
     const { id } = this.sql
       .exec<{ id: number }>(
         `INSERT INTO messages (channel, member, text, at, nonce, ply, about, spot, line, reply)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND channel = ?)) RETURNING id`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT id FROM messages WHERE id = ? AND ? IN (channel, past))) RETURNING id`,
         channel, member, text, Date.now(), nonce, played, move, mark, tried && JSON.stringify(tried), replyTo ?? null, channel,
       )
       .one();
@@ -331,22 +340,28 @@ export class Group extends DurableObject<Env> {
   }
 
   private showReactions(id: number): void {
-    for (const { channel, reactions } of this.messages('m.id = ?', id)) this.broadcast({ type: 'reacted', channel, message: id, reactions });
+    const [{ reactions }, where] = [this.messages('m.id = ?', id)[0]!, this.sql.exec<Place>('SELECT channel, past FROM messages WHERE id = ?', id).one()];
+    for (const channel of channelsOf(where)) this.broadcast({ type: 'reacted', channel, message: id, reactions });
   }
 
-  /** Messages as everyone sees them: with what they answer and the reactions to them. */
   private messages(where: string, ...values: SqlStorageValue[]): Message[] {
+    return this.messagesIn(null, where, ...values);
+  }
+
+  /** Messages as everyone sees them: with what they answer and the reactions to them. Those from before a rematch have their moments only in the channel where that game is. */
+  private messagesIn(channel: number | null, where: string, ...values: SqlStorageValue[]): Message[] {
     return this.sql
       .exec<Row>(
-        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, m.spot, m.line, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
+        `SELECT m.id, m.channel, m.member, m.text, m.at, m.ply, m.about, m.spot, m.line, m.past, r.id AS quoted, r.member AS quotedMember, substr(r.text, 1, 120) AS quotedText,
            (SELECT json_group_array(json_object('member', member, 'emoji', emoji)) FROM reactions WHERE message = m.id) AS reactions
          FROM messages m LEFT JOIN messages r ON r.id = m.reply WHERE ${where}`,
         ...values,
       )
       .toArray()
-      .map(({ line, quoted, quotedMember, quotedText, reactions, ...message }) => ({
+      .map(({ line, past, quoted, quotedMember, quotedText, reactions, ...message }) => ({
         ...message,
-        line: line === null ? null : (JSON.parse(line) as string[]),
+        ...(past !== null && (past === channel ? { channel } : { ply: null, about: null, spot: null })),
+        line: line === null || (past !== null && past !== channel) ? null : (JSON.parse(line) as string[]),
         replyTo: quoted === null ? null : { id: quoted, member: quotedMember!, text: quotedText! },
         reactions: JSON.parse(reactions) as Reaction[],
       }));
@@ -354,15 +369,15 @@ export class Group extends DurableObject<Env> {
 
   private delete(id: number, member: number): void {
     const [gone] = this.sql
-      .exec<{ channel: number }>('DELETE FROM messages WHERE id = ? AND member = ? RETURNING channel', id, member)
+      .exec<Place>('DELETE FROM messages WHERE id = ? AND member = ? RETURNING channel, past', id, member)
       .toArray();
     if (!gone) return;
     this.sql.exec('DELETE FROM reactions WHERE message = ?', id);
-    this.broadcast({ type: 'deleted', channel: gone.channel, member, messages: [id], last: this.lastIn(gone.channel) });
+    for (const channel of channelsOf(gone)) this.broadcast({ type: 'deleted', channel, member, messages: [id], last: this.lastIn(channel) });
   }
 
   private history(channel: number, before?: number): GroupEvent {
-    const rows = this.messages('m.channel = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?', channel, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1);
+    const rows = this.messagesIn(channel, '(m.channel = ? OR m.past = ?) AND m.id < ? ORDER BY m.id DESC LIMIT ?', channel, channel, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1);
     const page = { type: 'history', channel, messages: rows.slice(0, PAGE).reverse(), more: rows.length > PAGE } as const;
     return before === undefined ? page : { ...page, before };
   }
@@ -392,18 +407,56 @@ export class Group extends DurableObject<Env> {
     const refuse = (reason: string): void => this.send(socket, { type: 'refused', reason });
     if (against.includes(member)) return refuse('Pick someone else to play against.');
     if (!against.every((other) => this.isIn(other))) return refuse('They are no longer here.');
-    const running = [...this.games().values()].filter((game) => !game.ended).length;
-    if (running >= LIMITS.games) return refuse('Finish a few games first.');
+    if (this.isFull()) return refuse(FULL);
 
-    const players = shuffled([...against, member]);
-    // An app that was opened before games listed their players looks for white and black.
-    const [now, plain] = [Date.now(), newGame(kind, players)];
-    const game = { ...(time ? withTime(plain, time, now) : plain), white: players[0], black: players[1], at: now };
+    const game = begin(kind, shuffled([...against, member]), time);
+    this.callToMove(this.addTable(game), game);
+    if (time) this.setClock();
+  }
+
+  private isFull(): boolean {
+    return [...this.games().values()].filter((game) => !game.ended).length >= LIMITS.games;
+  }
+
+  private addTable(game: Game): number {
     const { id } = this.sql.exec<{ id: number }>("INSERT INTO channels (name) VALUES ('') RETURNING id").one();
     this.sql.exec('INSERT INTO games (channel, game) VALUES (?, ?)', id, JSON.stringify(game));
     this.broadcast({ type: 'channel', channel: { id, name: '', unread: 0, read: 0, game, last: null } });
-    this.callToMove(id, game);
-    if (time) this.setClock();
+    return id;
+  }
+
+  protected wantRematch(command: Extract<Command, { type: 'rematch' | 'auto-rematch' }>, member: number, socket?: WebSocket): void {
+    const { channel } = command;
+    const game = this.games().get(channel);
+    if (!game || !isPlayer(game, member) || game.next !== undefined) return;
+    const others = (those: readonly number[] = []): number[] => those.filter((one) => one !== member);
+    let next: Game;
+    if (command.type === 'auto-rematch') next = { ...game, auto: [...others(game.auto), ...(command.on ? [member] : [])] };
+    else if (!game.ended) return;
+    else if (this.isFull()) return socket && this.send(socket, { type: 'refused', reason: FULL });
+    else next = { ...game, wants: [...others(game.wants), member] };
+
+    this.save(channel, next, game.at);
+    if (!game.ended || keenOf(game).includes(member) || !keenOf(next).includes(member)) return;
+    const rematch = this.rematch(channel, next);
+    if (rematch) return this.callToMove(channel, rematch, 'The rematch has begun');
+    for (const other of next.players) {
+      if (!keenOf(next).includes(other)) this.tell(other, channel, { title: `${this.nameOf(member)} wants a rematch`, body: `${GAMES[game.kind].title} · ${this.about().name}` });
+    }
+  }
+
+  /**
+   * Begins another game if everyone wants it. The table goes on where it is, with all that was said there,
+   * and the game that is over moves to a channel of its own, where it can still be looked at.
+   */
+  private rematch(channel: number, game: Game): Game | null {
+    const { players, auto, wants: _, ...over } = game;
+    if (keenOf(game).length < players.length || !players.every((player) => this.isIn(player)) || this.isFull()) return null;
+    const past = this.addTable({ ...over, players, next: channel });
+    this.sql.exec('UPDATE messages SET past = ? WHERE channel = ? AND past IS NULL', past, channel);
+    const next = { ...begin(game.kind, [...players.slice(1), players[0]!], game.time), round: (game.round ?? 0) + 1, ...(auto && { auto }) }; // Someone else begins.
+    this.save(channel, next);
+    return next;
   }
 
   private move({ channel, ply, move }: Extract<Command, { type: 'move' }>, member: number, socket: WebSocket): void {
@@ -417,8 +470,8 @@ export class Group extends DurableObject<Env> {
   protected playFor(member: number, channel: number, game: Game, move: string): boolean {
     const next = play(game, member, move);
     if (!next) return false;
-    this.save(channel, tick(game, next, Date.now()));
-    if (next.ended) this.tellResult(channel, next);
+    const saved = this.save(channel, tick(game, next, Date.now()));
+    if (saved.ended) this.finish(channel, saved);
     else if (turnOf(next) !== member) this.callToMove(channel, next);
     return true;
   }
@@ -427,10 +480,14 @@ export class Group extends DurableObject<Env> {
     const game = this.games().get(channel);
     const next = game && giveUp(game, member, how);
     if (!next) return;
-    this.save(channel, tick(game, next, Date.now()));
-    if (next.ended) return this.tellResult(channel, next);
+    const saved = this.save(channel, tick(game, next, Date.now()));
+    if (saved.ended) return this.finish(channel, saved, how !== 'left'); // Whoever leaves is still here for a moment, but not for another game.
     if (how === 'time') this.tell(member, channel, { title: 'Your time is up', body: `${this.namesOf(stillIn(next))} play on · ${this.about().name}` });
     if (turnOf(next) !== turnOf(game)) this.callToMove(channel, next, `${this.nameOf(member)} ${GONE[how]}`);
+  }
+
+  private finish(channel: number, game: Game, mayGoOn = true): void {
+    this.tellResult(channel, game, mayGoOn ? this.rematch(channel, game) : null);
   }
 
   /** Someone's time is up, and one of those who wait says what happens. Whoever is late may have moved just before that, and then nothing does. */
@@ -492,11 +549,12 @@ export class Group extends DurableObject<Env> {
     return new Map(games.filter(([, game]) => makesSense(game)));
   }
 
-  private save(channel: number, changed: Game): void {
-    const game = { ...changed, at: Date.now() };
+  private save(channel: number, changed: Game, at = Date.now()): Game {
+    const game = { ...changed, at };
     this.sql.exec('UPDATE games SET game = ? WHERE channel = ?', JSON.stringify(game), channel);
     this.broadcast({ type: 'game', channel, game });
     if (game.time) this.setClock();
+    return game;
   }
 
   private replaceInvite(): void {
@@ -528,10 +586,10 @@ export class Group extends DurableObject<Env> {
     const reactedTo = this.sql.exec<{ message: number }>('DELETE FROM reactions WHERE member = ? RETURNING message', member).toArray();
     for (const { message } of reactedTo) this.showReactions(message);
     const gone = this.sql
-      .exec<{ id: number; channel: number }>('DELETE FROM messages WHERE member = ? RETURNING id, channel', member)
+      .exec<Place & { id: number }>('DELETE FROM messages WHERE member = ? RETURNING id, channel, past', member)
       .toArray();
     this.sql.exec('DELETE FROM reactions WHERE message NOT IN (SELECT id FROM messages)');
-    for (const [channel, messages] of Map.groupBy(gone, (message) => message.channel)) {
+    for (const [channel, messages] of Map.groupBy(gone.flatMap((message) => channelsOf(message).map((channel) => ({ id: message.id, channel }))), ({ channel }) => channel)) {
       this.broadcast({ type: 'deleted', channel, member, messages: messages.map((message) => message.id), last: this.lastIn(channel) });
     }
   }
@@ -596,12 +654,16 @@ export class Group extends DurableObject<Env> {
     this.tell(member, channel, { title, body: `${news} · ${this.about().name}` });
   }
 
-  /** Everyone who played hears how it ended. */
-  private tellResult(channel: number, game: Game): void {
+  /** Everyone who played hears how it ended, and whether there is more to come. */
+  private tellResult(channel: number, game: Game, rematch: Game | null): void {
     const { winner } = game.ended!;
     for (const member of game.players) {
+      const keen = keenOf(game).filter((player) => player !== member);
+      const news = rematch ? `The rematch has begun${turnOf(rematch) === member ? ', and you make the first move' : ''}`
+        : keen.length > 0 && !keenOf(game).includes(member) ? `${this.namesOf(keen)} ${keen.length === 1 ? 'wants' : 'want'} a rematch`
+        : `Your game against ${this.namesOf(opponentsOf(game, member))}`;
       const who = winner === null ? 'Draw' : winner === member ? 'You won' : `${this.nameOf(winner)} won`;
-      this.tell(member, channel, { title: `${who} ${howItEnded(game, game.ended!)}`, body: `Your game against ${this.namesOf(opponentsOf(game, member))} · ${this.about().name}` });
+      this.tell(member, channel, { title: `${who} ${howItEnded(game, game.ended!)}`, body: `${news} · ${this.about().name}` });
     }
   }
 
@@ -861,6 +923,16 @@ function asToldTo(member: number, event: GroupEvent): GroupEvent {
   }
 }
 
+/** A game that starts now. */
+function begin(kind: Kind, players: readonly number[], time: Time | undefined): Game {
+  const [now, plain] = [Date.now(), newGame(kind, players)];
+  // An app that was opened before games listed their players looks for white and black.
+  return { ...(time ? withTime(plain, time, now) : plain), ...{ white: players[0], black: players[1] }, at: now };
+}
+
+/** Where a message can be read: at its table, and with the game it was written in once that has moved. */
+const channelsOf = ({ channel, past }: Place): number[] => (past === null ? [channel] : [channel, past]);
+
 /** Puts each one in a place left to chance among those before. */
 const shuffled = <T>(all: readonly T[]): T[] =>
   all.reduce<T[]>((mixed, one) => mixed.toSpliced(Math.floor(Math.random() * (mixed.length + 1)), 0, one), []);
@@ -872,7 +944,8 @@ const shorten = (text: string): string => {
 };
 
 type Row = {
-  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null; spot: string | null; line: string | null;
+  id: number; channel: number; member: number; text: string; at: number; ply: number | null; about: number | null; spot: string | null; line: string | null; past: number | null;
   quoted: number | null; quotedMember: number | null; quotedText: string | null; reactions: string;
 };
+type Place = { channel: number; past: number | null };
 type LastRow = Last & Record<string, SqlStorageValue>;

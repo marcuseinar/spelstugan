@@ -281,6 +281,9 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .message.chosen { background: var(--soft); box-shadow: 0 0 0 6px var(--soft); }
 .message.chosen:has(+ .chosen.follows) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .message.chosen + .chosen.follows { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* A game that was played here before the rematch. */
+.was-played { padding: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
+.was-played::before, .was-played::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .new { padding: 16px 0 0; display: flex; align-items: center; gap: 10px; color: var(--pine); font: 700 13px/1.4 var(--display); }
 .new::before, .new::after { content: ''; flex: 1; border-top: 1.5px solid currentColor; opacity: 0.5; }
 .new + .message { margin-top: 8px; }
@@ -361,13 +364,14 @@ details[open] summary::after { rotate: 225deg; translate: 0 2px; }
 .menu-place { z-index: 3; }
 .menu-backdrop { position: fixed; z-index: 2; inset: 0; background: #0b141040; transition: opacity 0.15s; }
 .menu { width: 292px; padding: 8px; border: 1px solid light-dark(#0000, var(--line)); border-radius: 22px; background: var(--surface); box-shadow: 0 10px 40px #0005; outline: 0; transform-origin: var(--transform-origin); transition: scale 0.18s var(--glide), opacity 0.15s; }
-.menu.short { width: 224px; }
+.menu.short { width: 248px; }
 .menu[data-starting-style], .menu[data-ending-style] { scale: 0.92; opacity: 0; }
 .menu-backdrop[data-starting-style], .menu-backdrop[data-ending-style] { opacity: 0; }
 .picks { padding-bottom: 6px; display: flex; }
 .pick { flex: 1; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; line-height: 1; cursor: pointer; }
 .choice { min-height: 48px; padding: 0 14px; border-radius: 14px; display: flex; align-items: center; gap: 14px; font-weight: 550; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .choice .icon { color: var(--quiet); }
+.choice .ticked .icon { display: block; color: var(--pine); }
 .choice.bad, .choice.bad .icon { color: var(--bad); }
 .pick[data-highlighted], .choice[data-highlighted], .pick.yours { background: var(--soft); outline: 0; }
 
