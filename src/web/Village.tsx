@@ -60,7 +60,7 @@ export const wordsBefore = (words: readonly string[]): string[] => {
 type Middle = readonly [x: number, y: number];
 const [WIDE, HIGH, RIM] = [20, 23.1, 8]; // A hex, which stands on one of its corners, and the cardboard around the map.
 const hasMouse = (): boolean => matchMedia('(pointer: fine)').matches;
-const MAP = { width: WIDE * (SIDE + 0.5) + 2 * RIM, height: HIGH * (0.75 * SIDE + 0.25) + 2 * RIM, closest: 84 / WIDE };
+const MAP = { width: WIDE * (SIDE + 0.5) + 2 * RIM, height: HIGH * (0.75 * SIDE + 0.25) + 2 * RIM, place: WIDE, closest: 84 / WIDE };
 const HEX = `m0${-HIGH / 2}l10 ${HIGH / 4}v${HIGH / 2}l-10 ${HIGH / 4}l-10 ${-HIGH / 4}v${-HIGH / 2}z`;
 const middleOf = (hex: number): Middle => [WIDE * ((hex % SIDE) + 0.5 + (rowOf(hex) % 2) / 2), HIGH * (0.5 + 0.75 * rowOf(hex))];
 /** The same shapes on each of these hexes, drawn from the middle. */
@@ -162,7 +162,7 @@ export function Countryside(props: BoardProps) {
 
   // The whole map is too small for a finger. So on your turn the camera goes to where you can build, and when it is over it goes back.
   const [pane, map] = [useRef<HTMLDivElement>(null), useRef<SVGSVGElement>(null)];
-  const [camera, isClose] = useCamera(pane, map, { ...MAP, close: (hasMouse() ? 24 : 52) / WIDE }); // A finger takes 44 points. On an iPhone Duo, which shows pages at 85%, that is 52 pixels.
+  const [camera, isClose] = useCamera(pane, map, MAP);
   const doing = onMove && !sending ? `${game.moves.length} ${helper} ${from}` : null;
   const inSight = (hex: number): boolean => camera.current!.shows(around([hex], HIGH / 2));
   useLayoutEffect(() => camera.current!.stay()); // The end of a game, or a friend's turn, needs other room than yours.

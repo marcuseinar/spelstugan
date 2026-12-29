@@ -122,7 +122,7 @@ export function VillageControls(props: BoardProps) {
         );
       })}
       {card && onMove && (count === 0 || isFull) ? (
-        <button type="button" className="done your-move" disabled={sending || helper !== null} onClick={() => onMove([card, ...words].join(' '))}>{isFull ? 'Draw another card' : 'Done'}</button>
+        <button type="button" className="done your-move" disabled={sending || helper !== null} onClick={() => onMove([card, ...words].join(' '))}>{isFull ? 'New card' : 'Done'}</button>
       ) : (
         card && (
           <button type="button" className="your-card" data-on={card} aria-pressed={asked === 'card'} aria-label={`Your card: ${card}`} onClick={() => ask('card')}>

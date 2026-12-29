@@ -296,7 +296,7 @@ export const totalOf = (village: Village, player: number): number => reasonsIn(v
 
 // ---- The game ------------------------------------------------------------------
 
-export const WHERE: Readonly<Record<Land, string>> = { grass: 'on the grass', forest: 'in the forest', desert: 'in the desert', flowers: 'among the flowers', canyon: 'in the canyon' };
+export const WHERE: Readonly<Record<Land, string>> = { grass: 'on the grass', forest: 'in the forest', desert: 'in the desert', flowers: 'in the flowers', canyon: 'in the canyon' };
 
 /** Build houses on the land of the card you drew, next to your others, and get helpers. Three goals decide what gives points. */
 export const village: Rules = {

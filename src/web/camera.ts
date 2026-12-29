@@ -26,8 +26,8 @@ interface View extends Spot {
 interface Size {
   readonly width: number;
   readonly height: number;
-  /** The scale at which you can hit everything with a finger, and the largest there is. */
-  readonly close: number;
+  /** How wide a place is, and the largest scale there is. */
+  readonly place: number;
   readonly closest: number;
 }
 
@@ -36,7 +36,6 @@ type Touch = Pick<PointerEvent, 'clientX' | 'clientY'>;
 const [NUDGE, GLIDE] = [300, 750]; // Milliseconds, for a small step and for the longest way.
 const FITS = 0.65; // So much of the size of a finger is still easy to hit, when the nearest place gets the tap.
 const COAST = 300; // A map you let go of while it moves keeps a third of its speed after this time.
-const WORTH = 1.25; // How much closer it has to come, or you had better see the whole map.
 const between = (least: number, value: number, most: number): number => Math.max(least, Math.min(value, most));
 const apart = (one: Spot, other: Spot): number => Math.hypot(one.x - other.x, one.y - other.y);
 const middleOf = (one: Spot, other: Spot): Spot => ({ x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 });
@@ -46,12 +45,15 @@ const held = (at: number, from: number, to: number, size: number): number => (si
 /**
  * A pane with a map behind it. You drag the map with one finger and come closer with two, and the camera can go somewhere by itself.
  * What lies on the map covers some of it. The pane's scroll-padding says how much, and what the camera goes to is clear of that.
+ * Its scroll-margin says how large a finger is.
  */
 export class Camera {
   private view: View = { x: 0, y: 0, scale: 1 };
   /** The scale the map is drawn at. While it changes size it is only stretched, which takes a phone much less work. */
   private drawn = 1;
   private room: Box = { left: 0, top: 0, right: 0, bottom: 0 };
+  /** The scale at which you can hit every place. */
+  private close = 1;
   private wide = 0;
   private high = 0;
   /** What it shows, or null for the whole map. Undefined once you have moved the map yourself. */
@@ -92,7 +94,7 @@ export class Camera {
   approach(goal: Box): void {
     this.measure();
     const { left, top } = this.pane.getBoundingClientRect();
-    if (this.showing(goal).scale >= FITS * this.size.close) this.look(goal);
+    if (this.showing(goal).scale >= FITS * this.close) this.look(goal);
     else this.closer({ clientX: left + this.middle.x, clientY: top + this.middle.y });
   }
 
@@ -104,7 +106,7 @@ export class Camera {
   }
 
   get fitsFinger(): boolean {
-    return this.view.scale >= FITS * this.size.close;
+    return this.view.scale >= FITS * this.close;
   }
 
   get isClose(): boolean {
@@ -118,7 +120,7 @@ export class Camera {
     this.stop();
     this.measure();
     this.goal = undefined;
-    this.glide(this.scaled(this.size.close, at, at));
+    this.glide(this.scaled(this.close, at, at));
   }
 
   /** Where on the map a finger is, and how far one step on the map is there. */
@@ -203,9 +205,10 @@ export class Camera {
 
   private measure(): void {
     [this.wide, this.high] = [this.pane.clientWidth, this.pane.clientHeight];
-    const { scrollPaddingLeft, scrollPaddingTop, scrollPaddingRight, scrollPaddingBottom } = getComputedStyle(this.pane);
+    const { scrollPaddingLeft, scrollPaddingTop, scrollPaddingRight, scrollPaddingBottom, scrollMarginTop } = getComputedStyle(this.pane);
     const [left, top, right, bottom] = [scrollPaddingLeft, scrollPaddingTop, scrollPaddingRight, scrollPaddingBottom].map((one) => parseFloat(one) || 0) as [number, number, number, number];
     this.room = { left, top, right: this.wide - right, bottom: this.high - bottom };
+    this.close = parseFloat(scrollMarginTop) / this.size.place;
   }
 
   /** As near to this as it can be. Every part of the map can come into the room, and nothing beyond its edges. */
@@ -222,10 +225,10 @@ export class Camera {
   }
 
   private showing(goal: Box | null): View {
-    const { room, smallest, size } = this;
+    const { room, smallest, close, size } = this;
     const { left, top, right, bottom } = goal ?? { left: 0, top: 0, right: size.width, bottom: size.height };
     const fits = Math.min((room.right - room.left) / (right - left), (room.bottom - room.top) / (bottom - top));
-    const scale = fits < WORTH * smallest ? smallest : Math.min(fits, Math.max(smallest, size.close));
+    const scale = fits < FITS * close ? smallest : Math.min(fits, Math.max(smallest, close)); // When that would make it too small to hit, you had better see the whole map.
     return this.kept({ scale, x: this.middle.x - ((left + right) * scale) / 2, y: this.middle.y - ((top + bottom) * scale) / 2 });
   }
 
