@@ -135,10 +135,10 @@ function nearest(hexes: readonly number[], at: Middle, reach: number): number | 
   const best = hexes.reduce<number | null>((one, other) => (one === null || far(middleOf(other), at) < far(middleOf(one), at) ? other : one), null);
   return best !== null && far(middleOf(best), at) < reach ? best : null;
 }
-/** The part of the map with all of these on it, and what is around them. */
-function around(hexes: readonly number[]): Box {
+/** The part of the map with all of these on it, and so much of what is around them. */
+function around(hexes: readonly number[], more = 24): Box {
   const [xs, ys] = [0, 1].map((way) => hexes.map((hex) => middleOf(hex)[way]! + RIM)) as [number[], number[]];
-  return { left: Math.max(0, Math.min(...xs) - 24), top: Math.max(0, Math.min(...ys) - 24), right: Math.min(MAP.width, Math.max(...xs) + 24), bottom: Math.min(MAP.height, Math.max(...ys) + 24) };
+  return { left: Math.max(0, Math.min(...xs) - more), top: Math.max(0, Math.min(...ys) - more), right: Math.min(MAP.width, Math.max(...xs) + more), bottom: Math.min(MAP.height, Math.max(...ys) + more) };
 }
 const REACH = 26; // Half a finger, in pixels.
 const [APART, LANDS] = [230, 350]; // How long after each other new houses drop in, and how long that takes.
@@ -164,6 +164,7 @@ export function Countryside(props: BoardProps) {
   const [pane, map] = [useRef<HTMLDivElement>(null), useRef<SVGSVGElement>(null)];
   const [camera, isClose] = useCamera(pane, map, { ...MAP, close: (hasMouse() ? 24 : 52) / WIDE }); // A finger takes 44 points. On an iPhone Duo, which shows pages at 85%, that is 52 pixels.
   const doing = onMove && !sending ? `${game.moves.length} ${helper} ${from}` : null;
+  const inSight = (hex: number): boolean => camera.current!.shows(around([hex], HIGH / 2));
   useLayoutEffect(() => camera.current!.stay()); // The end of a game, or a friend's turn, needs other room than yours.
   const did = useRef(doing);
   useEffect(() => {
@@ -172,12 +173,12 @@ export function Countryside(props: BoardProps) {
     if (doing === null) return camera.current!.look(props.from ? around(props.from.split(' ').map((name) => hexNamed(name)!)) : null);
     if (places.length === 0) return;
     const wait = words.length === 0 ? arrived.length * apart + LANDS + 400 : 0; // First you see what the others did.
-    if (isNew ? !camera.current!.shows(around(places)) : !places.some((hex) => camera.current!.shows(around([hex])))) camera.current!.look(around(places), wait);
+    if (isNew ? !camera.current!.shows(around(places)) : !places.some(inSight)) camera.current!.look(around(places), wait); // Within a turn it rather stands still, or it moves away from under your finger.
   }, [doing, words.length]);
   useEffect(() => {
     const show = ({ target }: Event): void => {
       const hex = hexNamed((target as HTMLElement).dataset.place!.split(' ')[1]!)!;
-      if (!camera.current!.shows(around([hex]))) camera.current!.look(around([hex]));
+      if (!inSight(hex)) camera.current!.look(around([hex]));
     };
     pane.current!.addEventListener('wanted', show);
     return () => pane.current?.removeEventListener('wanted', show);
@@ -257,7 +258,7 @@ export function Countryside(props: BoardProps) {
                 y={y - 8.7}
                 width="20"
                 height="17.4"
-                onFocus={(event) => event.currentTarget.matches(':focus-visible') && !camera.current!.shows(around([hex])) && camera.current!.look(around([hex]))}
+                onFocus={(event) => event.currentTarget.matches(':focus-visible') && !inSight(hex) && camera.current!.look(around([hex]))}
                 onClick={({ detail }) => {
                   if (!finger.current || detail === 0) choose(hex); // A screen reader clicks without a finger.
                   finger.current = false;

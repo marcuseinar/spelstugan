@@ -610,27 +610,35 @@ p.line { font-size: 15px; }
 [data-on] .area { fill: var(--land); }
 .mini-board .area { fill: var(--land, #fff); }
 .tabletop {
-  --usual: calc(0.865 * 100cqw + 162px); --fits: calc(var(--all) - var(--rest));
+  --all: 100cqh; --usual: calc(0.865 * 100cqw + 162px); --fits: calc(var(--all) - var(--rest));
   flex: 0 1 min(var(--usual), var(--fits)); min-height: 0; width: 100%; position: relative; border: 0; overflow: hidden; container: stage / size;
-  display: grid; grid-template: auto auto 1fr auto auto auto / auto minmax(0, 1fr) auto; align-items: start;
+  display: grid; grid-template: auto auto 1fr auto auto / auto minmax(0, 1fr) auto; align-items: start;
   background: radial-gradient(120% 90% at 50% 38%, #2f6350, #1b4336 55%, #0f2b22);
-  > :not(dialog) { --ink: #fff; --quiet: #d3e2da; --pine: #a9dcc4; --soft: #ffffff24; --bad: #ffb3ad; --ground: #1b4336; color: var(--ink); grid-column: 1 / -1; }
+  > :not(dialog) { --ink: #fff; --quiet: #d3e2da; --pine: #a9dcc4; --on-pine: #12332a; --soft: #ffffff24; --bad: #ffb3ad; --ground: #1b4336; color: var(--ink); grid-column: 1 / -1; }
   > :not(.pointing, dialog) { z-index: 2; pointer-events: none; }
   > .scores, > :not(.pointing, dialog) :is(button, .answer, .score) { pointer-events: auto; }
-  > .pointing { --over: 62px; --under: 108px; --aside: 6px; --from: calc(100% - var(--under) - 24px); --dark: calc(100% - var(--under) + 18px); grid-row: 1 / -1; align-self: stretch; }
+  > .pointing { --over: calc(62px + var(--clocks)); --under: 108px; --aside: 6px; --from: calc(100% - var(--under) - 24px); --dark: calc(100% - var(--under) + 18px); grid-row: 1 / -1; align-self: stretch; }
   > .pointing::before, > .pointing::after { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; }
   > .pointing::before { background: linear-gradient(#0b1f18e6, #0b1f18b3 calc(var(--over) - 18px), #0b1f1800 calc(var(--over) + 3px)); }
   > .pointing::after { background: linear-gradient(#0b1f1800 var(--from), #0b1f18b3 var(--dark), #0b1f18f2); }
   > .scores { grid-row: 1; }
-  > .clocks { grid-row: 2; }
+  > .clocks { grid-row: 2; padding: 0 8px; flex-wrap: nowrap; gap: 6px; }
   > .status { grid-row: 4; min-height: 46px; padding: 0 6px 0 14px; text-shadow: 0 1px 3px #000c; }
-  > .time-up { grid-row: 5; }
-  > .your-hand { grid-row: 6; }
+  > .your-hand { grid-row: 5; }
+  > .time-up { grid-row: 5; padding: 8px 12px 15px; }
   > .final { grid-row: 1; padding: 8px; }
 }
 .tabletop:where(:has(.plays)) > .pointing { --under: 150px; }
 .tabletop:where(:has(> .final)) > .pointing { --over: 229px; --under: 54px; } /* Then everyone's points are what you want to see. */
-.tabletop:has(> .final) > .scores, .tabletop:has(.answer) .look { display: none; }
+.tabletop:has(> .final) > .scores, .tabletop:has(.answer) .look, .tabletop:has(.time-up) > .your-hand { display: none; } /* While a friend is late, your hand has nothing to do. */
+.game.tabletop:has(.clocks) { --clocks: 42px; }
+.tabletop .clocks li { flex: 1 1 0; height: 36px; padding: 0 10px; background: #0f2b22; }
+.tabletop .clocks .yours { background: var(--turn); }
+.tabletop .clocks b { font-size: 18px; }
+.tabletop .clocks.many li { padding: 0 8px; gap: 4px; }
+.tabletop .clocks.many span { text-overflow: clip; } /* An initial says more than three dots. */
+.tabletop .clocks.many em:not(.paid) { display: none; }
+.tabletop .time-up button { flex: auto; }
 .map.village { position: absolute; inset: 0; width: auto; overflow: hidden; overflow: clip; scroll-padding: var(--over, 0) 6px var(--under, 0) var(--aside, 0); cursor: grab; }
 .map.village:active { cursor: grabbing; }
 .map.village, .map.village * { touch-action: none; } /* The camera has a use for every finger. */
@@ -728,24 +736,27 @@ p.line { font-size: 15px; }
 
 /* On a table that is wider than high, the points stand beside the map, and the words beside your hand. */
 @container stage (min-aspect-ratio: 1) {
-  .tabletop > .pointing { --over: 8px; --under: 84px; --aside: 100px; --from: calc(100% - var(--under) - 6px); --dark: calc(100% - 50px); }
+  .tabletop > .pointing { --over: calc(8px + var(--clocks)); --under: 84px; --aside: 100px; --from: calc(100% - var(--under) - 6px); --dark: calc(100% - 50px); }
   .tabletop:where(:has(.plays)) > .pointing { --under: 114px; }
   .tabletop:where(:has(> .final)) > .pointing { --over: 8px; --under: 62px; --aside: 274px; }
   .tabletop > .pointing::before { display: none; }
   .tabletop > .scores { grid-area: 1 / 1 / 4 / 2; width: 94px; padding: 6px 5px 11px; flex-direction: column; align-items: stretch; gap: 1px; border-radius: 0 0 20px; background: #0b1f18b8; }
   .scores .friend { height: 41px; padding-right: 0; }
   .scores .goals { margin: 8px 0 0 7px; flex-direction: column; gap: 7px; }
-  .tabletop > .status { grid-area: 6 / 1 / 7 / 3; align-self: end; padding-bottom: 10px; }
-  .tabletop > .your-hand { grid-area: 6 / 3; align-self: end; }
+  .tabletop > .clocks { grid-area: 1 / 2 / 2 / -1; padding: 8px 8px 0 12px; }
+  .tabletop > .status { grid-area: 5 / 1 / 6 / 3; align-self: end; padding-bottom: 10px; }
+  .tabletop > :is(.your-hand, .time-up) { grid-area: 5 / 3; align-self: end; }
   .tabletop > .final { grid-area: 1 / 1 / -1 / 2; align-self: center; width: 276px; padding-bottom: 62px; }
   .final .face { width: 26px; height: 26px; font-size: 13px; }
   .final .score tbody th { gap: 7px; }
 }
 /* A phone lying down: smaller pieces under the words, and at the end the points of each goal are only in the sheet. */
 @container stage (min-aspect-ratio: 1) and (max-height: 420px) {
-  .tabletop > .pointing { --over: 6px; --under: 122px; --from: calc(100% - var(--under) - 18px); --dark: calc(100% - var(--under) + 16px); }
+  .tabletop > .pointing { --over: calc(6px + var(--clocks)); --under: 122px; --from: calc(100% - var(--under) - 18px); --dark: calc(100% - var(--under) + 16px); }
   .tabletop:where(:has(> .final)) > .pointing { --under: 56px; --aside: 100px; }
   .tabletop > .status { grid-area: 4 / 1 / 5 / -1; padding-bottom: 0; }
+  .tabletop > .time-up { grid-column: 1 / -1; }
+  .tabletop .clocks.many span { display: none; }
   .tabletop:has(> .final) > .scores { display: flex; }
   .tabletop > .final { display: none; }
   .scores .friend { height: 37px; }

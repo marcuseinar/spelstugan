@@ -33,7 +33,7 @@ interface Size {
 
 type Touch = Pick<PointerEvent, 'clientX' | 'clientY'>;
 
-const GLIDE = 750; // Milliseconds, wherever it goes.
+const [NUDGE, GLIDE] = [300, 750]; // Milliseconds, for a small step and for the longest way.
 const FITS = 0.65; // So much of the size of a finger is still easy to hit, when the nearest place gets the tap.
 const COAST = 300; // A map you let go of while it moves keeps a third of its speed after this time.
 const WORTH = 1.25; // How much closer it has to come, or you had better see the whole map.
@@ -251,13 +251,14 @@ export class Camera {
 
   private glide(to: View): void {
     const [from, began] = [this.view, performance.now()];
-    if (isCalm() || apart(from, to) + Math.abs(from.scale - to.scale) < 0.5) {
+    const far = apart(from, to) + Math.abs(from.scale - to.scale) * this.size.width;
+    if (isCalm() || far < 1) {
       this.show(to);
       return this.rest();
     }
     this.glides = true;
     const step = (now: number): void => {
-      const part = between(0, (now - began) / GLIDE, 1);
+      const part = between(0, (now - began) / Math.min(GLIDE, NUDGE + far), 1);
       const share = part < 0.5 ? 4 * part ** 3 : 1 - 4 * (1 - part) ** 3;
       const scale = from.scale * (to.scale / from.scale) ** share;
       const way = Math.abs(to.scale - from.scale) < 0.01 ? share : (scale - from.scale) / (to.scale - from.scale); // Straight towards it.
