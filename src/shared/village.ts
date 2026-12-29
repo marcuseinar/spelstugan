@@ -8,7 +8,7 @@ import { listOf } from './words';
 
 /** Everyone's houses, and how many of them a turn is about. */
 export const HOUSES = 40;
-export const EACH = 3;
+const EACH = 3;
 /** Cards of each land. */
 const COPIES = 5;
 /** How many friends a helper has room for. */

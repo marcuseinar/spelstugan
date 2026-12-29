@@ -618,50 +618,50 @@ p.line { font-size: 15px; }
 [data-on] .area { fill: var(--land); }
 .mini-board .area { fill: var(--land, #fff); }
 .tabletop {
-  --all: 100cqh; --usual: calc(0.865 * 100cqw + 162px); --fits: calc(var(--all) - var(--rest));
+  --all: 100cqh; --usual: calc(0.865 * 100cqw + 3 * clamp(38px, 12cqw, 52px)); --fits: calc(var(--all) - var(--rest));
   flex: 0 1 min(var(--usual), var(--fits)); min-height: 0; width: 100%; position: relative; border: 0; overflow: hidden; container: stage / size;
-  display: grid; grid-template: auto auto 1fr auto auto / auto minmax(0, 1fr) auto; align-items: start;
+  display: grid; grid-template: auto auto auto 1fr auto auto / auto minmax(0, 1fr) auto; align-items: center;
   background: radial-gradient(120% 90% at 50% 38%, #2f6350, #1b4336 55%, #0f2b22);
-  > :not(dialog) { --ink: #fff; --quiet: #d3e2da; --pine: #a9dcc4; --on-pine: #12332a; --soft: #ffffff24; --bad: #ffb3ad; --ground: #1b4336; --finger: clamp(38px, 12cqmin, 52px); --hand: calc(1.31 * var(--finger) + 8px); color: var(--ink); grid-column: 1 / -1; }
-  > :not(.pointing, dialog) { z-index: 2; pointer-events: none; }
-  > .scores, > :not(.pointing, dialog) :is(button, .answer, .score) { pointer-events: auto; }
-  > .pointing { --clocks: 0px; --over: calc(var(--finger) + 8px + var(--clocks)); --under: calc(var(--hand) + 0.54 * var(--finger) + 12px); --aside: 6px; --from: calc(100% - var(--under) - 24px); --dark: calc(100% - var(--under) + 14px); grid-row: 1 / -1; align-self: stretch; }
-  > .pointing::before, > .pointing::after { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; }
-  > .pointing::before { background: linear-gradient(#0b1f18e6, #0b1f18b3 calc(var(--over) - 18px), #0b1f1800 calc(var(--over) + 3px)); }
-  > .pointing::after { background: linear-gradient(#0b1f1800 var(--from), #0b1f18b3 var(--dark), #0b1f18f2); }
-  > .scores { grid-row: 1; }
-  > .clocks { grid-row: 2; padding: 0 8px; flex-wrap: nowrap; gap: 6px; }
-  > .status { grid-row: 4; min-height: calc(0.54 * var(--finger) + 8px); padding: 0 4px 4px 10px; gap: 6px; font-size: clamp(12.5px, 0.31 * var(--finger), 16px); text-shadow: 0 1px 3px #000c; }
-  > .your-hand { grid-row: 5; }
-  > .time-up { grid-row: 5; padding: 8px 10px; }
-  > .final { grid-row: 1; padding: 6px; }
+  > :not(dialog) { --ink: #fff; --quiet: #d3e2da; --pine: #a9dcc4; --on-pine: #12332a; --soft: #ffffff24; --bad: #ffb3ad; --ground: #1b4336; --dark: #0f2b22; --finger: clamp(38px, 12cqmin, 52px); --front: calc(0.7 * var(--finger) + 10px); --tile: calc(0.9 * var(--finger)); color: var(--ink); grid-column: 1 / -1; }
+  > .pointing { --clocks: 0px; --words: calc(0.58 * var(--finger)); --over: calc(var(--front) + var(--clocks) + var(--words)); --under: calc(var(--finger) + 14px); --from: 6px; --aside: 6px; grid-row: 1 / -1; align-self: stretch; }
+  > .pointing::before { content: ''; position: absolute; z-index: 1; inset: 0; pointer-events: none; background: linear-gradient(#0b1f1899, #0b1f1800 calc(var(--over) + 5px)); }
+  > .status { display: contents; font-size: clamp(12.5px, 0.31 * var(--finger), 16px); text-shadow: 0 1px 3px #000c; }
+  > .clocks { grid-row: 2; padding: 0 5px 5px; flex-wrap: nowrap; gap: 4px; background: #0f2b22; }
+  > .dock { grid-area: 6 / 2 / 7 / -1; place-self: end; }
+  > .undo { grid-area: 6 / 1; align-self: end; }
+  > .time-up { grid-area: 6 / 2 / 7 / -1; place-self: end; padding: 0 8px 7px 6px; }
+  > :not(.pointing, dialog), > .status > * { z-index: 2; pointer-events: none; }
+  > :not(.pointing, dialog) :is(button, .answer) { pointer-events: auto; }
+  > .undo { pointer-events: auto; }
+  > .status > .small:not(.go-on), > .time-up > .small:not(.go-on) { background: #0f2b22e6; color: #fff; box-shadow: 0 0 0 1.5px #ffffff38, 0 2px 8px #0006; }
+  > .status > p { grid-area: 3 / 1 / 4 / -1; padding: calc(0.09 * var(--finger)) 10px; column-gap: 0.5em; line-height: 1.25; background: linear-gradient(#0f2b22, #0f2b22b8 70%, #0f2b2200); }
+  > .status > p:has(~ .icon-button) { padding-right: var(--finger); }
+  > .status > .icon-button { grid-area: 3 / 3; justify-self: end; width: var(--finger); min-height: 0; height: calc(0.7 * var(--finger)); margin: calc(-0.06 * var(--finger)) 0; }
+  > .status > .answer { grid-area: 3 / 1 / 5 / -1; align-self: start; margin: 4px 8px; }
+  > .status > .steps { grid-area: 6 / 1; align-self: end; margin: 0 0 7px 8px; gap: 5px; }
+  > .status > .small { grid-area: 6 / 2 / 7 / -1; place-self: end; margin: 0 8px 7px; min-height: var(--finger); padding: 0 calc(0.4 * var(--finger)); font-size: clamp(13px, 0.3 * var(--finger), 15px); }
 }
 .tabletop .status :is(.your-turn, .quiet, .says) { font-size: 1em; }
-.tabletop .status p { column-gap: 0.5em; }
-.tabletop .steps .icon-button { width: var(--finger); min-height: 0; height: var(--finger); }
-.tabletop .status > .icon-button { width: var(--finger); min-height: 0; height: calc(0.8 * var(--finger)); margin: calc(-0.13 * var(--finger)) 0 calc(-0.13 * var(--finger)) -8px; }
-.tabletop .status > .small { min-height: max(38px, 0.9 * var(--finger)); padding: 0 calc(0.33 * var(--finger)); font-size: clamp(13px, 0.3 * var(--finger), 15px); }
-/* If you play, the arrows and a button beside the words lie in the row of your hand, which steps aside while you look back. */
-.tabletop:where(:has(> .your-hand)) :where(.steps, .status > .small) { position: absolute; bottom: 8px; }
-.tabletop .steps { left: 4px; margin: 0; }
-.tabletop .status > .small { right: 10px; }
-.tabletop:where(:has(.steps)) > .your-hand { padding-left: calc(2 * var(--finger) + 9px); }
-.tabletop:where(:has(.status > .small)) > :is(.your-hand, .time-up) { display: none; }
-.tabletop:where(:has(> .your-hand)) > .status:where(:has(> .small)) { margin-bottom: var(--hand); }
-.tabletop:has(> .time-up) .steps { position: static; margin: calc(-0.2 * var(--finger)) 0 calc(-0.2 * var(--finger)) -8px; } /* While a friend is late, that row is for what you can do about it. */
-.tabletop:where(:not(:has(> .your-hand))) > .pointing { --under: calc(var(--finger) + 4px); }
-.tabletop:where(:has(> .final)) > .pointing { --over: calc(4.4 * var(--finger)); } /* Then everyone's points are what you want to see. */
-.tabletop:has(> .final) > .scores, .tabletop:has(.answer) .look, .tabletop:has(.time-up) > .your-hand { display: none; } /* While a friend is late, your hand has nothing to do. */
-.tabletop:has(.clocks) > .pointing { --clocks: calc(0.7 * var(--finger) + 6px); }
+.tabletop .your-turn { padding: 0.2em 0.75em; }
+.tabletop .status .quiet:has(+ .quiet) { display: none; } /* How long you have left matters more. Your card says the rest. */
+.tabletop :is(.steps .icon-button, .undo, .look) { width: var(--finger); min-height: 0; height: var(--finger); padding: 0; border-radius: 50%; background: #0f2b22e6; color: #fff; box-shadow: 0 0 0 1.5px #ffffff38, 0 2px 8px #0006; }
+.tabletop :is(.steps, .undo, .look) .icon { width: 48%; height: 48%; }
+.tabletop .steps :disabled { visibility: hidden; }
+.tabletop .steps :disabled:last-child { display: none; } /* Now is as far as you can go. */
+.tabletop > .undo { margin: 0 0 7px 8px; }
+.tabletop:has(> .undo) .steps { display: none; } /* It takes their place. */
+.tabletop:has(> .plays) > .pointing { --under: calc(1.31 * var(--tile) + 20px); }
+.tabletop:has(.clocks) > .pointing { --clocks: calc(0.7 * var(--finger) + 5px); }
+.tabletop:has(.time-up) > .dock, .tabletop:has(.status > .small) > .time-up { display: none; } /* One thing at a time in that corner. */
 .tabletop .clocks { font-size: calc(0.29 * var(--finger)); }
-.tabletop .clocks li { flex: 1 1 0; height: calc(0.7 * var(--finger)); padding: 0 0.7em; font-size: 1em; background: #0f2b22; }
+.tabletop .clocks li { flex: 1 1 0; height: calc(0.7 * var(--finger)); padding: 0 0.7em; font-size: 1em; background: #ffffff1a; }
 .tabletop .clocks .yours { background: var(--turn); }
 .tabletop .clocks b { font-size: 1.2em; }
 .tabletop .clocks.many li { padding: 0 0.4em 0 0.45em; gap: 0.15em; }
 .tabletop .clocks.many span { text-overflow: clip; } /* An initial says more than three dots. */
 .tabletop .clocks.many em:not(.paid) { display: none; }
-.tabletop .time-up button { flex: auto; min-height: calc(1.1 * var(--finger)); padding: 0 8px; font-size: clamp(13px, 0.29 * var(--finger), 15px); }
-.map.village { position: absolute; inset: 0; width: auto; overflow: hidden; overflow: clip; scroll-padding: var(--over, 0) 6px var(--under, 0) var(--aside, 0); scroll-margin: var(--finger); cursor: grab; } /* The camera reads those two. */
+.tabletop .time-up button { flex: auto; min-height: var(--finger); padding: 0 calc(0.24 * var(--finger)); font-size: clamp(12.5px, 0.29 * var(--finger), 15px); }
+.map.village { position: absolute; inset: 0; width: auto; overflow: hidden; overflow: clip; scroll-padding: var(--over, 0) var(--aside, 0) var(--under, 0) var(--from, 0); scroll-margin: var(--finger); cursor: grab; } /* The camera reads those two. */
 @media (pointer: fine) { .map.village { scroll-margin: 24px; } }
 .map.village:active { cursor: grabbing; }
 .map.village, .map.village * { touch-action: none; } /* The camera has a use for every finger. */
@@ -693,104 +693,102 @@ p.line { font-size: 15px; }
 .country .beats { transform-box: fill-box; transform-origin: center; animation: beat 0.7s 3; }
 .village .can { fill: #0000; cursor: pointer; outline: none; }
 .village .can:focus-visible { stroke: #1d2623; stroke-width: 2.5; }
-.look { position: absolute; z-index: 2; right: 8px; bottom: calc(var(--under) + 7px); width: var(--finger); min-height: 0; height: var(--finger); padding: 0; border-radius: 50%; background: #0f2b22d9; color: #fff; box-shadow: 0 0 0 1.5px #ffffff40, 0 3px 10px #0006; }
-.look .icon { width: 48%; height: 48%; }
+.look { position: absolute; z-index: 2; left: calc(var(--finger) + 14px); bottom: 7px; }
 
-.scores { width: 100%; min-height: 0; height: calc(var(--finger) + 4px); padding: 4px 0.4em 0 0.3em; border-radius: 0; gap: 0.1em; justify-content: flex-start; background: none; font-size: calc(0.4 * var(--finger)); font-variant-numeric: tabular-nums; }
-.scores:active:not(:disabled) { scale: 1; }
-.scores b { font: 700 1em/1 var(--display); }
-.scores .face { width: 2.17em; height: 2.17em; border-radius: 0.7em; font-size: 0.62em; }
-.scores .friend { flex: none; height: calc(0.85 * var(--finger)); padding: 0 0.38em 0 0.24em; display: flex; align-items: center; gap: 0.28em; border-radius: 0.62em; --behind: #1b4336; }
-.scores .friend > span:last-child { min-width: 1.1em; display: flex; flex-wrap: wrap; align-items: center; gap: 0.1em 0.28em; }
-.scores .turn { background: #fff; color: #1d2623; --behind: #fff; }
-.scores .gone { opacity: 0.45; }
-.scores i { display: flex; align-items: center; gap: 1px; font: 600 0.65em/1 var(--display); }
-.scores .house { width: 1.1em; height: 1.04em; margin-left: -0.15em; }
-.scores .goals { min-width: 0; margin-left: auto; display: flex; gap: 0.42em; }
-.scores .goals > span { min-width: 1.2em; height: 1.2em; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.14em; overflow: visible clip; } /* Without room for your points beside it, a goal shows only its sign. */
-.scores .goals b { font-size: 0.86em; }
-.goal { flex: none; width: 25px; height: 25px; }
-.goal .own { fill: currentColor; }
-.scores .goal { width: 1.2em; height: 1.2em; }
+/* A drawer along the top of a table. Its front is always there, and pulls down what is behind it. */
+.drawer { height: var(--front); }
+.pull { position: absolute; bottom: 0; left: 0; width: 100%; transform: translateY(clamp(0px, var(--by, 0px), 100% - var(--front))); transition: transform 0.32s var(--glide); }
+.pull.out { transform: translateY(clamp(0px, 100% - var(--front) + var(--by, 0px), 100% - var(--front))); }
+.pull[data-pulled] { transition: none; }
+.pull > .front { width: 100%; min-height: 0; height: var(--front); padding: 3px 0 0; border-radius: 0; background: var(--dark); color: inherit; align-items: flex-start; touch-action: none; }
+.pull > .front:active { scale: 1; }
+.pull > .front::after { content: ''; position: absolute; left: calc(50% - 16px); bottom: 2px; width: 32px; height: 3px; border-radius: 9px; background: #ffffff80; } /* What you pull. */
+.inside { max-height: calc(100cqh - var(--front) - 14px); overflow-y: auto; overscroll-behavior: contain; background: var(--dark); }
+.veil { position: absolute; inset: 0; background: #0b1f1899; opacity: 0; visibility: hidden; transition: opacity 0.25s, visibility 0s 0.25s; touch-action: none; } /* It stays a moment, or the tap that pushes the drawer back would also land on the map. */
+.veil.down { opacity: 1; visibility: visible; transition: opacity 0.25s; }
+.tabletop > .drawer { position: relative; grid-row: 1; z-index: 4; pointer-events: auto; }
+.tabletop > .veil { z-index: 1; pointer-events: auto; } /* Over the map only. */
+
+/* The points in it: what a goal gave stands right above everyone's total. */
+.friends { width: 100%; padding: 0 5px; display: flex; gap: 3px; font: 700 min(0.43 * var(--finger), 20px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.friends > * { flex: 1 1 0; min-width: 0; }
+.friend { height: calc(0.7 * var(--finger)); padding: 0 0.2em; display: flex; align-items: center; justify-content: center; gap: 0.28em; border-radius: 0.6em; --behind: var(--dark); }
+.friend .face { width: 2.15em; height: 2.15em; border-radius: 0.7em; font-size: 0.6em; }
+.friend b { min-width: 1.1em; font: inherit; }
+.friend i { display: flex; align-items: center; gap: 1px; font: 600 0.75em/1 var(--display); color: var(--quiet); }
+.friend .house { width: 1.15em; height: 1.08em; }
+.friend.turn { background: #fff; color: #1d2623; --behind: #fff; }
+.friend.turn i { color: #4d5b55; }
+.friend.gone { opacity: 0.45; }
+.friends:has(> .friend:nth-child(4)) > .friend { padding: 0 0.1em 0 0.16em; display: grid; grid-template: auto auto / auto auto; align-content: center; gap: 0 0.3em; font-size: 0.9em; > .face { grid-row: 1 / 3; } > i { font-size: 0.68em; } }
 .jumps { animation: jump 0.5s var(--glide); }
 @keyframes jump { 35% { scale: 1.45; } }
-@container stage (max-width: 480px) and (max-aspect-ratio: 1) {
-  .scores:has(.friend:nth-child(3)) .friend > span:last-child { flex-direction: column; align-items: flex-start; }
-  .scores:has(.friend:nth-child(4)) { gap: 0; }
-  .scores:has(.friend:nth-child(4)) .friend { padding: 0 0.24em 0 0.19em; gap: 0.19em; }
-  .scores:has(.friend:nth-child(4)) .face { font-size: 0.56em; }
-  .scores:has(.friend:nth-child(4)) .goals { gap: 0.33em; }
-}
-@container stage (max-width: 440px) and (max-aspect-ratio: 1) { .scores:has(.friend:nth-child(4)) .goals b { display: none; } }
-/* If you only watch, there is one row. While you look back, the words need a line above it. */
-@container stage (max-width: 599px) {
-  .tabletop:not(:has(> .your-hand, > .final)) > .status:has(> .small) { padding-top: 12px; flex-wrap: wrap; row-gap: 0; background: linear-gradient(#0b1f1800, #0b1f18d9 12px); > p { order: -1; flex: 0 0 100%; line-height: 1.3; } > .small { margin-left: auto; } }
-}
+.inside [role=row] { padding: 7px 0 6px; }
+.inside [role=row] + [role=row] { border-top: 1px solid #ffffff1f; }
+.tabletop.over .inside [role=row] { padding: 4px 0; }
+.tabletop.over .inside p { padding-bottom: 0; }
+.tabletop.over .inside .goal { width: 20px; height: 20px; }
+.inside p { padding: 0 12px 4px; display: flex; align-items: center; gap: 9px; font-size: clamp(12.5px, 0.28 * var(--finger), 14.5px); line-height: 1.25; color: var(--quiet); }
+.inside strong { color: #fff; }
+.inside [role=cell] { text-align: center; font-size: 0.92em; }
+.goal { flex: none; width: 25px; height: 25px; }
+.goal .own { fill: currentColor; }
 
-.your-hand { min-height: var(--hand); padding: 0 10px 8px; display: flex; align-items: flex-end; justify-content: flex-end; gap: 5px; } /* As high as it can get, or the words above it would move. */
-.your-hand button { flex: none; min-height: 0; padding: 0; color: #fff; }
-.your-hand .undo { width: var(--finger); height: var(--finger); margin-right: auto; border-radius: 50%; background: #0f2b22d9; box-shadow: 0 0 0 1.5px #ffffff40, 0 3px 10px #0006; }
-.your-hand .undo .icon { width: 46%; height: 46%; }
-.your-hand .tile { flex: 0 1 var(--finger); min-width: 0; background: none; }
+.dock { margin: 0 7px 6px calc(var(--finger) + 13px); padding: 4px; display: flex; align-items: center; gap: 2px; border-radius: calc(0.36 * var(--finger)); background: #0f2b22e6; box-shadow: 0 0 0 1.5px #ffffff38, 0 2px 8px #0006; }
+.dock button { flex: none; min-height: 0; padding: 0; color: #fff; }
+.dock .tile { position: relative; flex: 0 1 var(--tile); min-width: 0; background: none; }
+.tile > b { position: absolute; top: 0; right: -1px; min-width: 1.35em; border-radius: 99px; background: #fff; color: #1d2623; font: 700 calc(0.3 * var(--finger))/1.35 var(--display); }
 .tile svg { display: block; width: 100%; overflow: visible; }
-.plays .tile { opacity: 0.6; }
+.plays .tile { opacity: 0.45; }
 .plays .helps { opacity: 1; }
 .plays .helps .landmark > path:not(.thick) { stroke: var(--turn); stroke-width: 2.6; }
-.your-hand .tile[aria-pressed='true'] .landmark > path:not(.thick) { fill: var(--lamp); }
-.your-hand .your-card { position: relative; width: var(--finger); height: calc(1.28 * var(--finger)); border: calc(0.065 * var(--finger)) solid #fff; border-radius: calc(0.2 * var(--finger)); background: var(--land); box-shadow: 0 3px 10px #0007; overflow: hidden; }
+.dock .tile[aria-pressed='true'] { translate: 0 -4px; scale: 1.1; }
+.dock .tile[aria-pressed='true'] .landmark > path:not(.thick) { fill: var(--lamp); }
+.dock .your-card { position: relative; width: var(--tile); height: calc(1.28 * var(--tile)); margin-left: 2px; border: 2px solid #fff; border-radius: calc(0.2 * var(--tile)); background: var(--land); overflow: hidden; }
 .your-card > svg { position: absolute; width: 100%; height: 100%; }
 .your-card > span { position: absolute; inset: auto 0 1px; display: flex; justify-content: center; }
-.your-card .house { position: static; flex: none; width: calc(0.35 * var(--finger)); height: calc(0.335 * var(--finger)); margin: 0 calc(-0.035 * var(--finger)); }
-.your-hand .done { flex: 0 9 auto; min-width: calc(2 * var(--finger)); height: calc(1.12 * var(--finger)); padding: 0 calc(0.3 * var(--finger)); border-radius: calc(0.36 * var(--finger)); background: var(--turn); font: 700 calc(0.4 * var(--finger))/1.05 var(--display); box-shadow: 0 3px 0 #7d2907, 0 8px 18px #0007; }
+.your-card .house { position: static; flex: none; width: calc(0.35 * var(--tile)); height: calc(0.335 * var(--tile)); margin: 0 calc(-0.035 * var(--tile)); }
+.dock .done { width: min-content; min-width: calc(1.6 * var(--tile)); height: calc(1.28 * var(--tile)); margin-left: 6px; padding: 0 calc(0.24 * var(--finger)); border-radius: calc(0.28 * var(--finger)); background: #0000; box-shadow: inset 0 0 0 2.5px var(--turn); font: 700 calc(0.4 * var(--finger))/1.05 var(--display); }
+.dock .done.your-move { background: var(--turn); } /* Nothing else is left to do. */
+.tabletop > .dock:not(.plays) { --tile: calc(0.68 * var(--finger)); }
 .answer { flex: 1; margin: 0 4px 4px -4px; padding: 7px 0 7px 13px; border-radius: 15px; background: #fffdf6; color: #1d2623; box-shadow: 0 4px 16px #0006; display: flex; align-items: center; line-height: 1.32; text-shadow: none; }
 
-.score { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 1.2; }
-.score th { padding: 0; font-weight: 500; text-align: left; }
-.score tbody th { display: flex; align-items: center; gap: 10px; }
-.score :is(td, thead th) { width: 15%; text-align: center; font-variant-numeric: tabular-nums; }
-.score .face { margin: 0 auto 4px; }
-.score .goal { padding: 2px; border-radius: 8px; box-sizing: content-box; background: var(--wall); color: #fff; }
-.score :is(tr + tr, tfoot tr) > * { border-top: 1px solid var(--line); }
-.score thead td { width: auto; }
-.score p { color: var(--quiet); font-size: 14.5px; }
-.dialog .score :is(td, thead th):not(:first-child) { width: 42px; }
-.dialog .score tbody th { padding: 9px 8px 10px 0; line-height: 1.3; }
-.dialog .score td svg { width: 24px; height: 24px; margin: 5px auto 0; display: block; }
-.score tfoot { line-height: 2.6; }
-.score tfoot tr:first-child { font-weight: 700; }
-.score tfoot tr:last-child { vertical-align: top; }
-.final .score { --line: #e6decb; padding: 0.5em 0.8em; border-collapse: separate; border-spacing: 0; border-radius: 1.1em; background: #fffdf6; color: #1d2623; box-shadow: 0 4px 16px #0006; font-size: calc(0.29 * var(--finger)); }
-.final .goal { width: 1.67em; height: 1.67em; border-radius: 0.5em; }
-.final .face { width: 2.1em; height: 2.1em; border-radius: 0.7em; font-size: 0.87em; }
-.final .score tbody th { gap: 0.6em; }
-.final .score tfoot { line-height: 2.1; }
-
-/* On a table that is wider than high, the points stand beside the map. */
+/* A table that is wider than the map has room beside it. */
 @container stage (min-aspect-ratio: 1) {
-  .tabletop > .pointing { --over: calc(8px + var(--clocks)); --aside: calc(1.8 * var(--finger) + 6px); }
-  .tabletop > .pointing::before { display: none; }
-  .tabletop > .scores { grid-area: 1 / 1 / 4 / 2; width: calc(1.8 * var(--finger)); height: auto; padding: 0.3em 0.24em 0.5em; flex-direction: column; align-items: stretch; gap: 1px; border-radius: 0 0 1em; background: #0b1f18dd; }
-  .scores .friend { height: calc(0.79 * var(--finger)); padding-right: 0; }
-  .scores .goals { margin: 0.38em 0 0 0.33em; flex-direction: column; gap: 0.33em; }
-  .tabletop > .clocks { grid-area: 1 / 2 / 2 / -1; padding: 8px 8px 0 12px; }
+  .tabletop > .pointing, .tabletop:has(> .plays) > .pointing { --under: 6px; --from: calc(var(--finger) + 14px); --aside: calc(var(--finger) + 14px); }
+  .tabletop > .status > .steps { flex-direction: column-reverse; }
+  .tabletop > .status > .small, .tabletop > .time-up > .small { width: min-content; min-width: calc(1.2 * var(--finger)); padding: 7px 4px; line-height: 1.15; text-wrap: balance; }
+  .tabletop > .time-up { flex-direction: column; align-items: end; gap: 6px; }
+  .tabletop > .dock { grid-area: 6 / 3; margin-left: 0; flex-direction: column; }
+  .dock .tile { flex: none; width: var(--tile); }
+  .dock .tile[aria-pressed='true'] { translate: -5px 0; }
+  .dock .your-card, .dock .done { margin: 2px 0 0; }
+  .dock .done { width: var(--tile); min-width: 0; padding: 0; font-size: calc(0.32 * var(--finger)); }
 }
-@container stage (min-aspect-ratio: 1) and (max-width: 599px) {
-  .tabletop:has(> .final) > .scores { display: flex; }
-  .tabletop > .final { display: none; } /* What each goal gave is in the sheet. */
+@container stage (min-aspect-ratio: 1) and (min-height: 530px) {
+  .tabletop > .pointing, .tabletop:has(> .plays) > .pointing { --from: 6px; }
+  .tabletop:not(:has(> .plays)) > .pointing { --aside: calc(1.2 * var(--finger) + 30px); }
+  .tabletop > .undo { grid-area: 5 / 3; justify-self: end; margin: 0 8px 7px; }
+  .tabletop > .status > .steps { grid-area: 3 / 3 / 6 / 4; place-self: start end; flex-direction: column; gap: 8px; margin: calc(var(--finger) + 16px) 8px 0; } /* Below the button for the whole map, and there they stay when you go back. */
+  .look { left: auto; right: 8px; top: calc(var(--over) + 8px); bottom: auto; }
+  .tabletop:has(.answer) .look { display: none; }
 }
-/* Where there is room, the words stand beside your hand. */
-@container stage (min-aspect-ratio: 1) and (min-width: 600px) {
-  .tabletop > .pointing { --under: calc(var(--hand) + 6px); --from: calc(100% - var(--under) - 6px); --dark: calc(100% - 0.96 * var(--finger)); }
-  .tabletop:where(:not(:has(> .your-hand))) > .pointing { --under: calc(var(--finger) + 10px); }
-  .tabletop:where(:has(> .final)) > .pointing { --over: 8px; --aside: calc(5.3 * var(--finger)); }
-  .tabletop > .status { grid-area: 5 / 1 / 6 / 3; align-self: end; margin: 0; padding: 0 0 8px 4px; }
-  .tabletop .status .quiet { font-size: 0.9em; }
-  .tabletop :where(.steps, .status > .small) { position: static; }
-  .tabletop:has(> .time-up) .steps { margin: 0; }
-  .tabletop > .status > .small:last-child { margin-right: 8px; }
-  .tabletop > :is(.your-hand, .time-up) { grid-area: 5 / 3; align-self: end; }
-  .tabletop > .your-hand { padding-left: 0; }
-  .tabletop > .final { grid-area: 1 / 1 / -1 / 2; align-self: center; width: calc(5.3 * var(--finger)); padding: 8px 8px calc(var(--finger) + 10px); }
+@container stage (min-aspect-ratio: 1) and (min-width: 640px) {
+  .tabletop > .status { font-size: 14.5px; }
+  .tabletop > .pointing { --words: 0px; }
+  .tabletop > .pointing::before { background: linear-gradient(#0f2b22 var(--front), #0b1f1800 var(--front)); }
+  .tabletop > .drawer { grid-column: 1; width: 330px; }
+  .tabletop > .status > p { grid-area: 1 / 2 / 2 / -1; padding: 0 14px; background: none; }
+  .tabletop > .status > .icon-button { grid-area: 1 / 3; }
+  .tabletop > .status > .answer { grid-area: 1 / 2 / 5 / -1; }
+}
+/* In others the drawer covers the words, and it comes out at the end. */
+@container stage (max-aspect-ratio: 99/100) or (max-width: 639px) {
+  .tabletop.over > .status > p { grid-area: 6 / 2; margin-bottom: 7px; background: none; }
+  .tabletop.over > .status > .small { grid-column: 3; }
+}
+@container stage (min-aspect-ratio: 1) and (max-width: 639px) {
+  .tabletop.over > .status > p { justify-self: start; border-radius: 99px; background: #0f2b22e6; }
 }
 
 .mini-board .light { fill: var(--pale); }
@@ -859,7 +857,7 @@ p.line { font-size: 15px; }
 }
 /* While a keyboard takes half the screen: no status line, and where it is low the board goes beside the chat. With room to spare it gets all of the height, and what you write goes beside it too. */
 @container channel (max-height: 560px) {
-  .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer, .travellers, .market, .offered, .kept, .scores, .your-hand, .final, .look) { display: none; }
+  .table:has(textarea:focus) :is(.captured, .status, .clocks, .time-up, .line, .controls, .fall, .offer, .travellers, .market, .offered, .kept, .drawer, .dock, .undo, .look) { display: none; }
   .table:has(textarea:focus) .game:has(.world) { --board: min(100cqw, 0.55 * var(--all)); }
   .table:has(textarea:focus) .tabletop > .pointing { --over: 6px; --under: 6px; --aside: 6px; }
   .table:has(textarea:focus) .tabletop > .pointing::before, .table:has(textarea:focus) .tabletop > .pointing::after { display: none; }
@@ -951,7 +949,7 @@ dialog:has(.demo) { overflow-x: clip; }
 .demo :is(.board, .mountain, .map) { border-radius: 14px; overflow: hidden; }
 .demo:has(.map) { --board: min(100vw - 28px, 48dvh, 420px); }
 .demo .tabletop { height: min(48dvh, 400px); border-radius: 18px; }
-.demo .tabletop > .pointing { --under: calc(var(--hand) + 6px); --from: calc(100% - var(--under)); --dark: calc(100% - 0.7 * var(--finger)); }
+.demo .tabletop > .pointing { --words: 6px; --from: 6px; --aside: 6px; }
 .demo .look { display: none; }
 .demo-cards { width: min(100%, 420px); margin: 8px 0 -6px; }
 .demo-cards > * { padding-inline: 0; }

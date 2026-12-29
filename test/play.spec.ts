@@ -252,8 +252,11 @@ test('two friends travel by train, and only see what the other has when it is ov
 
 test('two friends build houses in the countryside', async ({ page: anna, browser }) => {
   const { first, second, errors } = await sitDown(anna, browser, 'Bygden');
+  const castles = second.getByRole('row', { name: /^Castles 3 points for each castle that you have a house beside\. \d+ \d+$/ });
+  await expect(castles).toBeInViewport(); // Everyone's first turn begins with what gives points.
   for (const phone of [first, second]) {
     await reads(phone, 'Your turn');
+    await tap(phone, 'What gives points');
     for (const more of ['2 more', '1 more']) {
       await build(phone);
       await reads(phone, more);
@@ -274,13 +277,14 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
     await expect(phone.getByText('Your turn')).toBeHidden();
   }
   for (const phone of [first, second]) await expect(phone.locator('.map .house')).toHaveCount(6);
+  await expect(castles).not.toBeInViewport();
   await tap(second, 'What gives points');
-  await expect(second.getByRole('row', { name: /^Castles 3 points for each castle that you have a house beside\. \d+ \d+$/ })).toBeVisible();
-  await tap(second, 'Close');
+  await expect(castles).toBeInViewport();
+  await tap(second, 'What gives points');
 
   await giveUp(first);
   await reads(second, 'You won as the last one in the village');
-  await expect(second.getByRole('row', { name: /^Castles \d+ \d+$/ })).toBeVisible();
+  await expect(second.getByRole('row', { name: /^Castles \d+ \d+$/ })).toBeInViewport();
   expect(errors).toEqual([]);
 });
 
@@ -327,6 +331,7 @@ test('a move that gets lost on the way goes again by itself, in every game', asy
   await tap(page, 'Keep 2');
   await reads(page, 'Sending your move');
   await page.goto(village);
+  await tap(page, 'What gives points');
   for (let house = 0; house < 3; house++) await build(page);
   await tap(page, 'Done');
   await reads(page, 'Sending your move');

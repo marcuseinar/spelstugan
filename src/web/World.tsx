@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 import { useRef } from 'react';
 import { isPlayer, playerOf } from '../shared/game';
 import type { Rails } from '../shared/rails';
@@ -170,32 +170,6 @@ export function MiniWorld({ game }: MiniBoardProps) {
 
 // ---- The friends -----------------------------------------------------------------
 
-interface FriendProps extends Pick<BoardProps, 'game' | 'state'> {
-  readonly player: number;
-  readonly points: number;
-  /** The rest in words, for someone who can't see it. */
-  readonly says: string;
-  readonly isTurn: boolean;
-  readonly isGone: boolean;
-  readonly isPicked: boolean;
-  readonly onTap: () => void;
-  readonly children: ReactNode;
-}
-
-/** One of the players in a game with a map: their points, and under them what else everyone may know. */
-export const Friend = ({ game, state, player, points, says, isTurn, isGone, isPicked, onTap, children }: FriendProps) => (
-  <li className={isGone ? 'gone' : undefined}>
-    <button type="button" className={isTurn ? 'turn' : undefined} aria-pressed={isPicked} aria-label={`${nameFor(state, player)}: ${points} points, ${says}`} onClick={onTap}>
-      <strong>
-        <Face member={memberWith(state, player)} size="tiny" color={paintOf(game.players, player)} look={state.online.includes(player) && player !== state.you ? 'lit' : 'plain'} />
-        <span>{nameFor(state, player)}</span>
-        <b>{String(points).replace('-', '−')}</b>
-      </strong>
-      <span>{children}</span>
-    </button>
-  </li>
-);
-
 /** What everyone may know about each player. */
 export function Travellers({ game, state, ply, past, onMove, picked = null, onPick }: BoardProps) {
   const rails = railsAt(game, ply);
@@ -206,22 +180,26 @@ export function Travellers({ game, state, ply, past, onMove, picked = null, onPi
     <ul className="travellers">
       {game.players.map((player) => {
         const { pieces, points, cards, trips } = rails.seats[player]!;
+        const total = isOver && !past ? scoresIn(rails)[player]!.total : points;
         const isPicked = isOver ? who === player : picked === `friend ${player}`;
+        const [color, isTurn] = [paintOf(game.players, player)!, player === rails.player && (past || !isOver)];
         return (
-          <Friend
-            key={player}
-            game={game}
-            state={state}
-            player={player}
-            points={isOver && !past ? scoresIn(rails)[player]!.total : points}
-            says={`${pieces} pieces of track left, ${cards} cards, ${trips} trips`}
-            isTurn={player === rails.player && (past || !isOver)}
-            isGone={rails.gone.includes(player)}
-            isPicked={isPicked}
-            onTap={() => choosing || onPick?.(isPicked ? null : `friend ${player}`)}
-          >
-            <i><b className="rail" style={{ background: paintOf(game.players, player) }} />{pieces}</i><i><Cards />{cards}</i><i><Trips />{trips}</i>
-          </Friend>
+          <li key={player} className={rails.gone.includes(player) ? 'gone' : undefined}>
+            <button
+              type="button"
+              className={isTurn ? 'turn' : undefined}
+              aria-pressed={isPicked}
+              aria-label={`${nameFor(state, player)}: ${total} points, ${pieces} pieces of track left, ${cards} cards, ${trips} trips`}
+              onClick={() => choosing || onPick?.(isPicked ? null : `friend ${player}`)}
+            >
+              <strong>
+                <Face member={memberWith(state, player)} size="tiny" color={color} look={state.online.includes(player) && player !== state.you ? 'lit' : 'plain'} />
+                <span>{nameFor(state, player)}</span>
+                <b>{String(total).replace('-', '−')}</b>
+              </strong>
+              <span><i><b className="rail" style={{ background: color }} />{pieces}</i><i><Cards />{cards}</i><i><Trips />{trips}</i></span>
+            </button>
+          </li>
         );
       })}
     </ul>

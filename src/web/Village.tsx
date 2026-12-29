@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Helper, Land } from '../shared/land';
 import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land';
 import type { Village } from '../shared/village';
-import { FRIENDS, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
+import { FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
 import type { BoardProps, MiniBoardProps } from './Board';
 import type { Box } from './camera';
 import { useCamera } from './camera';
@@ -21,6 +21,8 @@ interface Turn {
   /** The table, with what you did so far. */
   readonly now: Village;
   readonly words: readonly string[];
+  /** Those words without what you only began. */
+  readonly done: readonly string[];
   /** Where you built, or moved a house to. */
   readonly drafted: readonly number[];
   readonly asked: string;
@@ -37,23 +39,29 @@ export function turnSoFar({ game, ply, onMove, picked }: BoardProps): Turn {
   const last = words.at(-1);
   const from = last?.endsWith('-') ? hexNamed(last.slice(0, -1)) : null;
   const helper = HELPERS.find((one) => one === (from === null ? last : words.at(-2))) ?? null;
-  const steps = stepsIn(words.slice(0, words.length - (from === null ? 0 : 1) - (helper === null ? 0 : 1)))!;
+  const done = words.slice(0, words.length - (from === null ? 0 : 1) - (helper === null ? 0 : 1));
+  const steps = stepsIn(done)!;
   const now = steps.reduce(withStep, villageAt(game, ply));
   const places = !onMove || (!helper && mustBuild(now) === 0) ? [] : helper && isMover(helper) && from === null ? housesFor(now, helper) : placesFor(now, helper, from);
-  return { now, words, drafted: steps.map(({ to }) => to).filter((hex) => hex in now.houses), asked, helper, from, places };
+  return { now, words, done, drafted: steps.map(({ to }) => to).filter((hex) => hex in now.houses), asked, helper, from, places };
 }
 
-/** The words after a tap on one of those places. */
-const wordsWith = ({ words, helper, from }: Turn, hex: number): string[] => {
-  if (from !== null) return [...words.slice(0, -1), `${words.at(-1)}${nameOfHex(hex)}`];
-  return [...words, `${nameOfHex(hex)}${helper && isMover(helper) ? '-' : ''}`];
-};
+/** The words after a tap on one of those places. Once your three houses stand, the next landmark is called by itself: then using six in a row is only tapping on the map. */
+function wordsWith({ now, words, helper, from }: Turn, hex: number): string[] {
+  if (helper && isMover(helper) && from === null) return [...words, `${nameOfHex(hex)}-`];
+  const done = from === null ? [...words, nameOfHex(hex)] : [...words.slice(0, -1), `${words.at(-1)}${nameOfHex(hex)}`];
+  const after = withStep(now, { helper, from, to: hex });
+  const ready = mustBuild(after) === 0 ? helpersNow(after) : [];
+  const next = ready.find((one) => helper === null || HELPERS.indexOf(one) >= HELPERS.indexOf(helper)) ?? ready[0]; // Those you passed over come last.
+  return next ? [...done, next] : done;
+}
 
 /** The words without the last thing you did. A house that was moved goes back into the air first. */
-export const wordsBefore = (words: readonly string[]): string[] => {
-  const [from, to] = words.at(-1)!.split('-');
-  return [...words.slice(0, -1), ...(to ? [`${from}-`] : [])];
-};
+export function wordsBefore({ words, done, from }: Turn): readonly string[] {
+  if (from !== null) return words.slice(0, -1);
+  const [start, to] = done.at(-1)?.split('-') ?? [];
+  return [...done.slice(0, -1), ...(to ? [`${start}-`] : [])];
+}
 
 // ---- The map -------------------------------------------------------------------------
 
@@ -146,7 +154,7 @@ const [APART, LANDS] = [230, 350]; // How long after each other new houses drop 
 export function Countryside(props: BoardProps) {
   const { game, past, onMove, sending = false, onPick } = props;
   const turn = turnSoFar(props);
-  const { now, words, drafted, asked, helper, from } = turn;
+  const { now, words, done, drafted, asked, helper, from } = turn;
   const { ground, help, houses, seats } = now;
   const places = sending ? [] : turn.places;
 
@@ -166,13 +174,14 @@ export function Countryside(props: BoardProps) {
   const doing = onMove && !sending ? `${game.moves.length} ${helper} ${from}` : null;
   const inSight = (hex: number): boolean => camera.current!.shows(around([hex], HIGH / 2));
   useLayoutEffect(() => camera.current!.stay()); // The end of a game, or a friend's turn, needs other room than yours.
-  const did = useRef(doing);
+  const last = useRef({ doing, built: done.length });
   useEffect(() => {
-    const isNew = did.current !== doing || words.length === 0;
-    did.current = doing;
+    const isNew = last.current.doing !== doing || words.length === 0;
+    const hasBuilt = last.current.built < done.length;
+    last.current = { doing, built: done.length };
     if (doing === null) return camera.current!.look(props.from ? around(props.from.split(' ').map((name) => hexNamed(name)!)) : null);
     if (places.length === 0) return;
-    const wait = words.length === 0 ? arrived.length * apart + LANDS + 400 : 0; // First you see what the others did.
+    const wait = words.length === 0 ? arrived.length * apart + LANDS + 400 : hasBuilt ? LANDS + 100 : 0; // First you see what the others did, or your own house land.
     if (isNew ? !camera.current!.shows(around(places)) : !places.some(inSight)) camera.current!.look(around(places), wait); // Within a turn it rather stands still, or it moves away from under your finger.
   }, [doing, words.length]);
   useEffect(() => {
@@ -186,14 +195,16 @@ export function Countryside(props: BoardProps) {
 
   const [aim, setAim] = useState<number | null>(null); // The place under your finger.
   const finger = useRef(false);
+  const chosen = useRef({ hex: -1, at: 0 });
   const under = (event: PointerEvent): number | null => {
     const { x, y, scale } = camera.current!.spotAt(event);
     return nearest([...places, ...special, ...Object.keys(houses).map(Number)], [x - RIM, y - RIM], event.pointerType === 'mouse' ? WIDE / 2 : Math.max(WIDE / 2, REACH / scale));
   };
   const press = (event: PointerEvent): void => {
     finger.current = true;
-    camera.current!.down(event);
     const hex = under(event);
+    if (hex === chosen.current.hex && event.timeStamp - chosen.current.at < 500) return; // A double tap: the house is already there.
+    camera.current!.down(event);
     if (hex !== null && places.includes(hex) && camera.current!.fitsFinger) setAim(hex);
   };
   const lift = (event: PointerEvent): void => {
@@ -201,7 +212,11 @@ export function Countryside(props: BoardProps) {
     if (!camera.current!.up(event)) return;
     const hex = under(event);
     const isSmall = !camera.current!.fitsFinger && event.pointerType !== 'mouse';
-    if (hex !== null && places.includes(hex)) return isSmall ? camera.current!.closer(event) : choose(hex);
+    if (hex !== null && places.includes(hex)) {
+      if (isSmall) return camera.current!.closer(event);
+      chosen.current = { hex, at: event.timeStamp };
+      return choose(hex);
+    }
     if (hex !== null) return ask(help[hex] ? `helper ${help[hex]}` : hex in houses ? `friend ${houses[hex]}` : 'castles');
     if (asked) ask('');
     else if (isSmall) camera.current!.closer(event);

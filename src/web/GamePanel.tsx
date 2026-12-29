@@ -123,8 +123,15 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const keen = keenOf(game);
   const isOver = then === null && !beat && game.ended !== null;
   const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
+  const isTabletop = game.kind === 'village'; // Everything lies on the map there, each in a place of its own.
+  const steps = played > 0 && (
+    <div className="steps">
+      <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
+      <IconButton icon="forward" label="Forward one move" disabled={then === null} onClick={forward} />
+    </div>
+  );
   return (
-    <section className={game.kind === 'village' ? 'game tabletop' : 'game'} aria-label="Game">
+    <section className={isTabletop ? `game tabletop${isOver ? ' over' : ''}` : 'game'} aria-label="Game">
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>
@@ -136,15 +143,10 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
           <button type="button" className="small go-on your-move" disabled={board.sending} onClick={() => move(asked.move)}>Make the move</button>
         </div>
       ) : about ? (
-        <div className="status">{about}</div>
+        <div className="status">{isTabletop && steps}{about}</div>
       ) : (
         <div className="status">
-          {played > 0 && (
-            <div className="steps">
-              <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
-              <IconButton icon="forward" label="Forward one move" disabled={then === null} onClick={forward} />
-            </div>
-          )}
+          {steps}
           <p className="grow" role="status">
             {then ? momentOf(state, game, ply) : slow ? 'Sending your move' : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
             {then === null && remark !== null && `${yours ? '' : ' ·'} ${remark}`}
