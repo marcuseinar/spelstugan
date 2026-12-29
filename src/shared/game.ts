@@ -27,6 +27,14 @@ export interface Game {
   readonly left?: Readonly<Record<number, number>>;
   /** From when the time of whoever's turn it is counts. Missing while a clock waits to begin. */
   readonly since?: number;
+  /** How many games were played at this table before this one. Missing in the first. */
+  readonly round?: number;
+  /** The players who want a rematch whenever a game ends at this table. */
+  readonly auto?: readonly number[];
+  /** Those who want one now that this game is over. */
+  readonly wants?: readonly number[];
+  /** Once there was a rematch: the channel where the table plays on. This game is then kept in a channel of its own. */
+  readonly next?: number;
 }
 
 export interface Ended {
@@ -103,6 +111,9 @@ export const playerOf = (game: Game, move: number): number => GAMES[game.kind].p
 export const roundOf = (game: Game, move: number): number => GAMES[game.kind].roundOf(game, move);
 export const nameOf = (game: Game, move: number): string => GAMES[game.kind].nameOf(game.moves[move]!);
 export const wordsFor = (game: Game, move: number): string => GAMES[game.kind].wordsFor(game.moves[move]!);
+
+/** The players who want another game when this one is over. It takes all of them. */
+export const keenOf = ({ players, auto = [], wants = [] }: Game): number[] => players.filter((player) => auto.includes(player) || wants.includes(player));
 
 /** Whose turn it is, or null when the game is over. */
 export function turnOf(game: Game): number | null {

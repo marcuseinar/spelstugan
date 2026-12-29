@@ -147,6 +147,94 @@ describe('playing a friend', () => {
   });
 });
 
+describe('a rematch', () => {
+  /** Anna and Bo have a table, with a message about the first move. */
+  async function atTheTable() {
+    const group = await annasGroup();
+    const { phone: bo } = await group.arrive('Bo');
+    const { channel, game } = await startGame(group.anna, BO);
+    const phones = { [ANNA]: group.anna, [BO]: bo } as Record<number, Phone>;
+    phones[game.players[0]!]!.send({ type: 'move', channel, ply: 0, move: 'e4' });
+    await group.anna.next('game');
+    group.anna.send({ type: 'say', channel, text: 'Bold', nonce: 'bold', about: 1, spot: 'e4' });
+    const { message } = await group.anna.next('said');
+    const send = async (phone: Phone, command: Command): Promise<Game> => {
+      phone.send(command);
+      phone.send({ type: 'history', channel });
+      await phone.next('history'); // By now the one before it is done.
+      return stored(channel);
+    };
+    const stored = (id: number): Promise<Game> =>
+      runInDurableObject(groupWith(group.id), (_, { storage }) => JSON.parse(storage.sql.exec<{ game: string }>('SELECT game FROM games WHERE channel = ?', id).one().game) as Game);
+    const messagesIn = async (id: number) => {
+      group.anna.send({ type: 'history', channel: id });
+      return (await group.anna.next('history')).messages;
+    };
+    return { ...group, bo, channel, game, message, send, stored, messagesIn };
+  }
+
+  it('begins when both have asked for it, at the same table and with the other one first', async () => {
+    const { anna, bo, channel, game, send } = await atTheTable();
+    expect(await send(anna, { type: 'rematch', channel })).toMatchObject({ ended: null, moves: ['e4'] }); // Not while they play.
+    await send(bo, { type: 'resign', channel });
+    const asked = await send(anna, { type: 'rematch', channel });
+    expect(asked).toMatchObject({ ended: { winner: ANNA }, wants: [ANNA] });
+    expect(await send(anna, { type: 'rematch', channel })).toEqual(asked);
+    const next = await send(bo, { type: 'rematch', channel });
+    expect(next).toMatchObject({ kind: 'chess', ended: null, moves: [], round: 1, players: game.players.toReversed() });
+    expect(next.wants).toBeUndefined();
+  });
+
+  it('begins at once when both have auto rematch on, every time, until one turns it off', async () => {
+    const { anna, bo, channel, send } = await atTheTable();
+    await send(anna, { type: 'auto-rematch', channel, on: true });
+    expect(await send(bo, { type: 'auto-rematch', channel, on: true })).toMatchObject({ ended: null, moves: ['e4'] });
+    expect(await send(bo, { type: 'resign', channel, round: 0 })).toMatchObject({ ended: null, round: 1, auto: [ANNA, BO] });
+    expect(await send(anna, { type: 'resign', channel, round: 0 })).toMatchObject({ ended: null, round: 1 }); // Meant for the game before.
+    expect(await send(anna, { type: 'resign', channel, round: 1 })).toMatchObject({ ended: null, round: 2 });
+    await send(anna, { type: 'auto-rematch', channel, on: false });
+    expect(await send(anna, { type: 'resign', channel })).toMatchObject({ ended: { winner: BO }, round: 2, auto: [BO] });
+    expect(await send(anna, { type: 'rematch', channel })).toMatchObject({ ended: null, round: 3 }); // Bo had asked already.
+  });
+
+  it('keeps the chat at the table, and the game before it with its comments in a place of its own', async () => {
+    const { anna, bo, channel, message, send, stored, messagesIn } = await atTheTable();
+    await send(bo, { type: 'resign', channel });
+    await send(anna, { type: 'rematch', channel });
+    bo.send({ type: 'rematch', channel });
+    const { channel: past } = await anna.next('channel');
+    expect(past.game).toMatchObject({ moves: ['e4'], ended: { winner: ANNA }, next: channel });
+    await anna.say('Once more', channel);
+    expect((await messagesIn(channel)).map(({ text, ply, about, spot }) => [text, ply, about, spot])).toEqual([['Bold', null, null, null], ['Once more', 0, null, null]]);
+    expect(await messagesIn(past.id)).toEqual([{ ...message, channel: past.id }]);
+
+    await anna.say('It was', past.id, 'answer', message.id);
+    expect((await messagesIn(past.id)).at(-1)?.replyTo?.text).toBe('Bold');
+    anna.send({ type: 'rematch', channel: past.id }); // Its table has gone on already.
+    expect((await messagesIn(past.id)).length).toBe(2);
+    expect((await stored(past.id)).wants).toBeUndefined();
+
+    // It is one message in two places.
+    bo.send({ type: 'react', message: message.id, emoji: '🔥' });
+    expect([(await anna.next('reacted')).channel, (await anna.next('reacted')).channel]).toEqual([channel, past.id]);
+    anna.send({ type: 'delete', message: message.id });
+    expect([(await bo.next('deleted')).channel, (await bo.next('deleted')).channel]).toEqual([channel, past.id]);
+    expect((await messagesIn(past.id)).map(({ text }) => text)).toEqual(['It was']);
+  });
+
+  it('never begins without someone, or for those who only watch', async () => {
+    const { anna, bo, arrive, channel, send, stored } = await atTheTable();
+    const { phone: carin } = await arrive('Carin');
+    expect((await send(carin, { type: 'auto-rematch', channel, on: true })).auto).toBeUndefined();
+    await send(anna, { type: 'auto-rematch', channel, on: true });
+    await send(bo, { type: 'auto-rematch', channel, on: true });
+    bo.send({ type: 'leave', erase: false });
+    await bo.closed;
+    expect(await stored(channel)).toMatchObject({ ended: { how: 'left', winner: ANNA } });
+    expect(await send(anna, { type: 'rematch', channel })).toMatchObject({ ended: { how: 'left' } });
+  });
+});
+
 describe('climbing with friends', () => {
   const [CIA, DAG] = [3, 4];
   const always = (die: number) => vi.spyOn(Math, 'random').mockReturnValue((die - 0.5) / 6);
