@@ -1,12 +1,16 @@
-import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
-import { memo, useId, useRef, useState } from 'react';
-import type { Ground, Helper, Land } from '../shared/land';
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { Helper, Land } from '../shared/land';
 import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land';
 import type { Village } from '../shared/village';
-import { FRIENDS, housesFor, isMover, mustBuild, placesFor, stepsIn, totalOf, turnIn, villageAt, withStep } from '../shared/village';
+import { FRIENDS, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
 import type { BoardProps, MiniBoardProps } from './Board';
+import type { Box } from './camera';
+import { useCamera } from './camera';
 import { Picture } from './landmarks';
-import { Friend, newMoves, paintOf } from './World';
+import { GROUNDS, SCENES } from './lands';
+import { Icon } from './ui';
+import { newMoves, paintOf } from './World';
 
 // ---- Your turn so far ------------------------------------------------------------
 
@@ -53,25 +57,14 @@ export const wordsBefore = (words: readonly string[]): string[] => {
 
 // ---- The map -------------------------------------------------------------------------
 
-type Spot = readonly [x: number, y: number];
-const [WIDE, HIGH, MARGIN] = [20, 23.1, 2]; // A hex, which stands on one of its corners, and the room around the map.
-const [MAP_WIDE, MAP_HIGH] = [WIDE * (SIDE + 0.5) + 2 * MARGIN, HIGH * (0.75 * SIDE + 0.25) + 2 * MARGIN];
+type Middle = readonly [x: number, y: number];
+const [WIDE, HIGH, RIM] = [20, 23.1, 8]; // A hex, which stands on one of its corners, and the cardboard around the map.
+const hasMouse = (): boolean => matchMedia('(pointer: fine)').matches;
+const MAP = { width: WIDE * (SIDE + 0.5) + 2 * RIM, height: HIGH * (0.75 * SIDE + 0.25) + 2 * RIM, closest: 84 / WIDE };
 const HEX = `m0${-HIGH / 2}l10 ${HIGH / 4}v${HIGH / 2}l-10 ${HIGH / 4}l-10 ${-HIGH / 4}v${-HIGH / 2}z`;
-const middleOf = (hex: number): Spot => [WIDE * ((hex % SIDE) + 0.5 + (rowOf(hex) % 2) / 2), HIGH * (0.5 + 0.75 * rowOf(hex))];
-/** The same shape on each of these hexes, drawn from the middle. */
-const onEach = (hexes: readonly number[], shape: string): string => hexes.map((hex) => `M${middleOf(hex).map((one) => one.toFixed(1)).join(' ')}${shape}`).join('');
-
-/** What you see on each land, so that you don't only know it by its colour. */
-export const SIGNS: Readonly<Partial<Record<Ground, string>>> = {
-  grass: 'm-5-1l1.6 3l1.6-3m3.4 4l1.6 3l1.6-3m-3.8-9l1.3 2.6l1.3-2.6',
-  forest: 'm-3.6-6.5l3.6 7.6h-7.2zm7.4 4.6l3.6 7.6h-7.2z',
-  desert: 'm0 5.8v-11m0 7h-2q-1.7 0-1.7-1.7v-2m3.7 1.5h2q1.7 0 1.7-1.7v-2',
-  flowers: 'm-4.4-5.2v2.6m-1.3-1.3h2.6m7.3.6v2.6m-1.3-1.3h2.6m-7.1 4.5v2.6m-1.3-1.3h2.6',
-  canyon: 'm-7.8 5.4l1.5-5.4h4.3l1.5 5.4zm8.4 0l1.3-9.8h4.3l1.4 9.8z',
-  lake: 'm-5.5-1.5q1.8-2.4 3.6 0t3.6 0m-3.2 5.5q1.8-2.4 3.6 0t3.6 0',
-  mountain: 'm-8 5.8l6.4-12l3 5.2l1.8-2.6l5 9.4z',
-};
-const GROUNDS = ['grass', 'forest', 'desert', 'flowers', 'canyon', 'lake', 'mountain'] as const;
+const middleOf = (hex: number): Middle => [WIDE * ((hex % SIDE) + 0.5 + (rowOf(hex) % 2) / 2), HIGH * (0.5 + 0.75 * rowOf(hex))];
+/** The same shapes on each of these hexes, drawn from the middle. */
+const onEach = (hexes: readonly number[], ...shapes: readonly string[]): string => hexes.map((hex) => shapes.map((shape) => `M${middleOf(hex).map((one) => one.toFixed(1)).join(' ')}${shape}`).join('')).join('');
 
 /** Where one landscape of ten by ten ends and the next begins. */
 const SEAMS = `M200 ${HIGH / 4}${`v${HIGH / 2}l10 ${HIGH / 4}v${HIGH / 2}l-10 ${HIGH / 4}`.repeat(SIDE / 2)}M0 ${7.75 * HIGH}${`l10 ${-HIGH / 4}l10 ${HIGH / 4}`.repeat(SIDE)}l10 ${-HIGH / 4}`;
@@ -81,9 +74,18 @@ const Lands = memo(({ ground, houses, hexes }: Pick<Village, 'ground' | 'houses'
   <>
     {GROUNDS.map((one) => {
       const here = hexes.filter((hex) => ground[hex] === one);
-      return here.length > 0 && <g key={one} data-on={one}><path className="area" d={onEach(here, HEX)} /><path className="sign" d={onEach(here.filter((hex) => !(hex in houses)), SIGNS[one]!)} /></g>;
+      const free = here.filter((hex) => !(hex in houses));
+      return (
+        here.length > 0 && (
+          <g key={one} data-on={one}>
+            <path className="area" d={onEach(here, HEX)} />
+            {SCENES[one].map(({ looks, ...paint }, layer) => <path key={layer} {...paint} d={looks.map((shapes, look) => onEach(free.filter((hex) => (3 * hex + rowOf(hex)) % looks.length === look), ...shapes)).join('')} />)}
+          </g>
+        )
+      );
     })}
-    <path className="grid" d={onEach(hexes, HEX)} />
+    <path className="shine" d={onEach(hexes, 'm-9.3 5.3v-10.7l9.3-5.3l9.3 5.3')} />
+    <path className="shade" d={onEach(hexes, 'm9.3-5.3v10.7l-9.3 5.3l-9.3-5.3')} />
   </>
 ));
 
@@ -98,150 +100,184 @@ const Spots = memo(({ ground, help }: Pick<Village, 'ground' | 'help'>) =>
   }),
 );
 
-export const House = () => <><path d="M3-7.3h2.4v5h-2.4zM-7.7-.4L0-7.7l7.7 7.3H5.5V6.6H-5.5V-.4z" /><path className="door" d="M-1.6 6.6V2.2h3.2v4.4z" /></>;
+/** A landmark, on as many tiles as there are. Without any it is only printed on the map. */
+export const Tile = ({ of, tiles }: { of: Helper | 'castle'; tiles: number }) => (
+  <g className={`landmark${of === 'castle' ? ' stands' : tiles === 0 ? ' spent' : ''}`}>
+    {tiles > 0 && <path className="thick" d={`M0 1.8${HEX}`} />}
+    {Array.from({ length: Math.max(1, tiles) }, (_, tile) => <path key={tile} d={`M0 ${-1.8 * tile}${HEX}`} />)}
+    <Picture of={of} x="-8.5" y={-8.8 - 1.8 * Math.max(0, tiles - 1)} width="17" height="17" />
+  </g>
+);
 
-/** A house that you didn't see being built drops in, after so many others. It does so only once: your own don't when your turn is over, and none do under the loupe. */
+/** A wooden one, from its corner. */
+export const House = () => (
+  <>
+    <path className="edge" d="M-6.6-1.2L-1.7-6L2.5-8.5L7.2-3.5V3.4L3.3 6H-6.6z" />
+    <path d="M-6.6-1.2L-1.7-6L3.3-1.2V6H-6.6z" />
+    <path className="side" d="M3.3-1.2L7.2-3.5V3.4L3.3 6z" />
+    <path className="slope" d="M-1.7-6L2.5-8.5L7.2-3.5L3.3-1.2z" />
+  </>
+);
+
+/** A house that you didn't see being built drops in, after so many others. It does so only once: your own don't when your turn is over. */
 function Built({ hex, color, after, look }: { hex: number; color: string; after: number; look: string | undefined }) {
   const [drops, setDrops] = useState(after >= 0);
   return (
-    <g className="house" transform={`translate(${middleOf(hex)})`} style={{ color, '--after': `${after * 260}ms` } as CSSProperties}>
-      <g className={look}><g className={drops ? 'drops' : undefined} onAnimationEnd={() => setDrops(false)}><House /></g></g>
+    <g className="house" transform={`translate(${middleOf(hex)})`} style={{ color, '--after': `${Math.max(0, after)}ms` } as CSSProperties}>
+      <g className={look}><path className="shadow" d="M-6.6 6h9.9l3.9-2.6l4.3 2.2l-5.2 3.4h-9.6z" /><g className={drops ? 'drops' : undefined} onAnimationEnd={() => setDrops(false)}><House /></g></g>
     </g>
   );
 }
 
-const far = ([toX, toY]: Spot, [x, y]: Spot): number => Math.hypot(toX - x, toY - y);
-/** Where on the map a finger is. */
-const spotOf = ({ currentTarget, clientX, clientY }: MouseEvent): Spot => {
-  const { left, top, width } = currentTarget.getBoundingClientRect();
-  return [((clientX - left) * MAP_WIDE) / width - MARGIN, ((clientY - top) * MAP_WIDE) / width - MARGIN];
-};
+const far = ([toX, toY]: Middle, [x, y]: Middle): number => Math.hypot(toX - x, toY - y);
 /** The one of these hexes that is nearest, unless that is too far away. */
-function nearest(hexes: readonly number[], at: Spot, reach: number): number | null {
+function nearest(hexes: readonly number[], at: Middle, reach: number): number | null {
   const best = hexes.reduce<number | null>((one, other) => (one === null || far(middleOf(other), at) < far(middleOf(one), at) ? other : one), null);
   return best !== null && far(middleOf(best), at) < reach ? best : null;
 }
-const [ON_PICTURE, ON_HEX, NEAR] = [7.5, 13, 26]; // How far from the middle a finger may land.
+/** The part of the map with all of these on it, and what is around them. */
+function around(hexes: readonly number[]): Box {
+  const [xs, ys] = [0, 1].map((way) => hexes.map((hex) => middleOf(hex)[way]! + RIM)) as [number[], number[]];
+  return { left: Math.max(0, Math.min(...xs) - 24), top: Math.max(0, Math.min(...ys) - 24), right: Math.min(MAP.width, Math.max(...xs) + 24), bottom: Math.min(MAP.height, Math.max(...ys) + 24) };
+}
+const REACH = 26; // Half a finger, in pixels.
+const [APART, LANDS] = [230, 350]; // How long after each other new houses drop in, and how long that takes.
 
 export function Countryside(props: BoardProps) {
-  const { game, state, past, sending = false, onPick } = props;
+  const { game, past, onMove, sending = false, onPick } = props;
   const turn = turnSoFar(props);
-  const { now, words, drafted, asked, from } = turn;
+  const { now, words, drafted, asked, helper, from } = turn;
   const { ground, help, houses, seats } = now;
   const places = sending ? [] : turn.places;
-  const id = useId();
 
   const special = HEXES.filter((hex) => ground[hex] === 'helper' || ground[hex] === 'castle');
   const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'castles');
-  const isLeft = (hex: number): boolean => Object.values(seats).filter(({ had }) => had.includes(hex)).length < FRIENDS;
+  /** How many friends can still come to a landmark. */
+  const room = (hex: number): number => FRIENDS - Object.values(seats).filter(({ had }) => had.includes(hex)).length;
   const arrived = newMoves(props).flatMap((move) => turnIn(move)[1].map(({ to }) => to)).filter((hex) => hex in houses && !drafted.includes(hex));
+  const apart = Math.min(APART, 1800 / arrived.length);
 
   const ask = (what: string): void => void onPick?.(write(words, what === asked ? '' : what));
   const choose = (hex: number): void => void onPick?.(write(wordsWith(turn, hex)));
 
-  // A hex is smaller than a finger. So while yours is down you see where the house will stand, enlarged above it, and can still slide to another place.
-  const [aim, setAim] = useState<{ readonly hex: number | null; readonly byHand: boolean } | null>(null);
-  const finger = useRef<Spot | 'aims' | null>(null); // Where it landed, for the click that follows.
+  // The whole map is too small for a finger. So on your turn the camera goes to where you can build, and when it is over it goes back.
+  const [pane, map] = [useRef<HTMLDivElement>(null), useRef<SVGSVGElement>(null)];
+  const [camera, isClose] = useCamera(pane, map, { ...MAP, close: (hasMouse() ? 24 : 52) / WIDE }); // A finger takes 44 points. On an iPhone Duo, which shows pages at 85%, that is 52 pixels.
+  const doing = onMove && !sending ? `${game.moves.length} ${helper} ${from}` : null;
+  useLayoutEffect(() => camera.current!.stay()); // The end of a game, or a friend's turn, needs other room than yours.
+  const did = useRef(doing);
+  useEffect(() => {
+    const isNew = did.current !== doing || words.length === 0;
+    did.current = doing;
+    if (doing === null) return camera.current!.look(props.from ? around(props.from.split(' ').map((name) => hexNamed(name)!)) : null);
+    if (places.length === 0) return;
+    const wait = words.length === 0 ? arrived.length * apart + LANDS + 400 : 0; // First you see what the others did.
+    if (isNew ? !camera.current!.shows(around(places)) : !places.some((hex) => camera.current!.shows(around([hex])))) camera.current!.look(around(places), wait);
+  }, [doing, words.length]);
+  useEffect(() => {
+    const show = ({ target }: Event): void => {
+      const hex = hexNamed((target as HTMLElement).dataset.place!.split(' ')[1]!)!;
+      if (!camera.current!.shows(around([hex]))) camera.current!.look(around([hex]));
+    };
+    pane.current!.addEventListener('wanted', show);
+    return () => pane.current?.removeEventListener('wanted', show);
+  }, []);
+
+  const [aim, setAim] = useState<number | null>(null); // The place under your finger.
+  const finger = useRef(false);
+  const under = (event: PointerEvent): number | null => {
+    const { x, y, scale } = camera.current!.spotAt(event);
+    return nearest([...places, ...special, ...Object.keys(houses).map(Number)], [x - RIM, y - RIM], event.pointerType === 'mouse' ? WIDE / 2 : Math.max(WIDE / 2, REACH / scale));
+  };
   const press = (event: PointerEvent): void => {
-    if (!event.isPrimary || event.button !== 0) return;
-    const at = spotOf(event);
-    const hex = nearest(special, at, ON_PICTURE) === null ? nearest(places, at, NEAR) : null;
-    finger.current = hex === null ? at : 'aims';
-    if (hex === null) return;
-    event.stopPropagation(); // Or it would start to point.
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setAim({ hex, byHand: event.pointerType !== 'mouse' });
+    finger.current = true;
+    camera.current!.down(event);
+    const hex = under(event);
+    if (hex !== null && places.includes(hex) && camera.current!.fitsFinger) setAim(hex);
   };
-  const release = ({ isPrimary }: PointerEvent): void => {
-    if (!aim || !isPrimary) return;
+  const lift = (event: PointerEvent): void => {
     setAim(null);
-    if (aim.hex !== null) choose(aim.hex);
-  };
-  /** A tap where you can't build is a question. It goes by where the finger landed, because Chrome moves the click to the nearest place where you can. */
-  const tap = (): void => {
-    const at = finger.current;
-    finger.current = null;
-    if (at === null || at === 'aims') return;
-    const [picture, there] = [nearest(special, at, ON_PICTURE), nearest(HEXES, at, ON_HEX)];
-    if (picture !== null) ask(help[picture] ? `helper ${help[picture]}` : 'castles');
-    else ask(there !== null && there in houses ? `friend ${houses[there]}` : '');
+    if (!camera.current!.up(event)) return;
+    const hex = under(event);
+    const isSmall = !camera.current!.fitsFinger && event.pointerType !== 'mouse';
+    if (hex !== null && places.includes(hex)) return isSmall ? camera.current!.closer(event) : choose(hex);
+    if (hex !== null) return ask(help[hex] ? `helper ${help[hex]}` : hex in houses ? `friend ${houses[hex]}` : 'castles');
+    if (asked) ask('');
+    else if (isSmall) camera.current!.closer(event);
   };
 
   return (
-    <svg
-      className={`map village${past ? ' past' : ''}`}
-      viewBox={`${-MARGIN} ${-MARGIN} ${MAP_WIDE} ${MAP_HIGH}`}
-      role="group"
-      aria-label="The map"
-      onPointerDown={press}
-      onPointerMove={(event) => aim && setAim({ ...aim, hex: nearest(places, spotOf(event), NEAR) })}
-      onPointerUp={release}
-      onPointerCancel={() => setAim(null)}
-      onClick={tap}
-    >
-      <g id={id} className="country">
-        <Lands ground={ground} houses={houses} hexes={HEXES} />
-        <path className="seams" d={SEAMS} />
-        {places.length > 0 && <><path className="around" d={onEach(places, HEX)} /><Lands ground={ground} houses={houses} hexes={places} /><path className="pale" d={onEach(places, HEX)} /></>}
-        {special.map((hex) => {
-          const [x, y] = middleOf(hex);
-          const of = help[hex] ?? 'castle';
-          return (
-            <g key={hex} className={isLeft(hex) ? 'special' : 'special spent'} data-on={ground[hex]} transform={`translate(${x} ${y})`}>
-              <path d={`M0 0${HEX}`} transform="scale(0.91)" />
-              <g className={isAsked(hex) ? 'beats' : undefined}><Picture of={of} x="-7.5" y="-8" width="15" height="15" /></g>
-            </g>
-          );
-        })}
-        {game.players.map((player) => <path key={player} className="plots" style={{ color: paintOf(game.players, player) }} d={onEach([...arrived, ...drafted].filter((hex) => houses[hex] === player), HEX)} />)}
-        {Object.entries(houses).map(([hex, player]) => {
-          const order = arrived.indexOf(Number(hex));
-          const look = Number(hex) === from ? 'lifted' : asked === `friend ${player}` ? 'beats' : undefined;
-          return <Built key={`${hex} ${player}`} hex={Number(hex)} color={paintOf(game.players, player)!} after={drafted.includes(Number(hex)) ? 0 : order} look={look} />;
-        })}
-        {typeof aim?.hex === 'number' && <g className="house" transform={`translate(${middleOf(aim.hex)})`} style={{ color: paintOf(game.players, state.you) }}><House /></g>}
-      </g>
-      <Spots ground={ground} help={help} />
-      {places.map((hex) => {
-        const [x, y] = middleOf(hex);
-        return (
-          <rect
-            key={hex}
-            className="can"
-            role="button"
-            tabIndex={0}
-            aria-label={`${ground[hex]} ${nameOfHex(hex)}`}
-            x={x - 10}
-            y={y - 8.7}
-            width="20"
-            height="17.4"
-            onClick={() => finger.current === null && choose(hex)} // A screen reader clicks without a finger.
-            onKeyDown={(event: KeyboardEvent) => {
-              if (event.key !== 'Enter' && event.key !== ' ') return;
-              event.preventDefault();
-              choose(hex);
-            }}
-          />
-        );
-      })}
-      {aim?.byHand && aim.hex !== null && <Loupe over={middleOf(aim.hex)} of={id} />}
-    </svg>
-  );
-}
-
-const [LENS, LARGER] = [42, 1.9];
-
-/** What is under your finger, above it. Near the top of the map it is beside it. */
-function Loupe({ over: [x, y], of }: { over: Spot; of: string }) {
-  const id = useId();
-  const isAbove = y > 2 * LENS + 26;
-  const [toX, toY] = [isAbove ? Math.min(Math.max(x, LENS), MAP_WIDE - LENS - 2 * MARGIN) : x + (x < MAP_WIDE / 2 ? 1 : -1) * (LENS + 30), isAbove ? y - LENS - 26 : Math.max(y, LENS)];
-  return (
-    <g className="loupe" transform={`translate(${toX} ${toY})`}>
-      <clipPath id={id}><circle r={LENS} /></clipPath>
-      <circle r={LENS + 1.5} />
-      <g clipPath={`url(#${id})`}><use href={`#${of}`} transform={`scale(${LARGER}) translate(${-x} ${-y})`} /></g>
-    </g>
+    <>
+      <div
+        ref={pane}
+        className={`map village${past ? ' past' : ''}`}
+        role="group"
+        aria-label="The map"
+        onPointerDown={press}
+        onPointerMove={(event) => camera.current!.move(event) && setAim(null)}
+        onPointerUp={lift}
+        onPointerCancel={(event) => {
+          camera.current!.up(event);
+          setAim(null);
+        }}
+      >
+        <svg ref={map} className="country" viewBox={`${-RIM} ${-RIM} ${MAP.width} ${MAP.height}`}>
+          <rect className="board-side" x={-RIM} y={-RIM + 3} width={MAP.width} height={MAP.height - 3} rx="7" />
+          <rect className="board-top" x={-RIM} y={-RIM} width={MAP.width} height={MAP.height - 3} rx="7" />
+          <Lands ground={ground} houses={houses} hexes={HEXES} />
+          <path className="seams" d={SEAMS} />
+          {places.length > 0 && <><path className="around" d={onEach(places, HEX)} /><Lands ground={ground} houses={houses} hexes={places} /><path className="pale" d={onEach(places, HEX)} /></>}
+          {special.map((hex) => {
+            const [x, y] = middleOf(hex);
+            const of = help[hex] ?? 'castle';
+            return (
+              <g key={hex} className={isAsked(hex) ? 'beats' : undefined} transform={`translate(${x} ${y}) scale(0.9)`}>
+                <Tile of={of} tiles={of === 'castle' ? 1 : room(hex)} />
+              </g>
+            );
+          })}
+          {game.players.map((player) => <path key={player} className="plots" style={{ color: paintOf(game.players, player) }} d={onEach([...arrived, ...drafted].filter((hex) => houses[hex] === player), HEX)} />)}
+          {typeof aim === 'number' && <path className="aim" d={onEach([aim], HEX)} />}
+          {Object.entries(houses).map(([hex, player]) => {
+            const order = arrived.indexOf(Number(hex));
+            const look = Number(hex) === from ? 'lifted' : asked === `friend ${player}` ? 'beats' : undefined;
+            return <Built key={`${hex} ${player}`} hex={Number(hex)} color={paintOf(game.players, player)!} after={drafted.includes(Number(hex)) ? 0 : order * apart} look={look} />;
+          })}
+          <Spots ground={ground} help={help} />
+          {places.map((hex) => {
+            const [x, y] = middleOf(hex);
+            return (
+              <rect
+                key={hex}
+                className="can"
+                role="button"
+                tabIndex={0}
+                aria-label={`${ground[hex]} ${nameOfHex(hex)}`}
+                x={x - 10}
+                y={y - 8.7}
+                width="20"
+                height="17.4"
+                onFocus={(event) => event.currentTarget.matches(':focus-visible') && !camera.current!.shows(around([hex])) && camera.current!.look(around([hex]))}
+                onClick={({ detail }) => {
+                  if (!finger.current || detail === 0) choose(hex); // A screen reader clicks without a finger.
+                  finger.current = false;
+                }}
+                onKeyDown={(event: KeyboardEvent) => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return;
+                  event.preventDefault();
+                  choose(hex);
+                }}
+              />
+            );
+          })}
+        </svg>
+      </div>
+      {isClose ? (
+        <button type="button" className="look" aria-label="See the whole map" onClick={() => camera.current!.look(null)}><Icon of="map" /></button>
+      ) : (
+        places.length > 0 && !hasMouse() && <button type="button" className="look" aria-label="See where you can build" onClick={() => camera.current!.approach(around(places))}><Icon of="closer" /></button>
+      )}
+    </>
   );
 }
 
@@ -249,44 +285,12 @@ function Loupe({ over: [x, y], of }: { over: Spot; of: string }) {
 export function MiniCountryside({ game }: MiniBoardProps) {
   const { ground, houses } = villageAt(game, game.moves.length);
   return (
-    <svg className="mini-board village" aria-hidden="true" viewBox={`${(MAP_WIDE - MAP_HIGH) / 2} 0 ${MAP_HIGH - 2 * MARGIN} ${MAP_HIGH - 2 * MARGIN}`}>
+    <svg className="mini-board village" aria-hidden="true" viewBox={`${(MAP.width - MAP.height) / 2} 0 ${MAP.height - 2 * RIM} ${MAP.height - 2 * RIM}`}>
       {[...GROUNDS, 'helper', 'castle'].map((one) => <path key={one} data-on={one} className="area" d={onEach(HEXES.filter((hex) => ground[hex] === one), 'm-10.2-8.8h20.4v17.6h-20.4z')} />)}
       {Object.entries(houses).map(([hex, player]) => {
         const [cx, cy] = middleOf(Number(hex));
         return <circle key={hex} cx={cx} cy={cy} r="10" fill={paintOf(game.players, player)} />;
       })}
     </svg>
-  );
-}
-
-// ---- The friends ---------------------------------------------------------------------
-
-/** What everyone may know about each player. */
-export function Villagers(props: BoardProps) {
-  const { game, state, past, onPick } = props;
-  const { now, words, asked } = turnSoFar(props);
-  return (
-    <ul className="travellers villagers">
-      {game.players.map((player) => {
-        const { left, helpers } = now.seats[player]!;
-        const isPicked = asked === `friend ${player}`;
-        return (
-          <Friend
-            key={player}
-            game={game}
-            state={state}
-            player={player}
-            points={totalOf(now, player)}
-            says={`houses left: ${left}, landmarks: ${helpers.length}`}
-            isTurn={player === now.player && (past || !game.ended)}
-            isGone={now.gone.includes(player)}
-            isPicked={isPicked}
-            onTap={() => onPick?.(write(words, isPicked ? '' : `friend ${player}`))}
-          >
-            <i><svg className="house" aria-hidden="true" viewBox="-9 -9 18 17" style={{ color: paintOf(game.players, player) }}><House /></svg>{left}</i>
-          </Friend>
-        );
-      })}
-    </ul>
   );
 }

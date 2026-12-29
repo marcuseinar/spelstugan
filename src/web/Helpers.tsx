@@ -4,13 +4,13 @@ import { isPlayer } from '../shared/game';
 import type { Helper } from '../shared/land';
 import { HELPERS } from '../shared/land';
 import type { Reason, Village } from '../shared/village';
-import { canStop, helpersNow, isMover, mustBuild, pointsFor, reasonsIn, totalOf, WHERE } from '../shared/village';
+import { helpersNow, isMover, mustBuild, pointsFor, reasonsIn, totalOf, WHERE } from '../shared/village';
 import { Face } from './art';
 import type { BoardProps } from './Board';
-import { Picture } from './landmarks';
+import { Picture, Sign } from './landmarks';
 import { memberWith, nameFor } from './state';
-import { Dialog, IconButton } from './ui';
-import { LandOf, turnSoFar, wordsBefore, write } from './Village';
+import { Dialog, Icon, IconButton } from './ui';
+import { House, LandOf, Tile, turnSoFar, wordsBefore, write } from './Village';
 import { paintOf } from './World';
 
 /** What gives points: its name, and when. */
@@ -47,70 +47,117 @@ const helpersIn = ({ help }: Village): Helper[] => HELPERS.filter((one) => Objec
 /** How many of this kind help someone. */
 const countOf = ({ help, seats }: Village, player: number, helper: Helper): number => seats[player]!.helpers.filter((place) => help[place] === helper).length;
 
-/** Your card and your helpers, and next to them what gives points in this game. A tap on that tells the rest. */
+/** Who is ahead, and what gives points in this game. All of it is one button, for a sheet that says the rest. */
+export function Tally(props: BoardProps) {
+  const { game, state, past } = props;
+  const [isReading, setReading] = useState(false);
+  const { now } = turnSoFar(props);
+  return (
+    <>
+      <button type="button" className="scores" aria-label="What gives points" onClick={() => setReading(true)}>
+        {game.players.map((player) => {
+          const { left } = now.seats[player]!;
+          const points = totalOf(now, player);
+          return (
+            <span key={player} className={`friend${player === now.player && (past || !game.ended) ? ' turn' : ''}${now.gone.includes(player) ? ' gone' : ''}`}>
+              <Face member={memberWith(state, player)} size="small" color={paintOf(game.players, player)} look={state.online.includes(player) && player !== state.you ? 'lit' : 'plain'} />
+              <span><Points of={points} />{left <= FEW && <i><svg className="house" viewBox="-9 -10 18 17"><House /></svg>{left}</i>}</span>
+            </span>
+          );
+        })}
+        <span className="goals">
+          {now.goals.map((goal) => {
+            const points = isPlayer(game, state.you) ? pointsFor(goal, now, state.you) : null;
+            return <span key={goal}><Sign of={goal} />{points !== null && <Points of={points} />}</span>;
+          })}
+        </span>
+      </button>
+      {isReading && <Dialog title="What gives points" onClose={() => setReading(false)}><Score {...props} now={now} /></Dialog>}
+    </>
+  );
+}
+const FEW = 12; // From here on it matters how many houses someone has left.
+
+/** A number that jumps when it changes, but not when you come to the table. */
+function Points({ of }: { of: number }) {
+  const [first] = useState(of);
+  return <b key={of} className={of === first ? undefined : 'jumps'}>{of}</b>;
+}
+
+/** What you hold: your landmarks and your card, with the houses on it that you still have to build. Once they stand on the map, you are done in the same place. */
 export function VillageControls(props: BoardProps) {
   const { game, state, past, onMove, sending = false, onPick } = props;
-  const [isReading, setReading] = useState(false);
-  const { now, words, asked, helper } = turnSoFar(props);
-  const you = isPlayer(game, state.you) ? state.you : null;
-  const card = you === null ? null : now.seats[you]!.card;
+  const { now, words, asked, helper, places } = turnSoFar(props);
+  if (game.ended && !past) return <div className="final"><Score {...props} now={now} isShort /></div>;
+  if (!isPlayer(game, state.you)) return null;
+  const { card } = now.seats[state.you]!;
   const canHelp = onMove && !sending ? helpersNow(now) : [];
+  const count = onMove ? mustBuild(now) : 0;
+  const isFull = helper === null && count > 0 && places.length === 0;
   const ask = (what: string): void => onPick?.(write(words, what === asked ? '' : what));
   /** Calls a helper, in the place of one who was called before and hasn't done anything yet. */
   const call = (one: Helper): void => {
     const done = helper === null ? words : words.slice(0, words.lastIndexOf(helper));
     onPick?.(write(one === helper ? done : [...done, one]));
   };
-  const read = (): void => setReading(true);
-  const rest = isReading && <Dialog title="What gives points" onClose={() => setReading(false)}><Score {...props} now={now} /></Dialog>;
-  if (game.ended && !past) return <><div className="kept"><Score {...props} now={now} onRead={read} /></div>{rest}</>;
   return (
-    <>
-      <div className="market" role="group" aria-label={you === null ? 'Landmarks' : 'Your card and landmarks'}>
-        {card && (
-          <button type="button" className="your-card" data-on={card} aria-pressed={asked === 'card'} aria-label={`Your card: ${card}`} onClick={() => ask('card')}>
-            <LandOf card={card} />
-          </button>
-        )}
-        {helpersIn(now).map((one) => {
-          const count = you === null ? 1 : countOf(now, you, one);
-          const isCalled = helper === one;
-          return (
+    <div className={onMove ? 'your-hand plays' : 'your-hand'} role="group" aria-label="Your card and landmarks">
+      {onMove && words.length > 0 && <button type="button" className="undo" aria-label="Undo" disabled={sending} onClick={() => onPick?.(write(wordsBefore(words)))}><Icon of="undo" /></button>}
+      {helpersIn(now).map((one) => {
+        const many = countOf(now, state.you, one);
+        const isCalled = helper === one;
+        return (
+          many > 0 && (
             <button
               key={one}
               type="button"
-              className={`helper${canHelp.includes(one) || isCalled ? ' helps' : count === 0 ? ' none' : ''}`}
+              className={canHelp.includes(one) || isCalled ? 'tile helps' : 'tile'}
               aria-pressed={isCalled || asked === `helper ${one}`}
               aria-label={canHelp.includes(one) ? `Use the ${one}` : capital(the(one))}
               onClick={() => (canHelp.includes(one) || isCalled ? call(one) : ask(`helper ${one}`))}
             >
-              <Picture of={one} />{count > 1 && <b>{count}</b>}
+              <svg aria-hidden="true" viewBox="-10.5 -14.5 21 27.5"><Tile of={one} tiles={many} /></svg>
             </button>
-          );
-        })}
-        <button type="button" className="goals" aria-label="What gives points" onClick={read}>
-          {now.goals.map((goal) => <span key={goal}>{GOAL[goal][0]}{you !== null && <b>{pointsFor(goal, now, you)}</b>}</span>)}
-        </button>
-      </div>
-      {rest}
-    </>
+          )
+        );
+      })}
+      {card && onMove && (count === 0 || isFull) ? (
+        <button type="button" className="done your-move" disabled={sending || helper !== null} onClick={() => onMove([card, ...words].join(' '))}>{isFull ? 'Draw another card' : 'Done'}</button>
+      ) : (
+        card && (
+          <button type="button" className="your-card" data-on={card} aria-pressed={asked === 'card'} aria-label={`Your card: ${card}`} onClick={() => ask('card')}>
+            <LandOf card={card} />
+            <span style={{ color: paintOf(game.players, state.you) }}>{Array.from({ length: count }, (_, house) => <svg key={house} className="house" viewBox="-9 -10 18 17"><House /></svg>)}</span>
+          </button>
+        )
+      )}
+    </div>
   );
 }
 
-/** What everyone gets their points for, and when. Under the map there is no room to say when: then a tap on a goal does. */
-function Score({ game, state, now, onRead }: BoardProps & { now: Village; onRead?: () => void }) {
+/** What everyone gets their points for, and when. */
+function Score({ game, state, now, isShort = false }: BoardProps & { now: Village; isShort?: boolean }) {
+  const { players } = game;
   return (
     <table className="score">
-      <thead><tr><td />{game.players.map((player) => <th key={player} scope="col"><Face member={memberWith(state, player)} size="tiny" color={paintOf(game.players, player)} /><span className="visually-hidden">{nameFor(state, player)}</span></th>)}</tr></thead>
+      <thead><tr><td />{players.map((player) => <th key={player} scope="col"><Face member={memberWith(state, player)} size="small" color={paintOf(players, player)} /><span className="visually-hidden">{nameFor(state, player)}</span></th>)}</tr></thead>
       <tbody>
         {reasonsIn(now).map((reason) => (
           <tr key={reason}>
-            <th scope="row">{onRead ? <button type="button" onClick={onRead}>{GOAL[reason][0]}</button> : <><strong>{GOAL[reason][0]}</strong><p>{GOAL[reason][1]}</p></>}</th>
-            {game.players.map((player) => <td key={player}>{pointsFor(reason, now, player)}</td>)}
+            <th scope="row"><Sign of={reason} /><span><strong>{GOAL[reason][0]}</strong>{!isShort && <p>{GOAL[reason][1]}</p>}</span></th>
+            {players.map((player) => <td key={player}>{pointsFor(reason, now, player)}</td>)}
           </tr>
         ))}
       </tbody>
-      {!onRead && <tfoot><tr><th scope="row">Total</th>{game.players.map((player) => <td key={player}>{totalOf(now, player)}</td>)}</tr></tfoot>}
+      <tfoot>
+        <tr><th scope="row">Total</th>{players.map((player) => <td key={player}>{totalOf(now, player)}</td>)}</tr>
+        {!isShort && (
+          <>
+            <tr><th scope="row">Houses left</th>{players.map((player) => <td key={player}>{now.seats[player]!.left}</td>)}</tr>
+            <tr><th scope="row">Landmarks</th>{players.map((player) => <td key={player}>{now.seats[player]!.helpers.map((place) => <Picture key={place} of={now.help[place]!} />)}</td>)}</tr>
+          </>
+        )}
+      </tfoot>
     </table>
   );
 }
@@ -119,26 +166,22 @@ function Score({ game, state, now, onRead }: BoardProps & { now: Village; onRead
 
 /** In the place of whose turn it is, from the first house you build until you are done. */
 export function aboutTurn(props: BoardProps): ReactNode {
-  const { onMove, sending = false, onPick } = props;
+  const { onMove, onPick } = props;
   const { now, words, asked, helper, from, places } = turnSoFar(props);
-  if (asked) return <><p className="grow says" role="status">{wordsAbout(props, now, asked)}</p><IconButton icon="close" label="Close" onClick={() => onPick?.(write(words))} /></>;
+  if (asked) return <div className="answer"><p className="grow" role="status">{wordsAbout(props, now, asked)}</p><IconButton icon="close" label="Close" onClick={() => onPick?.(write(words))} /></div>;
   const { card } = now.seats[now.player]!;
   const count = mustBuild(now);
   const isFull = helper === null && count > 0 && places.length === 0;
   if (!onMove || !card || (words.length === 0 && !isFull)) return null;
-  const text =
-    from !== null ? 'Where does it go?'
-    : helper ? `${isMover(helper) ? 'Which house? It goes' : 'One more house'} ${HELP[helper]}.`
-    : isFull ? `There is no room left ${WHERE[card]}.`
-    : count > 0 ? `${count} more ${WHERE[card]}.`
-    : helpersNow(now).length > 0 ? 'Done, or use a landmark?'
-    : 'That is your turn.';
   return (
-    <>
-      <p className="grow says" role="status">{text}</p>
-      {words.length > 0 && <button type="button" className="small" disabled={sending} onClick={() => onPick?.(write(wordsBefore(words)))}>Undo</button>}
-      <button type="button" className="small go-on your-move" disabled={sending || helper !== null || !canStop(now)} onClick={() => onMove([card, ...words].join(' '))}>{isFull ? 'Draw another card' : 'Done'}</button>
-    </>
+    <p className="grow says" role="status">
+      {from !== null ? 'Where does it go?'
+      : helper ? `${isMover(helper) ? 'Which house? It goes' : 'One more house'} ${HELP[helper]}.`
+      : isFull ? `There is no room left ${WHERE[card]}.`
+      : count > 0 ? `${count} more ${WHERE[card]}.`
+      : helpersNow(now).length > 0 ? 'Use a landmark, or finish.'
+      : 'That is your turn.'}
+    </p>
   );
 }
 

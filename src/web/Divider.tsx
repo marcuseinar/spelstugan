@@ -15,13 +15,14 @@ export function Divider({ kind }: { kind: Kind }) {
   const line = useRef<HTMLDivElement>(null);
   const grip = useRef<{ at: number | null; pulls: boolean }>({ at: null, pulls: false }); // Where on the line your finger is, and whether it is more than a tap.
   const [share, setShare] = useState(50);
+  const what = kind === 'village' ? 'table' : kind; // The table of Bygden is as wide as the screen, so there you pull its height.
   const table = (): HTMLElement => line.current!.parentElement!;
   const board = (): HTMLElement => table().querySelector<HTMLElement>('.game > :first-child')!;
   const lookAgain = (): void => setShare(Math.round((100 * (line.current!.nextElementSibling as HTMLElement).offsetHeight) / table().offsetHeight));
 
   useLayoutEffect(() => {
     const watch = new ResizeObserver(() => {
-      const size = recallPulled(kind, table().offsetWidth);
+      const size = recallPulled(what, table().offsetWidth);
       table().style.setProperty('--pulled', size ? `${size}px` : '');
       lookAgain();
     });
@@ -31,11 +32,12 @@ export function Divider({ kind }: { kind: Kind }) {
 
   const pull = (by: number): void => {
     const { width, height } = board().getBoundingClientRect();
-    table().style.setProperty('--pulled', `${Math.max(SMALLEST, width + (by * width) / height)}px`);
+    const size = what === 'table' ? Math.max(1.5 * SMALLEST, height + by) : Math.max(SMALLEST, width + (by * width) / height);
+    table().style.setProperty('--pulled', `${size}px`);
   };
   /** Keeps what you asked for. That can be more than fits right now. */
   const leave = (): void => {
-    keepPulled(kind, table().offsetWidth, parseFloat(table().style.getPropertyValue('--pulled')));
+    keepPulled(what, table().offsetWidth, parseFloat(table().style.getPropertyValue('--pulled')));
     lookAgain();
   };
   const top = (): number => line.current!.getBoundingClientRect().top;

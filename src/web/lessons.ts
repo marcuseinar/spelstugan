@@ -10,7 +10,7 @@ export interface Lesson {
   readonly before: readonly string[];
   readonly then: readonly string[];
   readonly start?: string;
-  /** A place to show all possible moves from. */
+  /** A place to show all possible moves from, or two corners of the part of a map to look at. */
   readonly from?: string;
 }
 
@@ -128,6 +128,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         start: `${VILLAGE}/desert/forest`,
         before: [],
         then: ['desert I5 J5 J6/flowers'],
+        from: 'H4 K7',
       },
       {
         title: 'Beside your own',
@@ -135,6 +136,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         start: `${VILLAGE}/desert/forest`,
         before: ['desert I5 J5 J6/flowers', 'forest E1 F1 G1/canyon'],
         then: ['flowers J4 J3 I3/canyon'],
+        from: 'H3 K6',
       },
       {
         title: 'Get help',
@@ -142,6 +144,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         start: `${VILLAGE}/grass/forest`,
         before: [],
         then: ['grass D5 D4 E4/flowers', 'forest E1 F1 G1/canyon', 'flowers C6 D6 D7 harbour E4-B6/grass'],
+        from: 'B4 E7',
       },
       {
         title: 'What gives points',
@@ -149,6 +152,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         start: `${VILLAGE}/flowers/forest`,
         before: ['flowers I2 J2 K2/forest', 'forest E1 F1 G1/desert'],
         then: ['forest L2 M2 N1/grass'],
+        from: 'H1 N3',
       },
     ],
   },

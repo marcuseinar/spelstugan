@@ -121,7 +121,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const about = !slow && aboutPick(board);
   const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
   return (
-    <section className="game" aria-label="Game">
+    <section className={game.kind === 'village' ? 'game tabletop' : 'game'} aria-label="Game">
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>

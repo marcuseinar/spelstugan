@@ -93,12 +93,14 @@ const PICTURES = {
     const { x, y, width } = await page.locator('.game .world').boundingBox();
     return card(await cut(page, { x, y, width, height: width * 0.462 }), 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.kept')), 'left: 32px; width: 336px; bottom: 8px; padding: 9px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
   },
-  village: async (page, dark) => {
-    await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...VILLAGE }, '.game .village');
-    const { x, y, width, height } = await page.locator('.game .village').boundingBox();
-    const map = await cut(page, { x, y: y + height * 0.197, width, height: width * 0.462 });
-    const row = await page.locator('.market').boundingBox();
-    return card(map, 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, { ...row, height: row.height - 3 }), 'left: 32px; width: 336px; bottom: 17px; padding: 7px 0 3px; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1')); // Without the line you pull.
+  // The table twice: while a friend plays you see the whole map, and on your turn it comes closer.
+  village: async (page) => {
+    const show = async (game, place) => {
+      await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...game }, '.game .village');
+      const { x, y, width, height } = await page.locator('.game').boundingBox();
+      return card(await cut(page, { x, y, width, height: height - 3 }), `width: 180px; top: 50%; translate: 0 -50%; border-radius: 16px; ${place}`); // Without the line you pull.
+    };
+    return (await show({ ...VILLAGE, moves: VILLAGE.moves.slice(0, -1) }, 'left: 13px')) + (await show(VILLAGE, 'right: 13px'));
   },
   clock: async (page, dark) => {
     const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];

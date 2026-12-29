@@ -173,8 +173,8 @@ const misplaced = (page: Page, fold: number): Promise<string[]> =>
   page.evaluate((fold) => {
     const beside = innerWidth > innerHeight;
     const span = (it: Element): [number, number] => {
-      const { left, top, right, bottom } = it.getBoundingClientRect();
-      return beside ? [left, right] : [top, bottom];
+      const [{ left, top, right, bottom }, pane] = [it.getBoundingClientRect(), it.closest('.map')?.getBoundingClientRect()]; // A map can be larger than what you see of it.
+      return beside ? [Math.max(left, pane?.left ?? left), Math.min(right, pane?.right ?? right)] : [Math.max(top, pane?.top ?? top), Math.min(bottom, pane?.bottom ?? bottom)];
     };
     const isFirst = (it: Element): boolean => span(it)[1] < fold + 1;
     const isSecond = (it: Element): boolean => span(it)[0] > fold - 1;

@@ -38,6 +38,9 @@ const ICONS = {
   branch: 'M6 4v16M6 14c0-5 11-2 11-8M13.5 8.5L17 5l3.5 3.5',
   clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2',
   bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  undo: 'M8 4.5L3.5 9L8 13.5M3.5 9h11a5.5 5.5 0 0 1 0 11H9',
+  map: 'M9 4.5L3.5 7v12.5L9 17l6 2.5l5.5-2.5V4.5L15 7ZM9 4.5V17M15 7v12.5',
+  closer: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.3 15.3L20.5 20.5M10.5 7.8v5.4M7.8 10.5h5.4',
 } as const;
 
 export type IconName = keyof typeof ICONS;

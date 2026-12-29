@@ -80,6 +80,19 @@ async function sitDown(anna: Page, browser: Browser, game: string): Promise<{ fi
 
 /** Where you can build in Bygden. */
 const free = (page: Page) => page.getByRole('button', { name: /^(grass|forest|desert|flowers|canyon) [A-T]\d+$/ });
+/** Builds a house in the countryside. On the whole map the first tap only comes closer. From nearby, the place can be out of sight. */
+async function build(page: Page, place = free(page).first()): Promise<void> {
+  const [houses, whole] = [page.locator('.map .house'), page.getByRole('button', { name: 'See the whole map' })];
+  const before = await houses.count();
+  await expect(async () => {
+    if (await whole.isHidden()) {
+      await place.tap({ timeout: 2000 });
+      await expect(whole).toBeVisible({ timeout: 2000 });
+    }
+    await place.tap({ timeout: 1000 }).catch(() => whole.tap());
+    await expect(houses).toHaveCount(before + 1, { timeout: 1500 });
+  }).toPass();
+}
 
 test('two friends meet, and play chess and Toppstugan', async ({ page: anna, browser }) => {
   const bo = await (await browser.newContext(ANDROID)).newPage();
@@ -212,13 +225,20 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
   for (const phone of [first, second]) {
     await reads(phone, 'Your turn');
     for (const more of ['2 more', '1 more']) {
-      await free(phone).first().tap();
+      await build(phone);
       await reads(phone, more);
     }
     await tap(phone, 'Undo');
     await reads(phone, '2 more');
-    await free(phone).last().tap();
-    await free(phone).first().tap();
+    const { x, y, width, height } = (await phone.locator('.map').boundingBox())!;
+    await phone.mouse.move(x + width / 2, y + height / 2);
+    await phone.mouse.down();
+    await phone.mouse.move(x + width / 2 - 90, y + height / 2 - 60, { steps: 5 }); // You can drag the map without building anything.
+    await phone.mouse.up();
+    await reads(phone, '2 more');
+    await tap(phone, 'See the whole map');
+    await build(phone, free(phone).last());
+    await build(phone);
     await expect(free(phone)).toHaveCount(0);
     await tap(phone, 'Done');
     await expect(phone.getByText('Your turn')).toBeHidden();
@@ -277,7 +297,7 @@ test('a move that gets lost on the way goes again by itself, in every game', asy
   await tap(page, 'Keep 2');
   await reads(page, 'Sending your move');
   await page.goto(village);
-  for (let house = 0; house < 3; house++) await free(page).first().tap();
+  for (let house = 0; house < 3; house++) await build(page);
   await tap(page, 'Done');
   await reads(page, 'Sending your move');
   await page.goto(`/g/${id}`);

@@ -73,7 +73,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
   const shown = then?.ply ?? game?.moves.length ?? 0;
   /** What your next message is about. It stays the same when another move is played while you write. */
   const [about, setAbout] = useState(() => recallDraft(live.id, channel.id).about);
-  const [marked, showMarkOf] = useMarked(state, channel, shown);
+  const [marked, isWanted, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
   /** The moves you try, or a friend's that you look at. They take the board's place. */
   const [idea, setIdea] = useState<Idea | null>(null);
@@ -98,7 +98,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
   };
   const unmarked = then && about?.ply ? { ...about, spot: null } : null;
   const pointing = {
-    marks: marksOn(state, channel.id, shown, about, marked),
+    marks: marksOn(state, channel.id, shown, about, marked, isWanted),
     onTouch: () => showMarkOf(null),
     onPoint: (spot: string | null) => setAbout(spot === null ? unmarked : { ply: shown, spot }),
   };
@@ -142,7 +142,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
           </Safely>
         )}
         {game && <Divider kind={game.kind} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
+        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={isWanted || game?.kind !== 'village' ? marked : undefined /* It can be out of sight on that map, and then a tap goes there. */} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
       </div>
     </main>
   );
