@@ -4,7 +4,7 @@ import type { Time } from './time';
 /** What the browser and a group's server say to each other over the live socket. */
 
 /** Raise this when an app that is still open couldn't follow what the server now says, or should look new right away. It then fetches the new one by itself. */
-export const VERSION = 19;
+export const VERSION = 20;
 
 export interface Member {
   readonly id: number;
@@ -108,7 +108,12 @@ export type Command =
   | { readonly type: 'new-game'; readonly kind: Kind; readonly against: readonly number[]; readonly time?: Time | undefined }
   /** `ply` is how many moves came before, so a move sent twice is only played once. */
   | { readonly type: 'move'; readonly channel: number; readonly ply: number; readonly move: string }
-  | { readonly type: 'resign'; readonly channel: number }
+  /** `round` says which game at the table. A rematch can begin just before this arrives, and nobody wants to give that up. */
+  | { readonly type: 'resign'; readonly channel: number; readonly round?: number | undefined }
+  /** Another game with the same players. It begins when all of them want it. */
+  | { readonly type: 'rematch'; readonly channel: number }
+  /** Whether you want one every time, without being asked. */
+  | { readonly type: 'auto-rematch'; readonly channel: number; readonly on: boolean }
   /** When someone's time is up, those who wait for them say what happens: they get more, or they are out. */
   | { readonly type: 'more-time'; readonly channel: number }
   | { readonly type: 'time-out'; readonly channel: number }

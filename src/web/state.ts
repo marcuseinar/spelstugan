@@ -1,4 +1,5 @@
-import { opponentsOf, turnOf } from '../shared/game';
+import type { Game } from '../shared/game';
+import { isPlayer, keenOf, opponentsOf, turnOf } from '../shared/game';
 import type { Channel, GroupEvent, Member, Message, Quote, Roles } from '../shared/protocol';
 import { listOf } from '../shared/words';
 
@@ -102,7 +103,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
   switch (event.type) {
     case 'welcome': {
       const { type: _type, version: _version, now, ...group } = event;
-      return withoutMade({ ...state, ...group, connected: true, session: state.session + 1, ahead: now - Date.now() });
+      return withoutMade(withRematches(state, { ...state, ...group, connected: true, session: state.session + 1, ahead: now - Date.now() }));
     }
     case 'history': {
       const { channel, messages, more, before } = event;
@@ -133,6 +134,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       return { ...state, writing: [...without(state.writing, event), { channel: event.channel, member: event.member }] };
     case 'pointing': {
       const { channel, member, ply, spot } = event;
+      if (ply > (channelWith(state, channel)?.game?.moves.length ?? ply)) return state; // They haven't seen yet that there is a rematch.
       return { ...state, pointing: [...without(state.pointing, event), ...(spot === null ? [] : [{ channel, member, ply, spot }])] };
     }
     case 'read': {
@@ -146,7 +148,7 @@ export function reduce(state: GroupState, event: GroupEvent | LocalEvent): Group
       const isMove = before !== event.game.moves.length; // A throw of the dice isn't.
       // Whoever pointed at the board as it was before this move is done with that.
       const pointing = state.pointing.filter(({ channel, ply }) => !isMove || channel !== event.channel || ply !== before);
-      return withoutMade(withChannel({ ...state, pointing }, event.channel, { game: event.game }));
+      return withoutMade(withRematches(state, withChannel({ ...state, pointing }, event.channel, { game: event.game })));
     }
     case 'member':
       return { ...state, members: [...state.members.filter(({ id }) => id !== event.member.id), event.member].sort((a, b) => a.id - b.id) };
@@ -201,6 +203,22 @@ function said(state: GroupState, message: Message, nonce: string): GroupState {
   return withChannel(next, message.channel, { last: message, ...reading });
 }
 
+/** Where a table has begun another game, nothing from before belongs to a moment on its board any more. */
+function withRematches(before: GroupState, after: GroupState): GroupState {
+  const begun = after.channels.filter(({ id, game }) => channelWith(before, id)?.game && roundAt(channelWith(before, id)!.game) !== roundAt(game)).map(({ id }) => id);
+  if (begun.length === 0) return after;
+  const goesOn = ({ channel }: { readonly channel: number }): boolean => !begun.includes(channel);
+  const chat = { about: null, spot: null, line: null };
+  const threads = Object.entries(after.threads).map(([id, thread]) => [id, goesOn({ channel: Number(id) }) ? thread : { ...thread, messages: thread.messages.map((message) => ({ ...message, ...chat, ply: null })) }]);
+  return {
+    ...after,
+    threads: Object.fromEntries(threads),
+    pending: after.pending.map((message) => (goesOn(message) ? message : { ...message, ...chat })),
+    moving: after.moving.filter(goesOn),
+    pointing: after.pointing.filter(goesOn),
+  };
+}
+
 /** Drops your moves that the server has, or that came too late: those games have gone on, or are over. */
 function withoutMade(state: GroupState): GroupState {
   const isToCome = ({ channel, ply, thrown }: Moving): boolean => {
@@ -242,6 +260,16 @@ export function writingIn(state: GroupState, channel: number): string | null {
   if (names.length > 2) return 'Several people are writing';
   return `${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} writing`;
 }
+
+/** Which game it is at its table: 0 for the first, and one more with every rematch. */
+export const roundAt = (game: Game | null): number => game?.round ?? 0;
+
+/** The friends who wait for you to say yes to a rematch. */
+export const askingYou = ({ you, members }: GroupState, game: Game): number[] => {
+  const keen = keenOf(game);
+  const canBegin = game.ended && game.next === undefined && isPlayer(game, you) && game.players.every((id) => members.find((member) => member.id === id)?.name);
+  return canBegin && !keen.includes(you) ? keen : [];
+};
 
 /** What a channel is called: its name, or for a game who plays it, besides you. */
 export function titleOf(state: GroupState, { name, game }: Channel): string {

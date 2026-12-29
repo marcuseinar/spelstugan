@@ -29,6 +29,18 @@ export const STORIES: readonly Story[] = [
     picture: 'The same table twice: the whole map while a friend plays, and closer on your turn, with an orange line around the grass where you can build. On it lie three landmarks and your card.',
   },
   {
+    id: 'rematch',
+    day: '2026-12-29',
+    icon: 'again',
+    headline: 'Play a rematch at the same table',
+    text: [
+      'When a game is over, tap Rematch. As soon as everyone who played has said yes, the next one begins at the same table, with all of the chat still there. Someone else goes first.',
+      'Switch on Auto rematch in the menu by the board, and you ask for one every time a game ends there. If your friend has it on too, the next game begins at once.',
+      'The game before is a tap away in the chat, and under Finished tables.',
+    ],
+    picture: 'A line that says you won and Anna wants a rematch, with a button to say yes. Below it is Auto rematch from the menu, ticked.',
+  },
+  {
     id: 'divider',
     day: '2026-12-28',
     icon: 'pull',

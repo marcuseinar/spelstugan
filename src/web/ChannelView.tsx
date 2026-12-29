@@ -9,14 +9,14 @@ import { Face } from './art';
 import { colorIn } from './Board';
 import { Divider } from './Divider';
 import type { Moment } from './GamePanel';
-import { commentOn, GamePanel, momentOf as nameMoment, whatHappened } from './GamePanel';
+import { commentOn, GamePanel, momentOf as nameMoment, resultOf, whatHappened } from './GamePanel';
 import { isNewTo, NewToIt } from './HowTo';
 import type { Draft } from './kept';
 import { keepDraft, keepKnown, keepPlan, knowsRules, recallDraft, recallPlan } from './kept';
 import type { Idea } from './line';
 import { numbered, restOf } from './line';
 import type { LiveGroup } from './live';
-import { movesBetween } from './log';
+import { endedBefore, movesBetween } from './log';
 import { MenuButton, MessageMenu } from './MessageMenu';
 import type { View } from './Moves';
 import { MoveLine, MoveList, useView, ViewSwitch } from './Moves';
@@ -24,10 +24,10 @@ import type { About } from './Pointing';
 import { marksOn, PointsElsewhere, useMarked, useShowing } from './Pointing';
 import { TellOffer } from './TellMe';
 import { LineCard, Trying } from './Trying';
-import { goBack } from './route';
+import { go, goBack } from './route';
 import { NoBoard, Safely } from './Safely';
 import type { GroupState } from './state';
-import { memberWith, momentOf, nameFor, othersHere, titleOf, writingIn } from './state';
+import { memberWith, momentOf, nameFor, othersHere, roundAt, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { dayOf, LINK, timeOf } from './words';
 
@@ -69,15 +69,24 @@ interface Props {
 export function ChannelView({ live, state, channel, back }: Props) {
   const title = titleOf(state, channel);
   const { game } = channel;
+  const round = roundAt(game);
   const [then, setThen] = useState<Moment | null>(null);
   const shown = then?.ply ?? game?.moves.length ?? 0;
   /** What your next message is about. It stays the same when another move is played while you write. */
-  const [about, setAbout] = useState(() => recallDraft(live.id, channel.id).about);
+  const [about, setAbout] = useState(() => recallDraft(live.id, channel.id, round).about);
   const [marked, isWanted, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
   /** The moves you try, or a friend's that you look at. They take the board's place. */
   const [idea, setIdea] = useState<Idea | null>(null);
-  const [plan, setPlan] = useState(() => recallPlan(live.id, channel.id));
+  const [plan, setPlan] = useState(() => recallPlan(live.id, channel.id, round));
+  const [playing, setPlaying] = useState(round);
+  if (playing !== round) { // A rematch has begun on this board. What you were writing stays.
+    setPlaying(round);
+    setThen(null);
+    setIdea(null);
+    setPlan(null);
+    setAbout(null);
+  }
   const composer = useRef<HTMLTextAreaElement>(null);
   useShowing(live, channel.id, about, state.online);
   const look = (moment: Moment | null, message: number | null = null): void => {
@@ -94,7 +103,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
     showMarkOf(null);
     if (next.by !== null || next.moves === plan?.moves || !restOf(game, next)) return;
     setPlan(next);
-    keepPlan(live.id, channel.id, next);
+    keepPlan(live.id, channel.id, round, next);
   };
   const unmarked = then && about?.ply ? { ...about, spot: null } : null;
   const pointing = {
@@ -137,7 +146,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
                 }}
               />
             ) : (
-              <GamePanel live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} plan={restOf(game, plan)} onTry={tryOut} />
+              <GamePanel key={round} live={live} state={state} channel={channel.id} game={game} then={then} onLook={look} pointing={pointing} plan={restOf(game, plan)} onTry={tryOut} />
             )}
           </Safely>
         )}
@@ -249,6 +258,12 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
     shown,
     onMove: toMove,
   };
+  // The games this table played before, where they ended.
+  const ended = state.channels.flatMap(({ id, game: past }) => (past?.next === channel.id && past.at !== undefined ? [{ id, game: past, at: past.at }] : []));
+  const ends = thread ? endedBefore(messages.map(({ at }) => at), thread.more, ended) : [];
+  const endsAt = (gap: number): ReactNode => ends[gap]?.map(({ id, game: past }) => (
+    <li key={`game ${id}`} className="was-played"><button type="button" className="small" onClick={() => go(`/g/${live.id}/${id}`)}><Icon of="rewind" />{resultOf(state, past)}</button></li>
+  ));
   const lines = game && view === 'both' && thread ? movesBetween(messages.map(({ ply }) => ply ?? 0), thread.more, game.moves.length) : [];
 
   /** Takes the board to the moment a message is about, and shows its mark. A second tap leads back to now. */
@@ -293,7 +308,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
             {thread?.more && (
               <button type="button" onClick={() => live.send({ type: 'history', channel: channel.id, before: messages[0]?.id })}>Earlier messages</button>
             )}
-            {thread && messages.length + pending.length === 0 && !(view === 'both' && game?.moves.length) && <p className="quiet empty">Nothing here yet. Say hello.</p>}
+            {thread && messages.length + pending.length + ended.length === 0 && !(view === 'both' && game?.moves.length) && <p className="quiet empty">Nothing here yet. Say hello.</p>}
             <MessageMenu live={live} you={state.you} messages={messages} onReply={({ id, member, text }) => setAnswering({ id, member, text })} composer={composer}>
               {(chosen) => (
                 <ol
@@ -305,7 +320,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
                     const previous = messages[index - 1];
                     const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
                     const isFirstNew = message.id === firstNew;
-                    const follows = !newDay && !isFirstNew && !message.replyTo && !message.spot && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
+                    const follows = !newDay && !ends[index]?.length && !isFirstNew && !message.replyTo && !message.spot && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
                     return (
                       <MessageRow
                         key={message.id}
@@ -320,11 +335,13 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
                         onTry={onTry}
                       >
                         {newDay && <li className="day"><h2>{dayOf(message.at)}</h2></li>}
+                        {endsAt(index)}
                         {game && lines[index] && <MoveLine {...moves} stretch={lines[index]} />}
                         {isFirstNew && <li className="new" ref={showLine}><span>New</span></li>}
                       </MessageRow>
                     );
                   })}
+                  {endsAt(messages.length)}
                   {pending.map((message) => (
                     <li key={message.nonce} className="message waiting-to-send">
                       <div className="body">
@@ -366,6 +383,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
         channel={channel.id}
         replyTo={answering}
         about={about}
+        round={roundAt(game)}
         name={shared && game ? (isPlayer(game, state.you) && !game.ended ? `${listOf(opponentsOf(game, state.you).map((id) => nameFor(state, id)))} will see it too` : 'What is your idea?') : about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
         tag={game && (shared ? <LineTag game={game} line={shared} onRemove={() => onTry({ ...shared, shared: false })} /> : !idea && <AboutTag state={state} game={game} shown={shown} about={about} unmarked={unmarked} onAbout={onAbout} />)}
         input={composer}
@@ -518,9 +536,9 @@ interface ComposerProps extends Omit<Draft, 'text'> {
   readonly onEscape: () => void;
 }
 
-function Composer({ live, channel, replyTo, about, name, tag, input, onSay, onEscape }: ComposerProps) {
+function Composer({ live, channel, replyTo, about, round, name, tag, input, onSay, onEscape }: ComposerProps) {
   const [text, setText] = useState(() => recallDraft(live.id, channel).text);
-  useEffect(() => keepDraft(live.id, channel, { text, replyTo, about }), [live, channel, text, replyTo, about]);
+  useEffect(() => keepDraft(live.id, channel, { text, replyTo, about, round }), [live, channel, text, replyTo, about, round]);
   const told = useRef(0);
   const isEmpty = oneLine(text) === '';
   const send = (): void => {

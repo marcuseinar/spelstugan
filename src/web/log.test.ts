@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldedUntil, movesBetween, roundsOf } from './log';
+import { endedBefore, foldedUntil, movesBetween, roundsOf } from './log';
 
 const pairs = (move: number): number => Math.floor(move / 2) + 1;
 
@@ -30,4 +30,12 @@ describe('moves in the chat', () => {
     expect(roundsOf(10, extraTurnInFirst)).toEqual([[0, 1, 2, 3, 4], [5, 6, 7, 8], [9]]);
     expect(foldedUntil([0, 15], extraTurnInFirst)).toBe(9);
   });
+});
+
+it('puts the games before a rematch where they ended in the chat', () => {
+  const games = [{ at: 15 }, { at: 35 }];
+  expect(endedBefore([10, 20, 30], false, games)).toEqual([[], [{ at: 15 }], [], [{ at: 35 }]]);
+  expect(endedBefore([20, 30], true, games)).toEqual([[], [], [{ at: 35 }]]); // The first ended among messages still to be loaded.
+  expect(endedBefore([20, 30], false, games)).toEqual([[{ at: 15 }], [], [{ at: 35 }]]);
+  expect(endedBefore([], false, games)).toEqual([games]);
 });

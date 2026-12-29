@@ -56,6 +56,15 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  rematch: async (page) => {
+    const over = { ...table.game, ended: { how: 'resigned', winner: 2 }, wants: [1] };
+    await pretend(page, over, '.status .go-on');
+    await page.locator('.divider').evaluate((it) => (it.style.visibility = 'hidden'));
+    const status = await cut(page, page.locator('.status'));
+    await pretend(page, { ...table.game, auto: [2] }, '.game .board');
+    await page.getByRole('button', { name: 'More', exact: true }).tap();
+    return card(status, 'left: 24px; width: 352px; top: 26px; border-radius: 16px') + card(await cut(page, page.getByRole('menuitemcheckbox')), 'left: 84px; width: 232px; bottom: 60px; border-radius: 16px');
+  },
   // The same phone twice, with a finger that still holds the line.
   divider: async (page) => {
     await page.evaluate(() => localStorage.setItem('told-no', 'yes'));

@@ -1,7 +1,7 @@
 import { positionAfter } from '../shared/chess';
 import { climbAt, pairingsFor } from '../shared/climb';
 import type { Game, Kind } from '../shared/game';
-import { chance, turnOf } from '../shared/game';
+import { chance, keenOf, turnOf } from '../shared/game';
 import { choicesIn, railsAt } from '../shared/rails';
 import { turnByChance, villageAt } from '../shared/village';
 import { TRACKS } from '../shared/world';
@@ -61,6 +61,7 @@ export class Group extends RealGroup {
   override async alarm(): Promise<void> {
     await super.alarm(); // It looks after the clocks as well.
     for (const { channel, game, friend } of this.waiting()) if (!this.answers(friend, channel, game)) this.endGame(channel, friend, 'resigned');
+    for (const { channel, friend, auto } of this.asked()) this.wantRematch(auto === null ? { type: 'rematch', channel } : { type: 'auto-rematch', channel, on: auto }, friend);
     await this.wakeFriends();
   }
 
@@ -76,14 +77,32 @@ export class Group extends RealGroup {
 
   private async wakeFriends(): Promise<void> {
     const [{ storage }, soon] = [this.ctx, Date.now() + PAUSE];
-    if (this.waiting().length > 0 && ((await storage.getAlarm()) ?? Infinity) > soon) await storage.setAlarm(soon);
+    if (this.waiting().length + this.asked().length > 0 && ((await storage.getAlarm()) ?? Infinity) > soon) await storage.setAlarm(soon);
+  }
+
+  /** They always want a rematch when you do, and have it by itself as long as you have. */
+  private asked(): { channel: number; friend: number; auto: boolean | null }[] {
+    return [...this.games()].flatMap(([channel, game]) => {
+      if (game.next !== undefined) return [];
+      const friends = game.players.filter((player) => this.isPretend(player));
+      const wantedIn = (those: readonly number[] = []): boolean => those.some((player) => !friends.includes(player));
+      const auto = wantedIn(game.auto);
+      return friends.flatMap((friend): { channel: number; friend: number; auto: boolean | null }[] => {
+        if ((game.auto ?? []).includes(friend) !== auto) return [{ channel, friend, auto }];
+        return game.ended && wantedIn(game.wants) && !keenOf(game).includes(friend) ? [{ channel, friend, auto: null }] : [];
+      });
+    });
+  }
+
+  private isPretend(member: number): boolean {
+    return !this.finds('SELECT 1 FROM logins WHERE member = ?', member);
   }
 
   /** The games in which it is their turn: that of someone who has no way to sign in. */
   private waiting(): { channel: number; game: Game; friend: number }[] {
     return [...this.games()].flatMap(([channel, game]) => {
       const friend = turnOf(game);
-      return friend === null || this.finds('SELECT 1 FROM logins WHERE member = ?', friend) ? [] : [{ channel, game, friend }];
+      return friend === null || !this.isPretend(friend) ? [] : [{ channel, game, friend }];
     });
   }
 }

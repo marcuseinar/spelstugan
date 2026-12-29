@@ -10,12 +10,12 @@ import { LeftInList } from './Clock';
 import { AddChannelDialog, InviteDialog, LeaveDialog, NewGameDialog, OtherDeviceDialog } from './dialogs';
 import { inApp, onIPhone } from './device';
 import { EditGroupDialog } from './EditGroup';
-import { resultOf } from './GamePanel';
+import { rematchAskedBy, resultOf } from './GamePanel';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import { go } from './route';
 import type { GroupState } from './state';
-import { isSending, isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from './state';
+import { askingYou, isSending, isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { shortly } from './words';
 
@@ -39,7 +39,7 @@ export function GroupHome({ live, state, open }: Props) {
   const channels = state.channels.filter(({ game }) => !game);
   const games = state.channels.filter(({ game }) => game).sort(latestFirst);
   const turns = games.filter((channel) => isYourTurn(state, channel));
-  const finished = games.filter(({ game }) => game?.ended);
+  const finished = games.filter(({ game }) => game?.ended && askingYou(state, game).length === 0);
   const running = games.filter((channel) => !turns.includes(channel) && !finished.includes(channel));
   const alone = state.members.filter(({ name }) => name !== null).length === 1;
 
@@ -227,7 +227,7 @@ export function latestIn(state: GroupState, channel: Channel): ReactNode {
   if (!game) return message ?? 'Nothing here yet';
   if (message && unread > 0) return message;
   const turn = turnOf(game);
-  if (turn === null) return resultOf(state, game);
+  if (turn === null) return rematchAskedBy(state, game) ?? resultOf(state, game);
   if (turn !== state.you) return <>{nameFor(state, turn)} to move<LeftInList state={state} game={game} short /></>;
   if (isSending(state, channel.id)) return 'Sending your move';
   const move = game.moves.length - 1;

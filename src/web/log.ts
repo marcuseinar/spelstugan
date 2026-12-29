@@ -14,6 +14,14 @@ export function movesBetween(plies: readonly number[], more: boolean, played: nu
   });
 }
 
+/** Which earlier games ended above each message, and last those that ended after them all. Those from before messages that aren't loaded yet are left out. */
+export function endedBefore<T extends { readonly at: number }>(written: readonly number[], more: boolean, games: readonly T[]): T[][] {
+  return [...written, Infinity].map((at, index) => {
+    const after = index > 0 ? written[index - 1]! : more ? at : -Infinity;
+    return games.filter((game) => game.at >= after && game.at < at);
+  });
+}
+
 const FITS = 10;
 const KEPT = 4;
 

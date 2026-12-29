@@ -111,6 +111,10 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
     case 'move':
       return isId(channel) && isCount(ply) && typeof move === 'string' && move.length <= LIMITS.move ? { type, channel, ply, move } : null;
     case 'resign':
+      return isId(channel) ? { type, channel, round: isCount(input.round) ? input.round : undefined } : null;
+    case 'auto-rematch':
+      return isId(channel) && typeof input.on === 'boolean' ? { type, channel, on: input.on } : null;
+    case 'rematch':
     case 'more-time':
     case 'time-out':
       return isId(channel) ? { type, channel } : null;
