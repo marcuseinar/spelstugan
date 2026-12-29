@@ -736,7 +736,7 @@ p.line { font-size: 15px; }
 
 .dock { margin: 0 7px 6px calc(var(--finger) + 13px); padding: 4px; display: flex; align-items: center; gap: 2px; border-radius: calc(0.36 * var(--finger)); background: #0f2b22e6; box-shadow: 0 0 0 1.5px #ffffff38, 0 2px 8px #0006; }
 .dock button { flex: none; min-height: 0; padding: 0; color: #fff; }
-.dock .tile { position: relative; flex: 0 1 var(--tile); min-width: 0; background: none; }
+.dock .tile { position: relative; flex: 0 1 auto; width: var(--tile); min-width: 0; background: none; } /* As a flex-basis, Safari would leave that width out when it works out how wide the dock is. */
 .tile > b { position: absolute; top: 0; right: -1px; min-width: 1.35em; border-radius: 99px; background: #fff; color: #1d2623; font: 700 calc(0.3 * var(--finger))/1.35 var(--display); }
 .tile svg { display: block; width: 100%; overflow: visible; }
 .plays .tile { opacity: 0.45; }
@@ -760,7 +760,6 @@ p.line { font-size: 15px; }
   .tabletop > .status > .small, .tabletop > .time-up > .small { width: min-content; min-width: calc(1.2 * var(--finger)); padding: 7px 4px; line-height: 1.15; text-wrap: balance; }
   .tabletop > .time-up { flex-direction: column; align-items: end; gap: 6px; }
   .tabletop > .dock { grid-area: 6 / 3; margin-left: 0; flex-direction: column; }
-  .dock .tile { flex: none; width: var(--tile); }
   .dock .tile[aria-pressed='true'] { translate: -5px 0; }
   .dock .your-card, .dock .done { margin: 2px 0 0; }
   .dock .done { width: var(--tile); min-width: 0; padding: 0; font-size: calc(0.32 * var(--finger)); }

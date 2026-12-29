@@ -1,246 +1,243 @@
-// For a moment only: what Safari's engine does at the tables. This is taken out again.
-import type { BrowserContext, Page } from '@playwright/test';
+// @ts-nocheck
+// For a moment only: what the table of Bygden looks like in Safari's engine. This is taken out again.
+import { readFileSync } from 'node:fs';
 import { devices, expect, test } from '@playwright/test';
 import { connect, post, signIn } from '../tools/friends.mjs';
 
 test.skip(({ browserName }) => browserName !== 'webkit' && !process.env.LOOK, 'Only Safari');
-test.describe.configure({ retries: 0, timeout: 150_000 });
-const say = (...what: unknown[]): void => console.log('LOOK', ...what);
+test.describe.configure({ retries: 0, timeout: 170_000 });
+const GAMES = JSON.parse(readFileSync(new URL('./look.json', import.meta.url), 'utf8'));
+const DUO = `Object.defineProperty(navigator, 'standalone', { configurable: true, value: true }); for (const [side, value] of [['width', 466], ['height', 678]]) Object.defineProperty(screen, side, { configurable: true, value });`;
+const PAGES = DUO + `localStorage.setItem('settings', '{"pages":true}');`;
+// Without what the phone keeps for its clock, which this browser can't pretend.
+const groups = [
+  { stage: DUO, views: { real: [317, 556], real100: [377, 644], closed: [458, 776], open: [1119, 787], open100: [867, 648], open115: [743, 561], upright: [787, 919], upright115: [582, 639], lying: [798, 521], lying115: [590, 367] } },
+  { stage: PAGES, views: { stacked: [787, 919] } },
+  { stage: '', views: { iphone: [393, 763], tiny: [320, 568], phonelying: [734, 372], ipad: [820, 1180] } },
+  { stage: '', touch: false, views: { laptop: [1440, 900] } },
+];
+const look = () => {
+  const found = [];
+  const table = document.querySelector('.tabletop'); const T = table.getBoundingClientRect();
+  const box = (one) => one.getBoundingClientRect();
+  const seen = (one) => { const { width, height } = box(one); return width > 0 && height > 0 && getComputedStyle(one).visibility !== 'hidden'; };
+  const name = (one) => one.matches('.menu-place') ? 'menu' : (one.getAttribute('aria-label') ?? one.textContent.trim()).slice(0, 26);
+  const cross = (a, b) => Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const drawer = table.querySelector('.pull'); const isOut = drawer.classList.contains('out'); const D = box(drawer);
+  const under = (one, r) => isOut && !drawer.contains(one) && cross(r, D) > 2; // The drawer lies over it for now.
+  const buttons = [...table.querySelectorAll('button')].filter((one) => !one.closest('dialog') && seen(one) && !under(one, box(one)));
+  for (const one of buttons) {
+    const r = box(one);
+    if (r.left < T.left - 1 || r.right > T.right + 1 || r.top < T.top - 1 || r.bottom > T.bottom + 1) found.push(`${name(one)} sticks out`);
+    const least = one.matches('.plays .tile') ? 33 : one.matches('.tile, .your-card, .icon-button[aria-label=More]') ? 25 : one.matches('.front') ? 36 : 37.5;
+    if (Math.min(r.width, r.height) < least) found.push(`${name(one)} is only ${Math.round(r.width)}x${Math.round(r.height)}`);
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (!one.disabled && !(hit && (one.contains(hit) || hit.contains(one)))) found.push(`${name(one)} is under ${hit?.closest('[class]')?.className?.baseVal ?? hit?.closest('[class]')?.className}`);
+  }
+  buttons.forEach((one, index) => buttons.slice(index + 1).forEach((other) => { const over = cross(box(one), box(other)); if (over > (one.matches('.front') ? 4 : 3) && !(one.matches('.tile') && other.matches('.tile'))) found.push(`${name(one)} on ${name(other)} by ${Math.round(over)}`); }));
+  const lines = (root) => { const all = []; const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const node = walk.currentNode; if (!node.data.trim() || !seen(node.parentElement) || node.parentElement.closest('.visually-hidden')) continue; const range = document.createRange(); range.selectNodeContents(node); for (const r of range.getClientRects()) all.push([node.data.trim().slice(0, 22), r, node.parentElement]); } return all; };
+  const texts = [...table.children].filter((one) => !one.matches('dialog, .pointing')).flatMap(lines).filter(([, r, parent]) => !under(parent, r) && (isOut || !parent.closest('.inside')));
+  const inside = table.querySelector('.inside'); const scrolls = inside.scrollHeight > inside.clientHeight + 1;
+  if (isOut && scrolls) found.push('the drawer scrolls');
+  for (const [text, r, parent] of texts) {
+    if (scrolls && parent.closest('.inside')) continue;
+    if (r.left < T.left + 1 || r.right > T.right - 1 || r.top < T.top || r.bottom > T.bottom + 1) found.push(`“${text}” is cut off`);
+    for (const one of buttons) if (!one.contains(parent) && cross(r, box(one)) > 3) found.push(`“${text}” under ${name(one)}`);
+  }
+  texts.forEach(([text, r, parent], index) => texts.slice(index + 1).forEach(([other, q, at]) => { if (parent !== at && cross(r, q) > 3 && !(parent.closest('.friend') && parent.closest('.friend') === at.closest('.friend')) && !(scrolls && parent.closest('.inside'))) found.push(`“${text}” on “${other}”`); }));
+  for (const friend of table.querySelectorAll('.friend')) { const f = box(friend); for (const part of friend.children) { const r = box(part); if (r.left < f.left - 0.5 || r.right > f.right + 0.5 || r.top < f.top - 0.5 || r.bottom > f.bottom + 0.5) found.push(`${part.tagName === 'B' ? 'points' : part.tagName === 'I' ? 'houses' : 'face'} leave their column by ${Math.round(Math.max(f.left - r.left, r.right - f.right, f.top - r.top, r.bottom - f.bottom))}`); } const all = [...friend.children]; all.forEach((one, index) => all.slice(index + 1).forEach((other) => { if (cross(box(one), box(other)) > 1) found.push('a column is too full'); })); }
+  const rows = [...table.querySelectorAll('.status > p')].filter(seen).map((p) => new Set(lines(p).filter(([, r]) => r.height < 40).map(([, r]) => Math.round((r.top + r.bottom) / 16))).size);
+  if (rows[0] > 2) found.push(`${rows[0]} lines of words`);
+  return [...new Set(found)];
+};
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+/** What to do in a state before looking. */
+const click = (one) => one.dispatchEvent('click');
+const can = async (page, times) => { for (let n = 0; n < times; n += 1) await click(page.locator('.can').first()); };
+const drawer = (page) => click(button(page, 'What gives points'));
+const past = (page) => click(button(page, 'Back one move'));
+const acts = {
+  middle: null, 'middle one': (page) => can(page, 1), 'middle three': (page) => can(page, 3), 'middle card': (page) => click(page.locator('.your-card')), 'middle out': drawer, 'middle past': past,
+  'middle tile': async (page) => { await can(page, 1); await click(page.locator('.tile').first()); },
+  six: null, 'six one': (page) => can(page, 1), 'six three': (page) => can(page, 3), 'six five': (page) => can(page, 5), 'six out': drawer, sixWaiting: null, 'sixWaiting past': past,
+  'six full': async (page) => { await page.evaluate(() => { const card = document.querySelector('.your-card'); const done = document.createElement('button'); done.className = 'done your-move'; done.textContent = 'New card'; card.replaceWith(done); document.querySelector('.status p').textContent = 'There is no room left in the flowers.'; }); },
+  'six many': async (page) => { await page.evaluate(() => { document.querySelectorAll('.friend b').forEach((b, n) => { b.textContent = 104 + n; }); document.querySelectorAll('.friend i').forEach((i) => { i.lastChild.data = '38'; }); }); },
+  'four many': async (page) => { await page.evaluate(() => { document.querySelectorAll('.friend b').forEach((b, n) => { b.textContent = 104 + n; }); document.querySelectorAll('.friend i').forEach((i) => { i.lastChild.data = '38'; }); }); },
+  start: null, 'start in': drawer, second: null, waiting: null, over: null, 'over in': drawer, 'over past': past, four: null, 'four out': drawer, fourWaiting: null, fourOver: null, 'fourOver in': drawer, two: null, 'two out': drawer, twoWaiting: null, twoOver: null, twoClock: null, 'twoClock out': drawer, threeDays: null, lateDays: null, 'lateDays past': past, fourClock: null, 'fourClock one': (page) => can(page, 1), lateClock: null,
+  watchMiddle: null, 'watchMiddle past': past, watchWaiting: null, watchOver: null, 'watchOver in': drawer, 'watchOver past': past, watchLateDays: null, watchTwoClock: null,
+};
 
-const facts = (page: Page): Promise<string> => page.evaluate(() => {
-  const box = (it: Element): string => { const { top, height } = it.getBoundingClientRect(); return `${Math.round(top * 10) / 10}+${Math.round(height * 10) / 10}`; };
-  const of = (which: string): string => { const it = document.querySelector(which); return it ? box(it) : '-'; };
-  const game = document.querySelector('.game')!;
-  const all = [...game.querySelectorAll(':scope > *, :scope > .status > *')].map((it) => `${(it.getAttribute('class') ?? it.tagName).split(' ')[0]} ${box(it)}`);
-  const channel = document.querySelector<HTMLElement>('.channel')!;
-  return `channel ${channel.offsetWidth}x${channel.offsetHeight} game ${of('.game')} first ${of('.game > :first-child')} line ${of('.divider')} talk ${of('.talk')} scroller ${of('.scroller')} composer ${of('.composer')} pulled ${document.querySelector<HTMLElement>('.table')!.style.getPropertyValue('--pulled')} rows ${getComputedStyle(game).gridTemplateRows} scrolls ${game.scrollHeight - game.clientHeight} || ${all.join(', ')}`;
-});
+const shape = () => {
+  const table = document.querySelector('.tabletop'); const T = table.getBoundingClientRect();
+  const all = [...table.querySelectorAll('.pointing, .country, .look, .status > *, .status > p > *, .answer *, .steps > *, .drawer, .pull, .front, .front .friend, .front .friend > *, .inside, .inside p, .inside strong, .inside .friends, .inside [role=cell], .clocks, .clocks li, .clocks li > *, .time-up, .time-up > *, .undo, .dock, .dock > *, .dock svg')].filter((it) => !it.closest('dialog'));
+  const count = {};
+  return { table: [Math.round(T.width), Math.round(T.height)], parts: Object.fromEntries(all.map((it) => { const { left, top, width, height } = it.getBoundingClientRect(); const name = `${it.tagName.toLowerCase()}.${(it.getAttribute('class') ?? '').split(' ')[0]}<${(it.parentElement.getAttribute('class') ?? '').split(' ')[0]}`; count[name] = (count[name] ?? 0) + 1; return [`${name}#${count[name]}`, [left - T.left, top - T.top, width, height].map((one) => Math.round(one))]; })) };
+};
 
-test('what a pull does', async ({ page, context }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
-    for (const [side, value] of [['width', 466], ['height', 678]] as const) Object.defineProperty(screen, side, { configurable: true, value });
-    ['known:chess', 'known:climb', 'known:rails', 'known:village', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes'));
-  });
-  await page.setViewportSize({ width: 951, height: 669 });
-  await page.goto('/');
+const sitAt = async (browser, game, { width, height, stage, touch = true, scale = 1 }) => {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
   const anna = connect(id, cookie);
   const { invite } = await anna.next('welcome');
-  for (const name of ['Bo', 'Carin', 'Christoffer']) await post(`/${id}/join`, { code: invite, name });
-  await signIn(context, cookie);
-  const line = page.getByRole('slider', { name: 'Size of the chat' });
-  const height = (): Promise<number> => page.locator('.scroller').evaluate((it) => (it as HTMLElement).offsetHeight);
-  for (const kind of ['chess', 'climb', 'rails', 'village', 'village']) {
-    anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [2] : [2, 3, 4] });
-    const { channel } = await anna.next('channel');
-    anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Nobody can stop me this time. '.repeat(5) });
-    anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Or so I thought', replyTo: (await anna.next('said')).message.id });
-    await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('pulled')).forEach((key) => localStorage.removeItem(key)));
-    await page.goto(`/g/${id}/${channel.id}`);
-    await expect(page.getByText('Or so I thought')).toBeVisible();
-    for (const size of [{ width: 466, height: 678 }, { width: 787, height: 1022 }, { width: 1119, height: 787 }]) {
-      await page.setViewportSize(size);
-      await expect(page.locator('.table')).not.toHaveAttribute('style', /pulled: \d/);
-      const usual = await height();
-      const before = await facts(page);
-      const pull = async (by: number): Promise<void> => {
-        const { x, y, width } = (await line.boundingBox())!;
-        const [middle, top] = [x + width / 2, y + 10];
-        await page.mouse.move(middle, top);
-        await page.mouse.down();
-        await page.mouse.move(middle, top + by, { steps: 4 });
-        await page.mouse.up();
-      };
-      await pull(-80);
-      const off = (await height()) - usual - 80;
-      say(`${kind} seat ${channel.game.players.indexOf(1)} at ${size.width}: off by ${off}`);
-      if (Math.abs(off) < 2) {
-        await pull(900);
-        await pull(-50);
-        continue;
-      }
-      say('  before', before);
-      say('  after ', await facts(page));
-      await page.waitForTimeout(500);
-      say('  later ', await facts(page));
-      const again = (await line.boundingBox())!;
-      const [middle, from] = [again.x + again.width / 2, again.y + 10];
-      await page.mouse.move(middle, from);
-      await page.mouse.down();
-      for (const by of [20, 40, 60, 80]) { // Back down, a step at a time.
-        await page.mouse.move(middle, from + by);
-        say(`  ${by} down`, await facts(page));
-      }
-      await page.mouse.up();
-      for (const by of [80, 60, 40, 20, 0]) {
-        const { y: now } = (await line.boundingBox())!;
-        if (by === 80) await page.mouse.move(middle, now + 10), await page.mouse.down();
-        await page.mouse.move(middle, from + by);
-        say(`  up to ${by}`, await facts(page));
-      }
-      await page.mouse.up();
-    }
-  }
-});
-
-/** Tells of everything that happens to the drawer, and what you touch. */
-const watch = async (page: Page, name: string, began: number): Promise<void> => {
-  page.on('console', (message) => message.text().startsWith('SEEN') && say(name, Date.now() - began, message.text()));
-  page.on('framenavigated', (frame) => say(name, Date.now() - began, 'goes to', frame.url().replace(/^.*\/\/[^/]+/, '')));
-  await page.addInitScript(() => {
-    const tell = (what: string): void => console.log(`SEEN ${Math.round(performance.now())} ${what}`);
-    const nameOf = (it: EventTarget | null): string => (it instanceof Element ? `${it.tagName} ${it.getAttribute('class') ?? ''} ${it.getAttribute('aria-label') ?? ''}` : String(it));
-    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click'] as const) document.addEventListener(type, (event) => tell(`${type} ${(event as PointerEvent).pointerType} ${Math.round(event.clientX)},${Math.round(event.clientY)} ${event.detail} on ${nameOf(event.target)} | ${document.querySelector('.pull')?.className}`), true);
-    new MutationObserver((changes) => {
-      for (const { type, target, addedNodes, removedNodes } of changes) {
-        if (type === 'attributes' && (target as Element).classList.contains('pull')) tell(`drawer is now "${(target as Element).className}"`);
-        for (const [nodes, word] of [[addedNodes, 'came'], [removedNodes, 'went']] as const) nodes.forEach((it) => it instanceof Element && (it.matches('.drawer, .look, .undo, .game') || it.querySelector('.drawer')) && tell(`${nameOf(it)} ${word}`));
-      }
-    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-  });
-};
-
-const free = (page: Page) => page.getByRole('button', { name: /^(grass|forest|desert|flowers|canyon) [A-T]\d+$/ });
-const { defaultBrowserType: _, ...ANDROID } = devices['Pixel 7']!;
-
-for (const round of [1, 2]) {
-  test(`where the time goes ${round}`, async ({ page: anna, browser }) => {
-    const began = Date.now();
-    const mark = (what: string): void => say(`${round}: ${Date.now() - began}`, what);
-    const bo = await (await browser.newContext(ANDROID)).newPage();
-    await watch(anna, `${round} Anna`, began);
-    await watch(bo, `${round} Bo`, began);
-    const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
-    const live = connect(id, annas);
-    const { invite } = await live.next('welcome');
-    const { cookie: bos } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
-    await signIn(anna.context(), annas);
-    await signIn(bo.context(), bos);
-    live.send({ type: 'new-game', kind: 'village', against: [2] });
-    const { channel } = await live.next('channel');
-    await Promise.all([anna, bo].map((one) => one.goto(`/g/${id}/${channel.id}`)));
-    const [first, second] = channel.game.players[0] === 1 ? [anna, bo] : [bo, anna];
-    mark(`${channel.game.players[0] === 1 ? 'Anna' : 'Bo'} begins`);
-    for (const phone of [first, second]) {
-      await expect(phone.getByText('Your turn').first()).toBeVisible();
-      mark('your turn');
-      await phone.getByRole('button', { name: 'What gives points', exact: true }).tap();
-      mark('pushed in');
-      const whole = phone.getByRole('button', { name: 'See the whole map' });
-      for (let house = 0; house < 3; house++) {
-        for (let tries = 0; tries < 8 && (await phone.locator('.map .house').count()) < house + (phone === first ? 1 : 4); tries++) {
-          if (await whole.isHidden()) {
-            await free(phone).first().tap({ timeout: 2000 }).catch((error: Error) => mark(`could not tap: ${error.message.split('\n').slice(0, 40).join(' / ')}`));
-            mark(`house ${house + 1}, try ${tries + 1}: came closer`);
-            await expect(whole).toBeVisible({ timeout: 2000 }).catch(() => mark('but it did not'));
-          }
-          await free(phone).first().tap({ timeout: 1000 }).catch(async () => (mark('not in sight, so the whole map'), await whole.tap({ timeout: 2000 }).catch(() => mark('that is not there either'))));
-          mark(`house ${house + 1}, try ${tries + 1}: tapped`);
-          await expect(phone.locator('.map .house')).toHaveCount(house + (phone === first ? 1 : 4), { timeout: 1500 }).catch(() => mark('but no house'));
-        }
-        mark(`house ${house + 1} stands`);
-      }
-      await phone.getByRole('button', { name: 'Done', exact: true }).tap({ timeout: 5000 }).catch(() => mark('no Done'));
-      mark('done');
-    }
-  });
-}
-
-// ---- A game that is well under way ----
-const VILLAGE = {
-  kind: 'village', players: [1, 2, 3], ended: null,
-  start: 'farm barn-turned tavern paddock:hamlets quarters street//desert/',
-  moves: 'desert L12 K12 M11,desert A8 B8 C8/flowers,flowers F13 G13 G12,desert L10 K11 N11 paddock K12-J14,flowers A9 B9 B10 farm C11/flowers,canyon L3 L4 K4,forest J10 J11 I11 paddock M11-O11,flowers C10 A10 L8 farm B12/flowers,grass E13 D13 C13,flowers H11 G11 F11 paddock J10-I8,flowers M8 M7 M6 tavern D8 farm E8 barn C11-N7/grass,canyon K5 L5 K3 tavern H13,canyon I14 F10 G9 paddock I14-G14 barn F10-F8,grass C12 E9 E10 tavern L9 barn E9-A7 farm A12 farm C7/grass,grass R13 S13 S14,forest K15 O10 P9 paddock P9-Q11 farm P11'.split(','),
-};
-
-async function pretend(context: BrowserContext, game: object): Promise<{ page: Page }> {
-  const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
-  const anna = connect(id, annas);
-  const { invite } = await anna.next('welcome');
-  const { cookie } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
-  await post(`/${id}/join`, { code: invite, name: 'Carin' });
-  anna.send({ type: 'new-game', kind: 'village', against: [2, 3] });
+  for (const name of ['Bo', 'Carin', 'David']) await post(`/${id}/join`, { code: invite, name });
+  anna.send({ type: 'new-game', kind: 'village', against: [2, 3, 4] });
   const { channel } = await anna.next('channel');
+  anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Who took my place by the lake?' });
+  await anna.next('said');
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: scale, reducedMotion: 'reduce', ignoreHTTPSErrors: true, locale: 'en-GB' });
   await signIn(context, cookie);
   const page = await context.newPage();
+  if (stage) await page.addInitScript(stage);
+  const { ago, ...table } = game;
   await page.routeWebSocket(/live/, (app) => {
     app.connectToServer().onMessage((data) => {
       if (data === 'pong') return app.send(data);
-      const event = JSON.parse(data as string);
-      if (event.type === 'welcome') event.channels.find((one: { id: number }) => one.id === channel.id).game = game;
+      const event = JSON.parse(data);
+      if (event.type === 'welcome') event.channels.find((one) => one.id === channel.id).game = ago === undefined ? table : { ...table, since: Date.now() - ago };
       app.send(JSON.stringify(event));
     });
   });
   await page.goto(`/g/${id}/${channel.id}`);
-  await page.locator('.game .village').waitFor();
-  await page.waitForTimeout(600);
-  return { page };
+  await page.locator('.game .map').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+};
+
+const PARTS = 6;
+for (let part = 0; part < PARTS; part++) {
+  test(`every part of the table ${part + 1}`, async ({ browser }) => {
+    const jobs = groups.flatMap((group) => Object.keys(acts).map((act) => ({ ...group, act }))).filter((_, index) => index % PARTS === part);
+    let looks = 0;
+    for (const { stage, touch, views, act } of jobs) {
+      const all = Object.entries(views);
+      const page = await sitAt(browser, GAMES[act.split(' ')[0]], { width: all[0][1][0], height: all[0][1][1], stage, touch });
+      await acts[act]?.(page);
+      for (const [view, [width, height]] of all) {
+        await page.setViewportSize({ width, height });
+        await expect.poll(() => page.locator('#root').evaluate((it) => [innerWidth, it.offsetHeight].join()), { intervals: [50] }).toBe(`${width},${height}`);
+        await page.waitForTimeout(120);
+        const [bad, parts] = [await page.evaluate(look), await page.evaluate(shape)];
+        for (const one of bad) console.log(`BAD ${act}/${view}: ${one}`);
+        console.log(`GEO ${act}/${view} ${JSON.stringify(parts)}`);
+        looks++;
+      }
+      await page.context().close();
+    }
+    console.log(`LOOK ${looks} looks`);
+  });
 }
 
-test('how smooth it is', async ({ browser }) => {
-  const LOOKS: Readonly<Record<string, string>> = {
-    asItIs: '',
-    flatShine: '.shine { opacity: 1 !important; stroke: #ffffff6b !important } .shade { opacity: 1 !important; stroke: #1d3b2c33 !important } .country .pale { opacity: 1 !important; fill: #ffffff80 !important }',
-    noShine: '.shine, .shade { display: none }',
-    noScenes: '.country [data-on] > path:not(.area) { display: none }',
-    noSpots: '.country rect[data-place] { display: none }',
-    onlyLand: '.shine, .shade, .landmark, .house, .plots, .seams, .country [data-on] > path:not(.area) { display: none }',
-    noVeil: '.veil, .drawer { display: none !important }',
-  };
-  for (const deviceScaleFactor of [3, 1]) {
-    const context = await browser.newContext({ viewport: { width: 393, height: 659 }, deviceScaleFactor, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true, bypassCSP: true });
-    const { page } = await pretend(context, VILLAGE);
-    for (const [name, css] of Object.entries(LOOKS)) {
-      const style = await page.addStyleTag({ content: css || ' ' });
-      const told: string[] = [];
-      for (const label of ['See the whole map', 'See where you can build']) {
-        if (await page.getByRole('button', { name: label }).isHidden()) continue;
-        told.push(await page.evaluate(async (label) => {
-          const frames: number[] = [];
-          let [last, goes] = [performance.now(), true];
-          const tick = (): void => { const now = performance.now(); frames.push(Math.round(now - last)); last = now; if (goes) requestAnimationFrame(tick); };
-          requestAnimationFrame(tick);
-          document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click();
-          await new Promise((resolve) => setTimeout(resolve, 1600));
-          goes = false;
-          return `${label.includes('whole') ? 'out' : 'in'}: ${frames.join(' ')}`;
-        }, label));
-      }
-      say(`scale ${deviceScaleFactor} ${name}`, told.join(' | '));
-      await style.evaluate((it) => (it as Element).remove());
-    }
-    await context.close();
+async function picture(page, name) {
+  const { x, y, width, height } = await page.locator('.game').boundingBox();
+  const data = (await page.screenshot({ type: 'jpeg', quality: 60, clip: { x, y, width, height } })).toString('base64');
+  const parts = data.match(/.{1,3000}/g);
+  parts.forEach((part, index) => console.log(`PIC ${name.replaceAll(' ', '_')} ${index + 1} ${parts.length} ${part}`));
+}
+test('pictures', async ({ browser }) => {
+  for (const act of ['six', 'six one', 'six five', 'six many', 'middle card', 'middle three', 'four many', 'four out', 'fourClock', 'lateClock', 'lateDays', 'threeDays', 'twoClock', 'watchMiddle past', 'watchLateDays', 'watchOver', 'fourOver', 'start in']) {
+    const page = await sitAt(browser, GAMES[act.split(' ')[0]], { width: 317, height: 556, stage: DUO, scale: 1.5 });
+    await acts[act]?.(page);
+    await page.waitForTimeout(500);
+    await picture(page, act);
+    await page.context().close();
+  }
+  const page = await sitAt(browser, GAMES.middle, { width: 317, height: 556, stage: DUO, scale: 1 });
+  await page.getByRole('button', { name: 'More', exact: true }).tap();
+  await page.getByRole('menuitem', { name: 'How to play' }).tap();
+  await page.locator('.demo .tabletop').first().waitFor();
+  for (let lesson = 1; lesson <= 6; lesson++) {
+    await page.waitForTimeout(400);
+    const data = (await page.screenshot({ type: 'jpeg', quality: 55 })).toString('base64').match(/.{1,3000}/g);
+    data.forEach((part, index) => console.log(`PIC lesson${lesson} ${index + 1} ${data.length} ${part}`));
+    const next = page.locator('.dialog, dialog').getByRole('button', { name: /^Next/ });
+    if ((await next.count()) === 0) break;
+    await next.first().tap();
   }
 });
 
-async function picture(page: Page, name: string): Promise<void> {
-  const data = (await page.screenshot({ type: 'jpeg', quality: 55 })).toString('base64');
-  const parts = data.match(/.{1,3000}/g)!;
-  parts.forEach((part, index) => console.log(`PIC ${name} ${index + 1} ${parts.length} ${part}`));
+// ---- The turn as it is tested, with everything that happens to the drawer ----
+const tap = (page, name) => page.getByRole('button', { name, exact: true }).tap();
+const reads = (page, text) => expect(page.getByText(text).first()).toBeVisible();
+const free = (page) => page.getByRole('button', { name: /^(grass|forest|desert|flowers|canyon) [A-T]\d+$/ });
+async function build(page, place = free(page).first()) {
+  const [houses, whole] = [page.locator('.map .house'), page.getByRole('button', { name: 'See the whole map' })];
+  const before = await houses.count();
+  await expect(async () => {
+    if (await whole.isHidden()) {
+      await place.tap({ timeout: 2000 });
+      await expect(whole).toBeVisible({ timeout: 2000 });
+    }
+    await place.tap({ timeout: 1000 }).catch(() => whole.tap());
+    await expect(houses).toHaveCount(before + 1, { timeout: 1500 });
+  }).toPass({ timeout: 25_000 });
 }
-
-for (const [view, width, height] of [['closed', 317, 556], ['open', 1119, 787], ['upright', 787, 1022]] as const) {
-  test(`how it looks ${view}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
-    const { page } = await pretend(context, VILLAGE);
-    const front = page.getByRole('button', { name: 'What gives points', exact: true });
-    await picture(page, `${view}-turn`);
-    say(`${view} turn`, await facts(page));
-    await front.dispatchEvent('click');
-    await page.waitForTimeout(500);
-    await picture(page, `${view}-out`);
-    await front.dispatchEvent('click');
-    await page.getByRole('button', { name: 'Back one move' }).dispatchEvent('click');
-    await page.waitForTimeout(500);
-    await picture(page, `${view}-past`);
-    await context.close();
-    for (const [name, game] of [['first', { ...VILLAGE, moves: [VILLAGE.moves[0]] }], ['over', { ...VILLAGE, ended: { how: 'resigned', winner: 2 } }], ['waiting', { ...VILLAGE, moves: VILLAGE.moves.slice(0, -1) }]] as const) {
-      const other = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
-      const table = await pretend(other, game);
-      await picture(table.page, `${view}-${name}`);
-      say(`${view} ${name}`, await facts(table.page));
-      await other.close();
+const watch = () => {
+  const tell = (what) => console.log(`SEEN ${Math.round(performance.now())} ${what}`);
+  const nameOf = (it) => (it instanceof Element ? `${it.tagName} ${it.getAttribute('class') ?? ''} ${it.getAttribute('aria-label') ?? ''}` : String(it));
+  tell(`loads ${location.pathname}`);
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'click']) document.addEventListener(type, (event) => tell(`${type} ${event.pointerType} ${Math.round(event.clientX)},${Math.round(event.clientY)} ${event.detail} on ${nameOf(event.target)} | ${document.querySelector('.pull')?.className}`), true);
+  new MutationObserver((changes) => {
+    for (const { type, target, addedNodes, removedNodes } of changes) {
+      if (type === 'attributes' && target.classList.contains('pull')) tell(`drawer is now "${target.className}"`);
+      for (const [nodes, word] of [[addedNodes, 'came'], [removedNodes, 'went']]) nodes.forEach((it) => it instanceof Element && (it.matches('.drawer, .look, .undo, .game') || it.querySelector('.drawer')) && tell(`${nameOf(it)} ${word}, drawer ${document.querySelector('.pull')?.className}`));
+    }
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+};
+for (const [scale, rounds] of [[3, 4], [1, 2]]) for (let round = 1; round <= rounds; round++) {
+  test(`a turn at scale ${scale}, ${round}`, async ({ browser }) => {
+    const began = Date.now(); const lines = [];
+    const mark = (what) => lines.push(`${Date.now() - began} ${what}`);
+    const phones = {};
+    for (const [name, device] of [['anna', devices['iPhone 15']], ['bo', devices['Pixel 7']]]) {
+      const { defaultBrowserType, ...rest } = device;
+      const page = await (await browser.newContext({ ...rest, deviceScaleFactor: Math.min(scale, rest.deviceScaleFactor), ignoreHTTPSErrors: true })).newPage();
+      page.on('console', (message) => message.text().startsWith('SEEN') && mark(`${name} ${message.text()}`));
+      page.on('pageerror', (error) => mark(`${name} ERROR ${error.message}`));
+      await page.addInitScript(watch);
+      phones[name] = page;
+    }
+    const { anna, bo } = phones;
+    try {
+      const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
+      const { invite } = await connect(id, annas).next('welcome');
+      const { cookie: bos } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
+      await signIn(anna.context(), annas); await signIn(bo.context(), bos);
+      await anna.goto(`/g/${id}`);
+      await tap(anna, 'New table');
+      const dialog = anna.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Bygden' }).tap();
+      await dialog.getByRole('button', { name: 'Bo' }).tap();
+      await tap(anna, 'Play Bygden with Bo');
+      mark('table asked for');
+      await bo.goto(`/g/${id}`);
+      await bo.getByRole('button', { name: /to move|first move/ }).tap();
+      await reads(anna, /Your turn|Bo to move/);
+      const [first, second] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
+      mark(`sat down, ${first === anna ? 'anna' : 'bo'} first`);
+      const castles = second.getByRole('row', { name: /^Castles 3 points for each castle that you have a house beside\. \d+ \d+$/ });
+      await expect(castles).toBeInViewport();
+      for (const phone of [first, second]) {
+        await reads(phone, 'Your turn'); mark('your turn');
+        await tap(phone, 'What gives points'); mark('pushed in');
+        for (const more of ['2 more', '1 more']) { await build(phone); mark('built'); await reads(phone, more); }
+        await tap(phone, 'Undo'); mark('undone');
+        await reads(phone, '2 more');
+        const { x, y, width, height } = await phone.locator('.map').boundingBox();
+        await phone.mouse.move(x + width / 2, y + height / 2);
+        await phone.mouse.down();
+        await phone.mouse.move(x + width / 2 - 90, y + height / 2 - 60, { steps: 5 });
+        await phone.mouse.up(); mark('dragged');
+        await reads(phone, '2 more');
+        await tap(phone, 'See the whole map'); mark('whole map');
+        await build(phone, free(phone).last()); mark('built the last');
+        await build(phone); mark('built');
+        await expect(free(phone)).toHaveCount(0);
+        await tap(phone, 'Done'); mark('done');
+        await expect(phone.getByText('Your turn')).toBeHidden();
+      }
+      console.log(`LOOK turn at scale ${scale}, ${round}: ${Date.now() - began} ms`);
+    } catch (error) {
+      console.log(`LOOK turn at scale ${scale}, ${round} FAILED after ${Date.now() - began} ms: ${String(error).slice(0, 700).replaceAll('\n', ' / ')}`);
+      for (const line of lines) console.log(`TURN ${scale}/${round} ${line}`);
     }
   });
 }
