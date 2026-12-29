@@ -345,9 +345,10 @@ export const village: Rules = {
   },
   wordsFor(move) {
     const [land, steps] = turnIn(move);
-    const helpers = steps.flatMap(({ helper }) => (helper === null ? [] : [`the ${helper}`]));
+    const helpers = steps.flatMap(({ helper }) => helper ?? []);
+    const each = [...new Set(helpers)].map((one) => `the ${one}${helpers.filter((other) => other === one).length > 1 ? ' twice' : ''}`);
     if (steps.length === 0) return `found no room ${WHERE[land]}`;
-    return [...(steps.length > helpers.length ? [`built ${WHERE[land]}`] : []), ...(helpers.length > 0 ? [`used ${listOf(helpers)}`] : [])].join(' and ');
+    return [...(steps.length > helpers.length ? [`built ${WHERE[land]}`] : []), ...(helpers.length > 0 ? [`used ${listOf(each)}`] : [])].join(' and ');
   },
   remark: (game) => (hasBuiltAll(villageAt(game, game.moves.length)) ? 'Last round' : null),
   toDo(game) {

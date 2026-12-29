@@ -381,12 +381,13 @@ describe('a whole game', () => {
   });
 
   it('says what happened in a few words', () => {
-    const game = { ...table('forest', 'canyon'), moves: ['forest E1 F1 G1/canyon', 'canyon B4 C4 C3 farm E3 harbour C3-B3/desert', 'desert oracle A1/canyon', 'canyon/desert'] };
+    const game = { ...table('forest', 'canyon'), moves: ['forest E1 F1 G1/canyon', 'canyon B4 C4 C3 farm E3 harbour C3-B3/desert', 'desert oracle A1/canyon', 'canyon/desert', 'grass A7 A8 A9 farm B7 oasis A10 farm B8/forest'] };
     expect(game.moves.map((_, move) => [nameOf(game, move), wordsFor(game, move)])).toEqual([
       ['forest', 'built in the forest'],
       ['canyon +2', 'built in the canyon and used the farm and the harbour'],
       ['no desert +1', 'used the oracle'], // It was their last house.
       ['no canyon', 'found no room in the canyon'],
+      ['grass +3', 'built on the grass and used the farm twice and the oasis'],
     ]);
     expect(village.toDo!(table('forest', 'canyon'))).toBe('Build 3 houses in the forest');
   });

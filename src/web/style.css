@@ -637,15 +637,16 @@ p.line { font-size: 15px; }
 .tabletop .steps .icon-button { width: var(--finger); min-height: 0; height: var(--finger); }
 .tabletop .status > .icon-button { width: var(--finger); min-height: 0; height: calc(0.8 * var(--finger)); margin: calc(-0.13 * var(--finger)) 0 calc(-0.13 * var(--finger)) -8px; }
 .tabletop .status > .small { min-height: max(38px, 0.9 * var(--finger)); padding: 0 calc(0.33 * var(--finger)); font-size: clamp(13px, 0.3 * var(--finger), 15px); }
-/* The arrows, and a button beside the words, lie in the row of your hand. That steps aside while you look back. */
-.tabletop:where(:not(:has(> .final))) :where(.steps, .status > .small) { position: absolute; bottom: 8px; }
+/* If you play, the arrows and a button beside the words lie in the row of your hand, which steps aside while you look back. */
+.tabletop:where(:has(> .your-hand)) :where(.steps, .status > .small) { position: absolute; bottom: 8px; }
 .tabletop .steps { left: 4px; margin: 0; }
 .tabletop .status > .small { right: 10px; }
 .tabletop:where(:has(.steps)) > .your-hand { padding-left: calc(2 * var(--finger) + 9px); }
 .tabletop:where(:has(.status > .small)) > :is(.your-hand, .time-up) { display: none; }
-.tabletop:where(:not(:has(> .final))) > .status:where(:has(> .small)) { margin-bottom: var(--hand); }
+.tabletop:where(:has(> .your-hand)) > .status:where(:has(> .small)) { margin-bottom: var(--hand); }
 .tabletop:has(> .time-up) .steps { position: static; margin: calc(-0.2 * var(--finger)) 0 calc(-0.2 * var(--finger)) -8px; } /* While a friend is late, that row is for what you can do about it. */
-.tabletop:where(:has(> .final)) > .pointing { --over: calc(4.4 * var(--finger)); --under: calc(var(--finger) + 4px); } /* Then everyone's points are what you want to see. */
+.tabletop:where(:not(:has(> .your-hand))) > .pointing { --under: calc(var(--finger) + 4px); }
+.tabletop:where(:has(> .final)) > .pointing { --over: calc(4.4 * var(--finger)); } /* Then everyone's points are what you want to see. */
 .tabletop:has(> .final) > .scores, .tabletop:has(.answer) .look, .tabletop:has(.time-up) > .your-hand { display: none; } /* While a friend is late, your hand has nothing to do. */
 .tabletop:has(.clocks) > .pointing { --clocks: calc(0.7 * var(--finger) + 6px); }
 .tabletop .clocks { font-size: calc(0.29 * var(--finger)); }
@@ -717,6 +718,10 @@ p.line { font-size: 15px; }
   .scores:has(.friend:nth-child(4)) .goals { gap: 0.33em; }
 }
 @container stage (max-width: 440px) and (max-aspect-ratio: 1) { .scores:has(.friend:nth-child(4)) .goals b { display: none; } }
+/* If you only watch, there is one row. While you look back, the words need a line above it. */
+@container stage (max-width: 599px) {
+  .tabletop:not(:has(> .your-hand, > .final)) > .status:has(> .small) { padding-top: 12px; flex-wrap: wrap; row-gap: 0; background: linear-gradient(#0b1f1800, #0b1f18d9 12px); > p { order: -1; flex: 0 0 100%; line-height: 1.3; } > .small { margin-left: auto; } }
+}
 
 .your-hand { min-height: var(--hand); padding: 0 10px 8px; display: flex; align-items: flex-end; justify-content: flex-end; gap: 5px; } /* As high as it can get, or the words above it would move. */
 .your-hand button { flex: none; min-height: 0; padding: 0; color: #fff; }
@@ -772,7 +777,8 @@ p.line { font-size: 15px; }
 /* Where there is room, the words stand beside your hand. */
 @container stage (min-aspect-ratio: 1) and (min-width: 600px) {
   .tabletop > .pointing { --under: calc(var(--hand) + 6px); --from: calc(100% - var(--under) - 6px); --dark: calc(100% - 0.96 * var(--finger)); }
-  .tabletop:where(:has(> .final)) > .pointing { --over: 8px; --under: calc(var(--finger) + 10px); --aside: calc(5.3 * var(--finger)); }
+  .tabletop:where(:not(:has(> .your-hand))) > .pointing { --under: calc(var(--finger) + 10px); }
+  .tabletop:where(:has(> .final)) > .pointing { --over: 8px; --aside: calc(5.3 * var(--finger)); }
   .tabletop > .status { grid-area: 5 / 1 / 6 / 3; align-self: end; margin: 0; padding: 0 0 8px 4px; }
   .tabletop .status .quiet { font-size: 0.9em; }
   .tabletop :where(.steps, .status > .small) { position: static; }
