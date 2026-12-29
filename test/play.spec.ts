@@ -57,7 +57,7 @@ async function climbOnce(page: Page): Promise<void> {
   await tap(page, 'Anchor and stop');
 }
 
-const { defaultBrowserType: _, ...ANDROID } = devices['Pixel 7']!;
+const { defaultBrowserType: _, deviceScaleFactor: __, ...ANDROID } = devices['Pixel 7']!;
 
 /** Anna and Bo sit down at a new table, each with a phone of their own. Whoever begins comes first. */
 async function sitDown(anna: Page, browser: Browser, game: string): Promise<{ first: Page; second: Page; errors: readonly string[] }> {

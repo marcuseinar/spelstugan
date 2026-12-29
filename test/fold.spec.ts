@@ -59,8 +59,8 @@ const says = (page: Page, seen: { height: number; offsetTop?: number }, clientHe
     visualViewport!.dispatchEvent(new Event('resize'));
   }, [seen, clientHeight] as const);
 
-const takes = (page: Page, y: number, height: number): Promise<void> =>
-  expect.poll(() => page.locator('#root').boundingBox()).toEqual({ x: 0, y, width: OPEN.width, height });
+const takes = (page: Page, y: number, height: number, width: number = OPEN.width): Promise<void> =>
+  expect.poll(() => page.locator('#root').boundingBox()).toEqual({ x: 0, y, width, height });
 
 test('the app fills a phone that was just opened', async ({ page }) => {
   for (const height of [0, -33554432, 273]) {
@@ -294,6 +294,8 @@ test('you can pull the line between a board and its chat, and every game keeps i
     await expect(last).toBeVisible();
     for (const size of [CLOSED, { width: 787, height: 1022 }, { width: 1119, height: 787 }]) {
       await page.setViewportSize(size);
+      await takes(page, 0, size.height, size.width); // In Safari the app can be late with that.
+      await expect(page.locator('.home')).toHaveCount(size.width < 1100 ? 0 : 1);
       await expect(page.locator('.table')).not.toHaveAttribute('style', /pulled: \d/); // This way of holding it has a line of its own.
       const usual = await height();
       await pull(-80);

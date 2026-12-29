@@ -12,7 +12,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   retries: 1,
   reporter: 'list',
-  use: { ...devices['iPhone 15'], baseURL: process.env.BASE, ignoreHTTPSErrors: true, actionTimeout: 15_000 },
+  use: { ...devices['iPhone 15'], deviceScaleFactor: 1, baseURL: process.env.BASE, ignoreHTTPSErrors: true, actionTimeout: 15_000 }, // Three times as sharp, a computer without a graphics card draws the map of Bygden for up to a second.
   projects: [
     { name: 'Chrome', use: { browserName: 'chromium', launchOptions: { ...BROWSER, args: ['--ignore-certificate-errors'] } } }, // The service worker needs the argument too.
     { name: 'Safari', use: { browserName: 'webkit' } }, // Its engine. That has to be fetched first, see deliver.yml.
