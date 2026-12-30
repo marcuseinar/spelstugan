@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
 import { canTry, GAMES, howItEnded, isPlayer, keenOf, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
-import { aboutPick, Board, Controls, Edge, questionIn } from './Board';
+import { aboutPick, Board, Controls, Edge, isTabletop, questionIn } from './Board';
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { HowToDialog } from './HowTo';
 import { hasSettings, SettingsDialog } from './SettingsDialog';
@@ -123,7 +123,9 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const keen = keenOf(game);
   const isOver = then === null && !beat && game.ended !== null;
   const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
-  const isTabletop = game.kind === 'village'; // Everything lies on the map there, each in a place of its own.
+  const onTop = isTabletop(game.kind);
+  // Workaround: a click goes to what is under your finger in the end, and that can have come there after you put it down. World.tsx and
+  // Village.tsx each have an answer of their own to that. Better: Pointing.tsx, which follows every finger on a board, tells them all where it tapped.
   const began = useRef<boolean | null>(null); // Whether your finger went down on the map. A screen reader clicks without one.
   const steps = played > 0 && (
     <div className="steps">
@@ -133,11 +135,11 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   );
   return (
     <section
-      className={isTabletop ? `game tabletop${isOver ? ' over' : ''}` : 'game'}
+      className={onTop ? `game tabletop${isOver ? ' over' : ''}` : 'game'}
       aria-label="Game"
       onPointerDownCapture={({ target }) => void (began.current = isOnMap(target))}
       onClickCapture={(event) => {
-        if (event.detail > 0 && began.current === !isOnMap(event.target)) event.stopPropagation(); // A click goes to what is under your finger in the end. This came there after you put it down.
+        if (event.detail > 0 && began.current === !isOnMap(event.target)) event.stopPropagation();
         began.current = null;
       }}
     >
@@ -152,7 +154,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
           <button type="button" className="small go-on your-move" disabled={board.sending} onClick={() => move(asked.move)}>Make the move</button>
         </div>
       ) : about ? (
-        <div className="status">{isTabletop && steps}{about}</div>
+        <div className="status">{onTop && steps}{about}</div>
       ) : (
         <div className="status">
           {steps}

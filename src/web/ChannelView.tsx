@@ -6,7 +6,7 @@ import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
-import { colorIn } from './Board';
+import { colorIn, isTabletop } from './Board';
 import { Divider } from './Divider';
 import type { Moment } from './GamePanel';
 import { commentOn, GamePanel, momentOf as nameMoment, resultOf, whatHappened } from './GamePanel';
@@ -151,7 +151,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
           </Safely>
         )}
         {game && <Divider kind={game.kind} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={isWanted || game?.kind !== 'village' ? marked : undefined /* It can be out of sight on that map, and then a tap goes there. */} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
+        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={isWanted || !game || !isTabletop(game.kind) ? marked : undefined /* On a tabletop it can be out of sight, and then a tap goes there. */} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
       </div>
     </main>
   );

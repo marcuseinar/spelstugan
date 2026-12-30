@@ -8,9 +8,10 @@ import type { Code } from './route';
 import { go, homeLink } from './route';
 
 /**
- * An iPhone gives an app on the Home Screen its own empty storage, so being signed in doesn't follow
+ * Workaround: an iPhone gives an app on the Home Screen its own empty storage, so being signed in doesn't follow
  * along from Safari. What does is the address of the page that was saved, so that carries a code for each group.
  * Loads the page anew, because its manifest is what makes the iPhone use that address (see vite.config.ts).
+ * Better: a sign-in that you can do again in the app itself.
  */
 export async function moveToHomeScreen(): Promise<string | null> {
   const answer = await post<Code[]>('/mine/codes');

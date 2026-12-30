@@ -1,6 +1,7 @@
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Kind } from '../shared/game';
+import { isTabletop } from './Board';
 import { keepPulled, recallPulled } from './kept';
 
 const SMALLEST = 200;
@@ -15,7 +16,7 @@ export function Divider({ kind }: { kind: Kind }) {
   const line = useRef<HTMLDivElement>(null);
   const grip = useRef<{ at: number | null; pulls: boolean }>({ at: null, pulls: false }); // Where on the line your finger is, and whether it is more than a tap.
   const [share, setShare] = useState(50);
-  const what = kind === 'village' ? 'table' : kind; // The table of Bygden is as wide as the screen, so there you pull its height.
+  const what = isTabletop(kind) ? 'table' : kind; // A tabletop is always as wide as the screen, so there you pull its height.
   const table = (): HTMLElement => line.current!.parentElement!;
   const board = (): HTMLElement => table().querySelector<HTMLElement>('.game > :first-child')!;
   const lookAgain = (): void => setShare(Math.round((100 * (line.current!.nextElementSibling as HTMLElement).offsetHeight) / table().offsetHeight));

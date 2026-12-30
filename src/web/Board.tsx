@@ -52,6 +52,8 @@ interface Look {
   readonly Edge?: ComponentType<BoardProps>;
   /** What you play with, when that isn't the board itself. */
   readonly Controls?: ComponentType<BoardProps>;
+  /** Whether the board is the whole table, and all the rest lies on it. Or else that stands around the board. */
+  readonly isTabletop?: boolean;
   /** What stands in the place of whose turn it is while you have picked something, if that needs saying. */
   readonly about?: (props: BoardProps) => ReactNode;
   /** Asks about a move, for those who want to be asked before they make one. */
@@ -71,7 +73,7 @@ const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured, questionOf },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
   rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: paintOf },
-  village: { Board: Countryside, Mini: MiniCountryside, Edge: Tally, Controls: VillageControls, about: aboutTurn, colorOf: paintOf },
+  village: { Board: Countryside, Mini: MiniCountryside, Edge: Tally, Controls: VillageControls, isTabletop: true, about: aboutTurn, colorOf: paintOf },
 };
 
 export function Board(props: BoardProps) {
@@ -93,6 +95,8 @@ export function MiniBoard(props: MiniBoardProps) {
   const { Mini } = LOOKS[props.game.kind];
   return <Safely on={props.game} what="A small board in the list couldn't be shown" instead={() => <span className="mini-board" />}><Mini {...props} /></Safely>;
 }
+
+export const isTabletop = (kind: Kind): boolean => LOOKS[kind].isTabletop ?? false;
 
 export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Beat | null => LOOKS[game.kind].motion?.beatAfter(game, at, until, behind) ?? null;
 export const buzzIn = (game: Game, beat: Beat): number[] => LOOKS[game.kind].motion?.buzzOf(game, beat) ?? [];

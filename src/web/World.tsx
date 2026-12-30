@@ -100,7 +100,7 @@ export function World(props: BoardProps) {
   const inOrder = ALL.toSorted((one, other) => Number(one in laid) - Number(other in laid)); // What is laid covers what is free.
 
   const pick = (what: string | null): void => void (choosing || game.ended || onPick?.(what));
-  // Chrome moves the click after a tap to the nearest button, which here is a track. The finger itself landed where it was meant to.
+  // Workaround: Chrome moves the click after a tap to the nearest button, which here is a track. The finger itself landed where it was meant to. Better: see GamePanel.tsx.
   const finger = useRef<{ readonly clientX: number; readonly clientY: number } | null>(null);
   const tap = (event: MouseEvent<SVGSVGElement>): void => {
     const { left, top, width } = event.currentTarget.getBoundingClientRect();

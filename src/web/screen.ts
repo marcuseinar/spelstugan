@@ -55,9 +55,9 @@ export function startFillingScreen(): void {
     later();
   };
   /**
-   * Makes iOS lay the page out again. Nothing we draw reaches that strip, but this can take it away:
-   * https://bugs.webkit.org/show_bug.cgi?id=322083. It listens to nothing while you turn the phone, so we go on until it has
-   * heard us. It then keeps the page clear of the edges of the screen, and tells us that there are none.
+   * Workaround: makes iOS lay the page out again. Nothing we draw reaches that strip, but this can take it away. It listens to
+   * nothing while you turn the phone, so we go on until it has heard us. It then keeps the page clear of the edges of the
+   * screen, and tells us that there are none. Better: nothing, once https://bugs.webkit.org/show_bug.cgi?id=322083 is mended.
    */
   const askForWholeScreen = (): void => {
     [asked, asking] = [asked + 1, true];
@@ -85,10 +85,10 @@ export function startFillingScreen(): void {
 const isWriting = (): boolean => document.activeElement?.matches(':read-write') ?? false;
 
 /**
- * Safari slides the page up behind the keyboard, so the app follows the part of the page that can be seen. An iPhone can also
- * keep a strip below the page covered when the keyboard has closed: https://bugs.webkit.org/show_bug.cgi?id=329518
+ * Workaround: Safari slides the page up behind the keyboard, so the app follows the part of the page that can be seen. An iPhone
+ * can also keep a strip below the page covered when the keyboard has closed: https://bugs.webkit.org/show_bug.cgi?id=329518
  * Anything else it says then is wrong. An iPhone Duo that was just opened can say that 0 pixels can be seen, or -33554432,
- * and leave it at that.
+ * and leave it at that. Better: the interactive-widget in index.html, once Safari knows it.
  */
 function follow({ height, offsetTop, scale }: VisualViewport): void {
   const writing = isWriting();
