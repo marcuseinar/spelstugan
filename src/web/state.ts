@@ -253,6 +253,9 @@ export function nameFor(state: GroupState, id: number): string {
 /** The moment in the game that a message belongs to. */
 export const momentOf = ({ about, ply }: Message): number | null => about ?? ply;
 
+/** Whether a message is about something else than the move that was the latest when it was written. Only then it says so. */
+export const isApart = ({ about, ply, spot }: Message): boolean => about !== null && (spot !== null || about !== ply);
+
 /** "Bo is writing", or null when nobody is. */
 export function writingIn(state: GroupState, channel: number): string | null {
   const names = state.writing.filter((writer) => writer.channel === channel).map(({ member }) => nameFor(state, member));

@@ -27,7 +27,7 @@ import { LineCard, Trying } from './Trying';
 import { go, goBack } from './route';
 import { NoBoard, Safely } from './Safely';
 import type { GroupState } from './state';
-import { memberWith, momentOf, nameFor, othersHere, roundAt, titleOf, writingIn } from './state';
+import { isApart, memberWith, momentOf, nameFor, othersHere, roundAt, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { dayOf, LINK, timeOf } from './words';
 
@@ -72,8 +72,14 @@ export function ChannelView({ live, state, channel, back }: Props) {
   const round = roundAt(game);
   const [then, setThen] = useState<Moment | null>(null);
   const shown = then?.ply ?? game?.moves.length ?? 0;
-  /** What your next message is about. It stays the same when another move is played while you write. */
+  /** What your next message is about. It stays the same when another move is played while you write. Null means the latest move. */
   const [about, setAbout] = useState(() => recallDraft(live.id, channel.id, round).about);
+  /** You switched that off, so your message goes with the latest move after all. */
+  const [loose, setLoose] = useState(false);
+  const attach = (next: About | null): void => {
+    setAbout(next);
+    setLoose(false);
+  };
   const [marked, isWanted, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
   /** The moves you try, or a friend's that you look at. They take the board's place. */
@@ -85,31 +91,32 @@ export function ChannelView({ live, state, channel, back }: Props) {
     setThen(null);
     setIdea(null);
     setPlan(null);
-    setAbout(null);
+    attach(null);
   }
   const composer = useRef<HTMLTextAreaElement>(null);
   useShowing(live, channel.id, about, state.online);
   const look = (moment: Moment | null, message: number | null = null): void => {
     setIdea(null);
     setThen(moment);
-    if (moment?.ply !== then?.ply) setAbout(moment?.ply ? { ply: moment.ply, spot: null } : null); // Looking back is for talking about it. The start isn't a move.
+    const ply = moment ? moment.ply : (game?.moves.length ?? 0);
+    if (moment?.ply !== then?.ply) attach(ply ? { ply, spot: null } : null); // The start isn't a move.
     showMarkOf(message);
   };
   const tryOut = (next: Idea | null): void => {
     if (!next || !game) return look(null);
     setIdea(next);
     setThen(next.ply < game.moves.length ? { ply: next.ply, undone: false } : null);
-    setAbout(null);
+    attach(null);
     showMarkOf(null);
     if (next.by !== null || next.moves === plan?.moves || !restOf(game, next)) return;
     setPlan(next);
     keepPlan(live.id, channel.id, round, next);
   };
-  const unmarked = then && about?.ply ? { ...about, spot: null } : null;
+  const unmarked = about?.ply ? { ...about, spot: null } : null;
   const pointing = {
     marks: marksOn(state, channel.id, shown, about, marked, isWanted),
     onTouch: () => showMarkOf(null),
-    onPoint: (spot: string | null) => setAbout(spot === null ? unmarked : { ply: shown, spot }),
+    onPoint: (spot: string | null) => attach(spot === null ? unmarked : { ply: shown, spot }),
   };
   return (
     <main className="channel">
@@ -151,7 +158,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
           </Safely>
         )}
         {game && <Divider kind={game.kind} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={isWanted || !game || !isTabletop(game.kind) ? marked : undefined /* On a tabletop it can be out of sight, and then a tap goes there. */} onLook={look} about={about} unmarked={unmarked} onAbout={setAbout} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
+        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={isWanted || !game || !isTabletop(game.kind) ? marked : undefined /* On a tabletop it can be out of sight, and then a tap goes there. */} onLook={look} about={about} loose={loose} unmarked={unmarked} onAbout={attach} onLoose={setLoose} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
       </div>
     </main>
   );
@@ -189,6 +196,9 @@ interface TalkProps {
   /** The same without its mark, which goes with one message only. */
   readonly unmarked: About | null;
   readonly onAbout: (about: About | null) => void;
+  /** Whether your message goes with the latest move instead. */
+  readonly loose: boolean;
+  readonly onLoose: (loose: boolean) => void;
   readonly view: View;
   readonly onView: (view: View) => void;
   readonly composer: RefObject<HTMLTextAreaElement | null>;
@@ -196,9 +206,13 @@ interface TalkProps {
   readonly onTry: (idea: Idea | null) => void;
 }
 
-function Talk({ live, state, channel, title, then, shown, marked, onLook, about, unmarked, onAbout, view, onView, composer, idea, onTry }: TalkProps) {
+function Talk({ live, state, channel, title, then, shown, marked, onLook, about, loose, unmarked, onAbout, onLoose, view, onView, composer, idea, onTry }: TalkProps) {
   const { connected } = state;
   const { game } = channel;
+  const played = game?.moves.length ?? 0;
+  const meant = loose ? null : about;
+  /** Not simply about the latest move. Then you see so, and can choose. */
+  const choosing = about !== null && (about.spot !== null || about.ply < played);
   const scroller = useRef<HTMLDivElement>(null);
   const closesKeyboard = useRef(false);
   const [answering, setAnswering] = useState(() => recallDraft(live.id, channel.id).replyTo);
@@ -223,11 +237,12 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
     if (row && row.getBoundingClientRect().top < top) row.scrollIntoView({ block: 'start' });
   }, []);
   const say = (text: string): void => {
-    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo: answering, about: (shared ?? about)?.ply ?? null, spot: about?.spot ?? null, line: shared?.moves ?? null });
+    live.say({ channel: channel.id, text, nonce: crypto.randomUUID(), replyTo: answering, about: (shared ?? meant)?.ply ?? null, spot: meant?.spot ?? null, line: shared?.moves ?? null });
     setAnswering(null);
     if (shared) onTry(null);
-    else onAbout(unmarked);
-    if (view === 'moves' && !about?.ply) onView('chat'); // Where you can see it. A comment shows beside its move.
+    else if (!then) onAbout(null);
+    else if (about?.spot) onAbout(unmarked);
+    if (view === 'moves' && !(choosing && meant?.ply)) onView('chat'); // Where you can see it. A comment shows beside its move.
     clearLine();
     toLatest('instant');
   };
@@ -245,9 +260,16 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   }, [then?.ply, view]);
   useEffect(() => setFarUp((scroller.current?.scrollTop ?? 0) < -FAR_UP), [view]);
 
+  /** From the first letter on, your message belongs to the board you see then. */
+  const write = (text: string): void => {
+    if (text.trim() === '') {
+      if (!then && !about?.spot) onAbout(null);
+    } else if (game && !idea && !about && shown > 0) onAbout({ ply: shown, spot: null });
+  };
+
   // You pointed without a word, and then someone played: that was all you wanted to show.
   useEffect(() => {
-    if (about?.spot && !then && composer.current?.value === '') onAbout(null);
+    if (about && !then && composer.current?.value === '') onAbout(null);
   }, [game?.moves.length]);
 
   const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
@@ -320,7 +342,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
                     const previous = messages[index - 1];
                     const newDay = !previous || dayOf(previous.at) !== dayOf(message.at);
                     const isFirstNew = message.id === firstNew;
-                    const follows = !newDay && !ends[index]?.length && !isFirstNew && !message.replyTo && !message.spot && previous.member === message.member && previous.ply === message.ply && previous.about === message.about && message.at - previous.at < SAME_BREATH;
+                    const follows = !newDay && !ends[index]?.length && !isFirstNew && !message.replyTo && !message.spot && previous.member === message.member && previous.ply === message.ply && momentOf(previous) === momentOf(message) && message.at - previous.at < SAME_BREATH;
                     return (
                       <MessageRow
                         key={message.id}
@@ -382,12 +404,13 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
         live={live}
         channel={channel.id}
         replyTo={answering}
-        about={about}
+        about={meant}
         round={roundAt(game)}
-        name={shared && game ? (isPlayer(game, state.you) && !game.ended ? `${listOf(opponentsOf(game, state.you).map((id) => nameFor(state, id)))} will see it too` : 'What is your idea?') : about !== null ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
-        tag={game && (shared ? <LineTag game={game} line={shared} onRemove={() => onTry({ ...shared, shared: false })} /> : !idea && <AboutTag state={state} game={game} shown={shown} about={about} unmarked={unmarked} onAbout={onAbout} />)}
+        name={shared && game ? (isPlayer(game, state.you) && !game.ended ? `${listOf(opponentsOf(game, state.you).map((id) => nameFor(state, id)))} will see it too` : 'What is your idea?') : choosing && !loose ? 'Write a comment' : game ? 'Say something' : `Message ${title}`}
+        tag={game && (shared ? <LineTag game={game} line={shared} onRemove={() => onTry({ ...shared, shared: false })} /> : !idea && choosing && <AboutTag state={state} game={game} about={about} loose={loose} unmarked={unmarked} onAbout={onAbout} onLoose={onLoose} />)}
         input={composer}
         onSay={say}
+        onWrite={write}
         onEscape={() => setAnswering(null)}
       />
     </div>
@@ -396,23 +419,25 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
 
 function commentsOn(messages: readonly Message[]): ReadonlyMap<number, number> {
   const counts = new Map<number, number>();
-  for (const { about } of messages) if (about !== null) counts.set(about, (counts.get(about) ?? 0) + 1);
+  for (const message of messages) {
+    const moment = momentOf(message);
+    if (moment) counts.set(moment, (counts.get(moment) ?? 0) + 1);
+  }
   return counts;
 }
 
-/** Makes your message a comment on the move on the board, or ordinary chat again. Also shows the mark that goes with it. */
-function AboutTag({ state, game, shown, about, unmarked, onAbout }: Pick<TalkProps, 'state' | 'shown' | 'about' | 'unmarked' | 'onAbout'> & { game: Game }) {
-  const { ply, spot } = about ?? { ply: shown, spot: null };
-  if (ply === 0 && !spot) return null;
+/** The move your message is about, when that isn't simply the latest. Switched off, it goes with the latest. Also shows the mark that goes with it. */
+function AboutTag({ state, game, about, loose, unmarked, onAbout, onLoose }: Pick<TalkProps, 'state' | 'loose' | 'unmarked' | 'onAbout' | 'onLoose'> & { game: Game; about: About }) {
+  const { ply, spot } = about;
   const label = spot ?? commentOn(state, game, ply);
   return (
     <button
       type="button"
       className="about"
-      aria-pressed={about !== null}
+      aria-pressed={!loose}
       aria-label={spot ? `Take the mark on ${spot} away` : `Comment: ${label}`}
       onMouseDown={keepKeyboard}
-      onClick={() => onAbout(spot ? unmarked : about ? null : { ply, spot })}
+      onClick={() => (spot ? onAbout(unmarked) : onLoose(!loose))}
     >
       {spot && <Icon of="ring" />}<span>{label}</span>
     </button>
@@ -460,6 +485,7 @@ interface RowProps {
 function MessageRow({ live, state, game, message, follows, chosen, movesShown, onTap, onTry, children }: RowProps) {
   const { id, member, text, at, about, spot, line, replyTo, reactions } = message;
   const moment = momentOf(message);
+  const isComment = isApart(message);
   const isPast = game !== null && moment !== null && moment < game.moves.length;
   const leadsToBoard = isPast || (game !== null && spot);
   const author = memberWith(state, member);
@@ -472,7 +498,7 @@ function MessageRow({ live, state, game, message, follows, chosen, movesShown, o
         <div className="body">
           <div className={follows ? 'visually-hidden' : 'who'}>
             <strong>{member === state.you ? author?.name : nameFor(state, member)}</strong> <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>
-            {game && !follows && !line && (about !== null || (isPast && !movesShown)) && <When state={state} game={game} ply={moment!} comment={about !== null} spot={spot} />}
+            {game && !follows && !line && (isComment || (isPast && !movesShown)) && <When state={state} game={game} ply={moment!} comment={isComment} spot={spot} />}
           </div>
           {replyTo && (
             <button type="button" className="to-quoted" disabled={!quotedIsHere} onClick={() => showMessage(replyTo.id)}>
@@ -533,10 +559,11 @@ interface ComposerProps extends Omit<Draft, 'text'> {
   readonly tag: ReactNode;
   readonly input: RefObject<HTMLTextAreaElement | null>;
   readonly onSay: (text: string) => void;
+  readonly onWrite: (text: string) => void;
   readonly onEscape: () => void;
 }
 
-function Composer({ live, channel, replyTo, about, round, name, tag, input, onSay, onEscape }: ComposerProps) {
+function Composer({ live, channel, replyTo, about, round, name, tag, input, onSay, onWrite, onEscape }: ComposerProps) {
   const [text, setText] = useState(() => recallDraft(live.id, channel).text);
   useEffect(() => keepDraft(live.id, channel, { text, replyTo, about, round }), [live, channel, text, replyTo, about, round]);
   const told = useRef(0);
@@ -550,6 +577,7 @@ function Composer({ live, channel, replyTo, about, round, name, tag, input, onSa
   };
   const write = (next: string): void => {
     setText(next);
+    onWrite(next);
     if (next.trim() === '' || Date.now() - told.current < TELL_TYPING_EVERY) return;
     told.current = Date.now();
     live.typing(channel);

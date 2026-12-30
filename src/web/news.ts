@@ -18,7 +18,7 @@ export interface Story {
 export const STORIES: readonly Story[] = [
   {
     id: 'village',
-    day: '2026-12-29',
+    day: '2026-12-30',
     icon: 'house',
     headline: 'Fill the countryside with houses',
     text: [
@@ -27,6 +27,17 @@ export const STORIES: readonly Story[] = [
       'The map is a new one every time, and so are the three goals that give points. Pull down the points above the map to see them. Tap New table and choose Bygden to start.',
     ],
     picture: 'The same table twice: the whole map while a friend plays, and closer on your turn. There you have tapped a place, and in circles around it are a house, a farm and a tavern, to choose what you build with. Each friend has their points and houses above the map.',
+  },
+  {
+    id: 'attached',
+    day: '2026-12-30',
+    icon: 'comment',
+    headline: 'What you write stays with the board you see',
+    text: [
+      'Every message at a table now belongs to the move on your board when you began to write. Tap the message later, and the board goes back there.',
+      'If your friend plays while you write, a tag in the text field says which move your message is about. Tap the tag to switch it off, and the message goes with the latest move instead.',
+    ],
+    picture: 'A line that says it is your turn again, and under it a message you began before that, with a tag that names your own last move.',
   },
   {
     id: 'rematch',
@@ -246,8 +257,8 @@ export const STORIES: readonly Story[] = [
     icon: 'comment',
     headline: 'Comment on a move',
     text: [
-      'The tag in the text field names the latest move. Tap it, and what you write is about that move.',
-      'To comment on an earlier one, first step back with the arrows under the board.',
+      'Step back with the arrows under the board, and what you write is about the move you see. The tag in the text field names it.',
+      'Tap the tag to switch it off, and your message goes with the latest move instead.',
     ],
     picture: 'A message with the tag “On Nxf7”, and an answer being written with the same tag.',
   },
