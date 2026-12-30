@@ -613,7 +613,7 @@ p.line { font-size: 15px; }
 [data-on='flowers'] { --land: #c798ab; }
 [data-on='canyon'] { --land: #b57e5c; }
 [data-on='lake'] { --land: #3e87aa; }
-[data-on='mountain'] { --land: #a7a299; }
+[data-on='mountain'] { --land: #434345; }
 [data-on] .area { fill: var(--land); }
 .mini-board .area { fill: var(--land, #fff); }
 .tabletop {
