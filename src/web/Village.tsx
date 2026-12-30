@@ -181,8 +181,9 @@ function ringAround(hex: number, ways: readonly Way[], size: number, { left, top
       return [way, [x + far * Math.sin(angle), y - far * Math.cos(angle)]] as const;
     }));
   });
-  const isIn = ([toX, toY]: Middle): boolean => toX + RIM - reach >= left && toY + RIM - reach >= top && toX + RIM + reach <= right && toY + RIM + reach <= bottom;
-  return { hex, size, choices: rings.find((choices) => choices.every(([, spot]) => isIn(spot))) ?? rings[0]! };
+  /** How far out of sight the worst of them is. */
+  const beyond = (choices: Ring['choices']): number => Math.max(0, ...choices.map(([, [toX, toY]]) => reach + Math.max(left - toX - RIM, top - toY - RIM, toX + RIM - right, toY + RIM - bottom)));
+  return { hex, size, choices: rings.reduce((best, one) => (beyond(one) < beyond(best) ? one : best)) };
 }
 const [APART, LANDS] = [230, 350]; // How long after each other new houses drop in, and how long that takes.
 
