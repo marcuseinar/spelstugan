@@ -50,6 +50,13 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  attached: async (page) => {
+    const goOn = await pretend(page, { ...table.game, moves: MOVES }, '.game .board');
+    await page.locator('textarea').fill('Out for a walk again');
+    goOn({ moves: [...MOVES, 'Nc3'] });
+    await page.locator('.about').waitFor();
+    return card(await cut(page, page.locator('.status')), 'left: 24px; width: 352px; top: 52px; border-radius: 18px') + card(await cut(page, page.locator('.composer')), 'left: 24px; width: 352px; bottom: 52px; border-radius: 18px');
+  },
   rematch: async (page) => {
     const over = { ...table.game, ended: { how: 'resigned', winner: 2 }, wants: [1] };
     await pretend(page, over, '.status .go-on');
