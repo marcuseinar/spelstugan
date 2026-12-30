@@ -11,6 +11,18 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <title>Spelstugan</title>
+    <!--
+      Workaround: for about a minute after a delivery this page and its files can come from different versions. The files are missing then, and
+      the app never starts. So the page tries again until they are there. The app can't do that itself, because it is what is missing.
+      Better: files that have the same name in every version, so that none can be missing, with the style inside the script, so that those two
+      always match. Or deliver the new files first, and only then the page that asks for them:
+      https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/
+    -->
+    <script>
+      addEventListener('error', ({ target }) => {
+        if (target.matches?.('script[src^="/assets/"], link[href^="/assets/"]')) setTimeout(() => location.reload(), 1000);
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>
