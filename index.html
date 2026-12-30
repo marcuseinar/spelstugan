@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <title>Spelstugan</title>
     <!--
-      Workaround: for a few seconds after a delivery this page can come from a server that is ahead of the one that is asked for its files.
+      Workaround: for half a minute after a delivery this page can come from a server that is ahead of the one that is asked for its files.
       Then they are missing, and the app never starts. So the page tries again, until they are there. The app can't, because it is what is missing.
       Better: deliver the new files first, and only then the page that asks for them. Then nothing here has to know about it.
       https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/
