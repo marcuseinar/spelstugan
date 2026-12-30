@@ -6,7 +6,7 @@ import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf, oneLine } from '../shared/words';
 import { Face } from './art';
-import { colorIn } from './Board';
+import { colorIn, isTabletop } from './Board';
 import { Divider } from './Divider';
 import type { Moment } from './GamePanel';
 import { commentOn, GamePanel, momentOf as nameMoment, resultOf, whatHappened } from './GamePanel';
@@ -80,7 +80,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
     setAbout(next);
     setLoose(false);
   };
-  const [marked, showMarkOf] = useMarked(state, channel, shown);
+  const [marked, isWanted, showMarkOf] = useMarked(state, channel, shown);
   const [view, setView] = useView();
   /** The moves you try, or a friend's that you look at. They take the board's place. */
   const [idea, setIdea] = useState<Idea | null>(null);
@@ -114,7 +114,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
   };
   const unmarked = about?.ply ? { ...about, spot: null } : null;
   const pointing = {
-    marks: marksOn(state, channel.id, shown, about, marked),
+    marks: marksOn(state, channel.id, shown, about, marked, isWanted),
     onTouch: () => showMarkOf(null),
     onPoint: (spot: string | null) => attach(spot === null ? unmarked : { ply: shown, spot }),
   };
@@ -158,7 +158,7 @@ export function ChannelView({ live, state, channel, back }: Props) {
           </Safely>
         )}
         {game && <Divider kind={game.kind} />}
-        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={marked} onLook={look} about={about} loose={loose} unmarked={unmarked} onAbout={attach} onLoose={setLoose} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
+        <Talk live={live} state={state} channel={channel} title={title} then={then} shown={shown} marked={isWanted || !game || !isTabletop(game.kind) ? marked : undefined /* On a tabletop it can be out of sight, and then a tap goes there. */} onLook={look} about={about} loose={loose} unmarked={unmarked} onAbout={attach} onLoose={setLoose} view={game ? view : 'chat'} onView={setView} composer={composer} idea={idea} onTry={tryOut} />
       </div>
     </main>
   );

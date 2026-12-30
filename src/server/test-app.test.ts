@@ -93,6 +93,15 @@ describe('the pretend friends in a test app', () => {
     expect(game.ended?.how).toBe('points');
   });
 
+  it('play Bygden by the rules, to the end', async () => {
+    const { cia, start, wait } = await ciasGroup();
+    let { channel, game } = await start('village', [ANNA, BO]);
+    cia.send({ type: 'resign', channel });
+    ({ game } = await cia.next('game'));
+    while (await wait()) ({ game } = await cia.next('game'));
+    expect(game.ended?.how).toBe('points');
+  });
+
   it('give up a game they can make no sense of, and answer in the others', async () => {
     const { id, cia, start, wait } = await ciasGroup();
     const { channel: broken, game: before } = await start('chess', [BO]);

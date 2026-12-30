@@ -29,6 +29,12 @@ const TRAVEL = {
   moves: 'kept 2,21/3 0,kept 2/19 29,37/4 0,kept 3,17/2 0,24/3 0,2/1 0,6/1 0,30/4 0,23/3 0,34/4 0,42/5 0,5/1 0,blue 1/white,pile,white 0/green,pile'.split(','),
 };
 
+// It's Bo's turn again. He is about to build on the grass, and three landmarks can help him.
+const VILLAGE = {
+  start: 'farm barn-turned tavern paddock:hamlets quarters street//desert/',
+  moves: 'desert L12 K12 M11,desert A8 B8 C8/flowers,flowers F13 G13 G12,desert L10 K11 N11 paddock K12-J14,flowers A9 B9 B10 farm C11/flowers,canyon L3 L4 K4,forest J10 J11 I11 paddock M11-O11,flowers C10 A10 L8 farm B12/flowers,grass E13 D13 C13,flowers H11 G11 F11 paddock J10-I8,flowers M8 M7 M6 tavern D8 farm E8 barn C11-N7/grass,canyon K5 L5 K3 tavern H13,canyon I14 F10 G9 paddock I14-G14 barn F10-F8,grass C12 E9 E10 tavern L9 barn E9-A7 farm A12 farm C7/grass,grass R13 S13 S14,forest K15 O10 P9 paddock P9-Q11 farm P11'.split(','),
+};
+
 /** Puts a made-up game on Bo's phone, and waits for what only that game has. Returns what makes it go on. */
 async function pretend(page, game, shows) {
   let phone;
@@ -102,6 +108,16 @@ const PICTURES = {
     await pretend(page, { kind: 'rails', players: [1, 2, 3], ended: null, ...TRAVEL }, '.game .world');
     const { x, y, width } = await page.locator('.game .world').boundingBox();
     return card(await cut(page, { x, y, width, height: width * 0.462 }), 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.kept')), 'left: 32px; width: 336px; bottom: 8px; padding: 9px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
+  },
+  // The table twice: while a friend plays you see the whole map, and on your turn it comes closer. There a ring asks with what you build.
+  village: async (page) => {
+    const show = async (game, place, tapped) => {
+      await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...game }, '.game .village');
+      if (tapped) await page.getByRole('button', { name: tapped }).tap();
+      const { x, y, width, height } = await page.locator('.game').boundingBox();
+      return card(await cut(page, { x, y, width, height: height - 3 }), `width: 180px; top: 50%; translate: 0 -50%; border-radius: 16px; ${place}`); // Without the line you pull.
+    };
+    return (await show({ ...VILLAGE, moves: VILLAGE.moves.slice(0, -1) }, 'left: 13px')) + (await show(VILLAGE, 'right: 13px', 'grass C11, with your card, farm or tavern'));
   },
   clock: async (page, dark) => {
     const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];

@@ -1,3 +1,4 @@
+import { draw } from './chance';
 import type { Chance, Game, Rules } from './game';
 import type { City, Track } from './world';
 import { CITIES, COLORS, TRACKS, TRIPS } from './world';
@@ -177,12 +178,6 @@ export function choicesIn(rails: Rails): string[] {
   const tracks = TRACKS.flatMap((track, index) => (hand && !(index in laid) && pieces >= track[3] && priceOf(hand, track) ? [`lay ${index}`] : []));
   const given = Object.values(seats).reduce((sum, { trips }) => sum + trips, 0);
   return [...cardsToTake(rails), ...tracks, ...(given < TRIPS.length ? ['ask'] : [])];
-}
-
-/** Draws some of them by chance, as long as there are any. */
-function draw<T>(from: readonly T[], count: number, roll: Chance): T[] {
-  const left = [...from];
-  return Array.from({ length: Math.min(count, left.length) }, () => left.splice(roll(left.length) - 1, 1)[0]!);
 }
 
 /** What is in the pile now. Only the server can tell, since that takes everyone's hand. */

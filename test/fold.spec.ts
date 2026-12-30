@@ -36,7 +36,7 @@ const tablesFor = async (context: BrowserContext): Promise<readonly string[]> =>
   for (const name of ['Bo', 'Carin', 'Christoffer']) await post(`/${id}/join`, { code: invite, name });
   await signIn(context, cookie);
   const tables: string[] = [];
-  for (const kind of ['chess', 'climb', 'rails']) {
+  for (const kind of ['chess', 'climb', 'rails', 'village']) {
     anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [2] : [2, 3, 4] });
     const { channel } = await anna.next('channel');
     anna.send({ type: 'say', channel: channel.id, nonce: crypto.randomUUID(), text: 'Nobody can stop me this time. '.repeat(5) });
@@ -59,8 +59,8 @@ const says = (page: Page, seen: { height: number; offsetTop?: number }, clientHe
     visualViewport!.dispatchEvent(new Event('resize'));
   }, [seen, clientHeight] as const);
 
-const takes = (page: Page, y: number, height: number): Promise<void> =>
-  expect.poll(() => page.locator('#root').boundingBox()).toEqual({ x: 0, y, width: OPEN.width, height });
+const takes = (page: Page, y: number, height: number, width: number = OPEN.width): Promise<void> =>
+  expect.poll(() => page.locator('#root').boundingBox()).toEqual({ x: 0, y, width, height });
 
 test('the app fills a phone that was just opened', async ({ page }) => {
   for (const height of [0, -33554432, 273]) {
@@ -173,8 +173,8 @@ const misplaced = (page: Page, fold: number): Promise<string[]> =>
   page.evaluate((fold) => {
     const beside = innerWidth > innerHeight;
     const span = (it: Element): [number, number] => {
-      const { left, top, right, bottom } = it.getBoundingClientRect();
-      return beside ? [left, right] : [top, bottom];
+      const [{ left, top, right, bottom }, pane] = [it.getBoundingClientRect(), it.closest('.map')?.getBoundingClientRect()]; // A map can be larger than what you see of it.
+      return beside ? [Math.max(left, pane?.left ?? left), Math.min(right, pane?.right ?? right)] : [Math.max(top, pane?.top ?? top), Math.min(bottom, pane?.bottom ?? bottom)];
     };
     const isFirst = (it: Element): boolean => span(it)[1] < fold + 1;
     const isSecond = (it: Element): boolean => span(it)[0] > fold - 1;
@@ -193,7 +193,7 @@ const misplaced = (page: Page, fold: number): Promise<string[]> =>
 /** What is wrong while you write. Nothing should be under the keyboard, and on an open phone the field is beside a larger board. */
 const cramped = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
-    const [board, field] = ['.game :is(.board, .mountain, .world)', 'textarea'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+    const [board, field] = ['.game :is(.board, .mountain, .map)', 'textarea'].map((one) => document.querySelector(one)!.getBoundingClientRect());
     const open = innerWidth > 640;
     const wrong: string[] = [];
     if (Math.max(board.bottom, field.bottom) > innerHeight) wrong.push('under the keyboard');
@@ -256,7 +256,7 @@ test('a chat without a board keeps its width while you write', async ({ page, co
 /** What is wrong at the table of a phone that lies down: beside the board there is room for the chat when it is closed, and under it when it is open. */
 const squeezed = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
-    const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .world)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
+    const [game, board, chat] = ['.game', '.game :is(.board, .mountain, .map)', '.scroller'].map((one) => document.querySelector(one)!) as [Element, Element, Element];
     const { left, top, width, height } = chat.getBoundingClientRect();
     const { right, bottom } = board.getBoundingClientRect();
     const open = innerWidth > 900;
@@ -302,13 +302,15 @@ test('you can pull the line between a board and its chat, and every game keeps i
     await page.mouse.move(middle, top + by, { steps: 4 });
     await page.mouse.up();
   };
-  await page.addInitScript(() => ['known:chess', 'known:climb', 'known:rails', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
+  await page.addInitScript(() => ['known:chess', 'known:climb', 'known:rails', 'known:village', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
   const left: [table: string, size: typeof OPEN, height: number][] = [];
   for (const table of await tablesFor(context)) {
     await page.goto(table);
     await expect(last).toBeVisible();
     for (const size of [CLOSED, { width: 787, height: 1022 }, { width: 1119, height: 787 }]) {
       await page.setViewportSize(size);
+      await takes(page, 0, size.height, size.width); // In Safari the app can be late with that.
+      await expect(page.locator('.home')).toHaveCount(size.width < 1100 ? 0 : 1);
       await expect(page.locator('.table')).not.toHaveAttribute('style', /pulled: \d/); // This way of holding it has a line of its own.
       const usual = await height();
       await pull(-80);

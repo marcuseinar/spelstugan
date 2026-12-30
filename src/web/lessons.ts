@@ -10,7 +10,7 @@ export interface Lesson {
   readonly before: readonly string[];
   readonly then: readonly string[];
   readonly start?: string;
-  /** A place to show all possible moves from. */
+  /** A place to show all possible moves from, or two corners of the part of a map to look at. */
   readonly from?: string;
 }
 
@@ -34,6 +34,9 @@ const TICKETS = `green red blue white yellow${HANDS}`;
 const SET_OUT = ['kept 2/19 11', '37/3 1', 'kept 2/10 28', '38/4 0'];
 const IN_BEIJING = [...SET_OUT, '23/3 0', '36/4 0', '2/1 0', '1/1 0'];
 const IN_TOKYO = [...IN_BEIJING, '5/1 0', '4/1 0'];
+
+/** The map and the goals that the lessons of Bygden are about. The cards after it are what the reader and the other one begin with. */
+const VILLAGE = 'harbour farm paddock tavern:rows town street';
 
 const piece = (text: string, start: string, from: string): Lesson => ({ title: '', text, before: [], then: [], start: `${start} w - - 0 1`, from });
 
@@ -113,6 +116,43 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
         start: TICKETS,
         before: [...IN_TOKYO, '19/2 0', 'green 0/red', 'pile/blue', '31/4 0', 'blue 2/black', 'pile/white'],
         then: ['8/1 0'],
+      },
+    ],
+  },
+  village: {
+    name: 'Bygden',
+    rules: [
+      {
+        title: 'Three houses a turn',
+        text: 'Your card says on which land. After your turn you draw the next one, and nobody else sees it. If that land is full, you get another card.',
+        start: `${VILLAGE}/desert/forest`,
+        before: [],
+        then: ['desert I5 J5 J6/flowers'],
+        from: 'H4 K7',
+      },
+      {
+        title: 'Beside your own',
+        text: 'Every house has to stand beside one of yours. Only if that land is nowhere beside them can you begin somewhere new.',
+        start: `${VILLAGE}/desert/forest`,
+        before: ['desert I5 J5 J6/flowers', 'forest E1 F1 G1/canyon'],
+        then: ['flowers J4 J3 I3/canyon'],
+        from: 'H3 K6',
+      },
+      {
+        title: 'Get help',
+        text: 'Build beside a landmark, such as the harbour, and every turn after that you can build one more house or move one, before or after your three. Where it helps is gold on the map. Each has room for two friends, and only helps while you have a house beside it.',
+        start: `${VILLAGE}/grass/forest`,
+        before: [],
+        then: ['grass D5 D4 E4/flowers', 'forest E1 F1 G1/canyon', 'flowers C6 D6 D7 harbour E4-B6/grass'],
+        from: 'B4 E7',
+      },
+      {
+        title: 'What gives points',
+        text: 'Three goals, not the same in every game, and 3 points for each castle you have a house beside. Pull down the points above the map to see what they ask for. Once someone has built all 40 houses, the round is played to its end, and the most points win.',
+        start: `${VILLAGE}/flowers/forest`,
+        before: ['flowers I2 J2 K2/forest', 'forest E1 F1 G1/desert'],
+        then: ['forest L2 M2 N1/grass'],
+        from: 'H1 N3',
       },
     ],
   },

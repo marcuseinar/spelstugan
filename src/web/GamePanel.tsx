@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
 import { canTry, GAMES, howItEnded, isPlayer, keenOf, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
-import { aboutPick, Board, Controls, Edge, questionIn } from './Board';
+import { aboutPick, Board, Controls, Edge, isTabletop, questionIn } from './Board';
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { HowToDialog } from './HowTo';
 import { hasSettings, SettingsDialog } from './SettingsDialog';
@@ -123,8 +123,26 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const keen = keenOf(game);
   const isOver = then === null && !beat && game.ended !== null;
   const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
+  const onTop = isTabletop(game.kind);
+  // Workaround: a click goes to what is under your finger in the end, and that can have come there after you put it down. World.tsx and
+  // Village.tsx each have an answer of their own to that. Better: Pointing.tsx, which follows every finger on a board, tells them all where it tapped.
+  const began = useRef<boolean | null>(null); // Whether your finger went down on the map. A screen reader clicks without one.
+  const steps = played > 0 && (
+    <div className="steps">
+      <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
+      <IconButton icon="forward" label="Forward one move" disabled={then === null} onClick={forward} />
+    </div>
+  );
   return (
-    <section className="game" aria-label="Game">
+    <section
+      className={onTop ? `game tabletop${isOver ? ' over' : ''}` : 'game'}
+      aria-label="Game"
+      onPointerDownCapture={({ target }) => void (began.current = isOnMap(target))}
+      onClickCapture={(event) => {
+        if (event.detail > 0 && began.current === !isOnMap(event.target)) event.stopPropagation();
+        began.current = null;
+      }}
+    >
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>
@@ -136,15 +154,10 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
           <button type="button" className="small go-on your-move" disabled={board.sending} onClick={() => move(asked.move)}>Make the move</button>
         </div>
       ) : about ? (
-        <div className="status">{about}</div>
+        <div className="status">{onTop && steps}{about}</div>
       ) : (
         <div className="status">
-          {played > 0 && (
-            <div className="steps">
-              <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
-              <IconButton icon="forward" label="Forward one move" disabled={then === null} onClick={forward} />
-            </div>
-          )}
+          {steps}
           <p className="grow" role="status">
             {then ? momentOf(state, game, ply) : slow ? 'Sending your move' : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
             {then === null && remark !== null && `${yours ? '' : ' ·'} ${remark}`}
@@ -183,6 +196,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     </section>
   );
 }
+
+const isOnMap = (target: EventTarget): boolean => (target as Element).closest('.map') !== null;
 
 /** What you seldom need in a game. */
 function GameMenu({ onTry, auto, onAuto, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; auto: boolean | null; onAuto: (on: boolean) => void; givingUp: string | null; onLearn: () => void; onChoose: (() => void) | null; onGiveUp: () => void }) {

@@ -17,6 +17,18 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'village',
+    day: '2026-12-30',
+    icon: 'house',
+    headline: 'Fill the countryside with houses',
+    text: [
+      'Bygden is a new game for two to four. Your card says on which land you build three houses, and they have to stand beside your own if they can. Build beside the tower, the tavern or the harbour, and it helps you every turn after that.',
+      'On your turn you tap the map. Orange is where your card lets you build, and gold is what your landmarks can do: build one more house, or move one of yours. When there is a choice, a ring opens around the place and asks.',
+      'The map is a new one every time, and so are the three goals that give points. Pull down the points above the map to see them. Tap New table and choose Bygden to start.',
+    ],
+    picture: 'The same table twice: the whole map while a friend plays, and closer on your turn. There you have tapped a place, and in circles around it are a house, a farm and a tavern, to choose what you build with. Each friend has their points and houses above the map.',
+  },
+  {
     id: 'attached',
     day: '2026-12-30',
     icon: 'comment',

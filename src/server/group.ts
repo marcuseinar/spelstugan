@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Game, Kind } from '../shared/game';
-import { GAMES, giveUp, howItEnded, isPlayer, keenOf, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
+import { chance, GAMES, giveUp, howItEnded, isPlayer, keenOf, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
 import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import type { Time } from '../shared/time';
@@ -409,13 +409,19 @@ export class Group extends DurableObject<Env> {
     if (!against.every((other) => this.isIn(other))) return refuse('They are no longer here.');
     if (this.isFull()) return refuse(FULL);
 
-    const game = begin(kind, shuffled([...against, member]), time);
+    const game = this.begin(kind, shuffled([...against, member]), time);
     this.callToMove(this.addTable(game), game);
     if (time) this.setClock();
   }
 
   private isFull(): boolean {
     return [...this.games().values()].filter((game) => !game.ended).length >= LIMITS.games;
+  }
+
+  private begin(kind: Kind, players: readonly number[], time: Time | undefined): Game {
+    const [now, plain] = [Date.now(), newGame(kind, players, chance, this.env.LANDSCAPES)];
+    // An app that was opened before games listed their players looks for white and black.
+    return { ...(time ? withTime(plain, time, now) : plain), ...{ white: players[0], black: players[1] }, at: now };
   }
 
   private addTable(game: Game): number {
@@ -454,7 +460,7 @@ export class Group extends DurableObject<Env> {
     if (keenOf(game).length < players.length || !players.every((player) => this.isIn(player)) || this.isFull()) return null;
     const past = this.addTable({ ...over, players, next: channel });
     this.sql.exec('UPDATE messages SET past = ? WHERE channel = ? AND past IS NULL', past, channel);
-    const next = { ...begin(game.kind, [...players.slice(1), players[0]!], game.time), round: (game.round ?? 0) + 1, ...(auto && { auto }) }; // Someone else begins.
+    const next = { ...this.begin(game.kind, [...players.slice(1), players[0]!], game.time), round: (game.round ?? 0) + 1, ...(auto && { auto }) }; // Someone else begins.
     this.save(channel, next);
     return next;
   }
@@ -924,12 +930,6 @@ function asToldTo(member: number, event: GroupEvent): GroupEvent {
 }
 
 /** A game that starts now. */
-function begin(kind: Kind, players: readonly number[], time: Time | undefined): Game {
-  const [now, plain] = [Date.now(), newGame(kind, players)];
-  // An app that was opened before games listed their players looks for white and black.
-  return { ...(time ? withTime(plain, time, now) : plain), ...{ white: players[0], black: players[1] }, at: now };
-}
-
 /** Where a message can be read: at its table, and with the game it was written in once that has moved. */
 const channelsOf = ({ channel, past }: Place): number[] => (past === null ? [channel] : [channel, past]);
 

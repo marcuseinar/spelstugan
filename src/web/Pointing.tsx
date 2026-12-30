@@ -4,14 +4,12 @@ import type { Game } from '../shared/game';
 import type { Channel, Message } from '../shared/protocol';
 import { colorOf, Face } from './art';
 import { colorIn } from './Board';
+import { HOLD, STILL } from './camera';
 import type { Moment } from './GamePanel';
 import { earlierBoard } from './GamePanel';
 import type { LiveGroup } from './live';
 import type { GroupState } from './state';
 import { memberWith, momentOf, nameFor } from './state';
-
-const HOLD = 300; // How long a finger rests before it points. A quick tap still plays.
-const STILL = 12; // How many pixels it may slip meanwhile.
 
 /** What your next message is about: a move, or a place on the board as it was after that move. */
 export interface About {
@@ -22,14 +20,17 @@ export interface About {
 interface Mark {
   readonly member: number;
   readonly spot: string;
+  /** Whether you asked for it, so that a map should go there. */
+  readonly wanted?: boolean;
 }
 
 /** What is marked on the board you see: by the message you look at, by friends who point right now, and by you. One each. */
-export function marksOn(state: GroupState, channel: number, shown: number, about: About | null, marked: Message | undefined): readonly Mark[] {
+export function marksOn(state: GroupState, channel: number, shown: number, about: About | null, marked: Message | undefined, wanted: boolean): readonly Mark[] {
   const friends = state.pointing.filter((pointer) => pointer.channel === channel && pointer.ply === shown);
   const yours = about?.ply === shown ? [{ member: state.you, spot: about.spot }] : [];
   const marks = new Map<number, Mark>();
-  for (const { member, spot } of [...(marked ? [marked] : []), ...friends, ...yours]) if (spot) marks.set(member, { member, spot });
+  for (const { member, spot } of [...friends, ...yours]) if (spot) marks.set(member, { member, spot });
+  if (marked?.spot && !marks.has(marked.member)) marks.set(marked.member, { member: marked.member, spot: marked.spot, wanted });
   return [...marks.values()];
 }
 
@@ -42,19 +43,19 @@ export function useShowing(live: LiveGroup, channel: number, about: About | null
 }
 
 /**
- * The message whose mark is on the board, until you look at something else.
+ * The message whose mark is on the board, until you look at something else, and whether you asked for it.
  * One that comes with a new message shows by itself, if it is about the board you see.
  */
-export function useMarked(state: GroupState, channel: Channel, shown: number): [Message | undefined, (message: number | null) => void] {
+export function useMarked(state: GroupState, channel: Channel, shown: number): [Message | undefined, boolean, (message: number | null) => void] {
   const messages = state.threads[channel.id]?.messages ?? [];
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [{ chosen, wanted }, choose] = useState<{ readonly chosen: number | null; readonly wanted: boolean }>({ chosen: null, wanted: false });
   const [seen, setSeen] = useState(channel.read);
   const fresh = messages.findLast(({ id, member, spot }) => id > seen && spot && member !== state.you);
   if (fresh) {
     setSeen(fresh.id);
-    if (momentOf(fresh) === shown) setChosen(fresh.id);
+    if (momentOf(fresh) === shown) choose({ chosen: fresh.id, wanted: false });
   }
-  return [messages.find((message) => message.id === chosen && momentOf(message) === shown), setChosen];
+  return [messages.find((message) => message.id === chosen && momentOf(message) === shown), wanted, (message) => choose({ chosen: message, wanted: true })];
 }
 
 export interface PointingProps {
@@ -77,13 +78,15 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
     press.current.spot = spot;
     onPoint(spot);
   };
-  const begin = ({ isPrimary, button, target, pointerId, clientX: x, clientY: y }: PointerEvent): void => {
+  const land = ({ isPrimary }: PointerEvent): void => {
+    clearTimeout(press.current.timer); // Two fingers don't point.
     if (!isPrimary) return;
     onTouch();
-    clearTimeout(press.current.timer);
     press.current.phase = 'up';
+  };
+  const begin = ({ isPrimary, button, target, pointerId, clientX: x, clientY: y }: PointerEvent): void => {
     const on = target as Element;
-    if (button !== 0 || on.closest('button:not([data-place])')) return;
+    if (!isPrimary || button !== 0 || on.closest('button:not([data-place])')) return;
     const timer = window.setTimeout(() => {
       on.setPointerCapture(pointerId); // Or a mouse would lose the board at its edge.
       press.current.phase = 'pointing';
@@ -116,7 +119,8 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
     <div
       ref={board}
       className="pointing"
-      onPointerDown={begin}
+      onPointerDownCapture={land}
+      onPointerDown={begin} // Doesn't hear of a finger that the board itself has a use for.
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={end}
@@ -130,7 +134,7 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
       }}
     >
       {children}
-      {marks.map(({ member, spot }) => <Ring key={member} state={state} game={game} member={member} spot={spot} held={held && member === state.you} />)}
+      {marks.map((mark) => <Ring key={mark.member} state={state} game={game} {...mark} held={held && mark.member === state.you} />)}
     </div>
   );
 }
@@ -150,24 +154,31 @@ function farFrom(one: Element, x: number, y: number): number {
 }
 
 /** Yours has no letter on it. */
-function Ring({ state, game, member, spot, held }: Mark & { state: GroupState; game: Game; held: boolean }) {
+function Ring({ state, game, member, spot, wanted, held }: Mark & { state: GroupState; game: Game; held: boolean }) {
   const ring = useRef<HTMLSpanElement>(null);
   const someone = memberWith(state, member);
   const color = colorIn(game, member) ?? colorOf(someone);
   useLayoutEffect(() => {
     const { parentElement: board, style } = ring.current!;
-    const place = board!.querySelector(`[data-place="${CSS.escape(spot)}"]`)?.getBoundingClientRect();
-    ring.current!.hidden = place === undefined;
-    if (!place) return;
-    const { left, top, width, height } = board!.getBoundingClientRect();
-    // In parts of the board, so that it stays in place when the board changes size.
-    Object.assign(style, {
-      left: `${(100 * (place.left - left)) / width}%`,
-      top: `${(100 * (place.top - top)) / height}%`,
-      width: `${(100 * place.width) / width}%`,
-      height: `${(100 * place.height) / height}%`,
-    });
-  }, [spot]);
+    const lies = board!.querySelector(`[data-place="${CSS.escape(spot)}"]`);
+    ring.current!.hidden = lies === null;
+    if (!lies) return;
+    const follow = (): void => {
+      const place = lies.getBoundingClientRect();
+      const { left, top, width, height } = board!.getBoundingClientRect();
+      // In parts of the board, so that it stays in place when the board changes size.
+      Object.assign(style, {
+        left: `${(100 * (place.left - left)) / width}%`,
+        top: `${(100 * (place.top - top)) / height}%`,
+        width: `${(100 * place.width) / width}%`,
+        height: `${(100 * place.height) / height}%`,
+      });
+    };
+    follow();
+    board!.addEventListener('moved', follow); // A map can move under it.
+    if (wanted) lies.dispatchEvent(new Event('wanted', { bubbles: true }));
+    return () => board!.removeEventListener('moved', follow);
+  }, [spot, wanted]);
   return (
     <span ref={ring} className={held ? 'ring held' : 'ring'} style={{ '--face': color } as React.CSSProperties}>
       {member !== state.you && <Face member={someone} size="tiny" color={color} />}

@@ -3,11 +3,13 @@ import type { Game, Kind } from '../shared/game';
 import { aboutPicked, RailsControls } from './Cards';
 import { Captured, ChessBoard, MiniChessBoard, questionOf } from './ChessBoard';
 import { ClimbControls } from './Dice';
+import { aboutTurn, Tally, VillageControls } from './Helpers';
 import { aRoundAgo, beatAfter, buzzOf } from './motion';
 import { MiniMountain, Mountain, ropeOf } from './Mountain';
 import { Safely } from './Safely';
 import type { Beat, Place } from './show';
 import type { GroupState } from './state';
+import { Countryside, MiniCountryside } from './Village';
 import { MiniWorld, paintOf, Travellers, World } from './World';
 
 export interface BoardProps {
@@ -29,7 +31,7 @@ export interface BoardProps {
   readonly sending?: boolean;
   /** You tapped a piece that isn't the one to move. */
   readonly onOther?: (() => void) | undefined;
-  /** A place to show all possible moves from, to teach them. */
+  /** What a lesson is about: a place to show all possible moves from, or two corners of the part of a map to look at. */
   readonly from?: string | undefined;
   /** Something you tapped to know more about it, in the game's own words. A move you could make is called what it is called there. */
   readonly picked?: string | null;
@@ -46,10 +48,12 @@ interface Look {
   readonly Board: ComponentType<BoardProps>;
   /** A small picture, to know a game by in a list. */
   readonly Mini: ComponentType<MiniBoardProps>;
-  /** What lies along the lower edge of the board. */
+  /** What lies along an edge of the board. */
   readonly Edge?: ComponentType<BoardProps>;
   /** What you play with, when that isn't the board itself. */
   readonly Controls?: ComponentType<BoardProps>;
+  /** Whether the board is the whole table, and all the rest lies on it. Or else that stands around the board. */
+  readonly isTabletop?: boolean;
   /** What stands in the place of whose turn it is while you have picked something, if that needs saying. */
   readonly about?: (props: BoardProps) => ReactNode;
   /** Asks about a move, for those who want to be asked before they make one. */
@@ -69,6 +73,7 @@ const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured, questionOf },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
   rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: paintOf },
+  village: { Board: Countryside, Mini: MiniCountryside, Edge: Tally, Controls: VillageControls, isTabletop: true, about: aboutTurn, colorOf: paintOf },
 };
 
 export function Board(props: BoardProps) {
@@ -90,6 +95,8 @@ export function MiniBoard(props: MiniBoardProps) {
   const { Mini } = LOOKS[props.game.kind];
   return <Safely on={props.game} what="A small board in the list couldn't be shown" instead={() => <span className="mini-board" />}><Mini {...props} /></Safely>;
 }
+
+export const isTabletop = (kind: Kind): boolean => LOOKS[kind].isTabletop ?? false;
 
 export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Beat | null => LOOKS[game.kind].motion?.beatAfter(game, at, until, behind) ?? null;
 export const buzzIn = (game: Game, beat: Beat): number[] => LOOKS[game.kind].motion?.buzzOf(game, beat) ?? [];

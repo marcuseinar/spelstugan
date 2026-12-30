@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { devices, expect, test } from '@playwright/test';
 import { connect, post, signIn } from '../tools/friends.mjs';
 
@@ -57,7 +57,46 @@ async function climbOnce(page: Page): Promise<void> {
   await tap(page, 'Anchor and stop');
 }
 
-const { defaultBrowserType: _, ...ANDROID } = devices['Pixel 7']!;
+const { defaultBrowserType: _, deviceScaleFactor: __, ...ANDROID } = devices['Pixel 7']!;
+
+/** Anna and Bo sit down at a new table, each with a phone of their own. Whoever begins comes first. */
+async function sitDown(anna: Page, browser: Browser, game: string): Promise<{ first: Page; second: Page; errors: readonly string[] }> {
+  const bo = await (await browser.newContext(ANDROID)).newPage();
+  const errors = complaintsOf(anna, bo);
+  const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
+  const { invite } = await connect(id, annas).next('welcome');
+  const { cookie: bos } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  await signIn(anna.context(), annas);
+  await signIn(bo.context(), bos);
+  await anna.goto(`/g/${id}`);
+  await startTable(anna, game, 'Bo');
+  await tap(anna, `Play ${game} with Bo`);
+  await bo.goto(`/g/${id}`);
+  await bo.getByRole('button', { name: /to move|first move/ }).tap();
+  await reads(anna, /Your turn|Bo to move/);
+  const [first, second] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
+  return { first, second, errors };
+}
+
+/** Where only your card lets you build in Bygden. */
+const free = (page: Page) => page.getByRole('button', { name: /^(grass|forest|desert|flowers|canyon) [A-T]\d+$/ });
+/** Taps something on the map of Bygden until that has worked. On the whole map the first tap only comes closer. From nearby, the place can be out of sight. */
+async function touch(page: Page, place: Locator, works: () => Promise<void>): Promise<void> {
+  const whole = page.getByRole('button', { name: 'See the whole map' });
+  await expect(async () => {
+    if (await whole.isHidden()) {
+      await place.tap({ timeout: 2000 });
+      await expect(whole).toBeVisible({ timeout: 2000 });
+    }
+    await place.tap({ timeout: 1000 }).catch(() => works().catch(() => whole.tap())); // On a slow computer it can have worked although the tap took too long.
+    await works();
+  }).toPass();
+}
+async function build(page: Page, place = free(page).first()): Promise<void> {
+  const houses = page.locator('.map .house');
+  const before = await houses.count();
+  await touch(page, place, () => expect(houses).toHaveCount(before + 1, { timeout: 1500 }));
+}
 
 test('two friends meet, and play chess and Toppstugan', async ({ page: anna, browser }) => {
   const bo = await (await browser.newContext(ANDROID)).newPage();
@@ -177,20 +216,7 @@ test('two friends meet, and play chess and Toppstugan', async ({ page: anna, bro
 });
 
 test('two friends travel by train, and only see what the other has when it is over', async ({ page: anna, browser }) => {
-  const bo = await (await browser.newContext(ANDROID)).newPage();
-  const errors = complaintsOf(anna, bo);
-  const { id, cookie: annas } = await post('', { group: 'Friday games', name: 'Anna' });
-  const { invite } = await connect(id, annas).next('welcome');
-  const { cookie: bos } = await post(`/${id}/join`, { code: invite, name: 'Bo' });
-  await signIn(anna.context(), annas);
-  await signIn(bo.context(), bos);
-  await anna.goto(`/g/${id}`);
-  await startTable(anna, 'Tågluff', 'Bo');
-  await tap(anna, 'Play Tågluff with Bo');
-  await bo.goto(`/g/${id}`);
-  await bo.getByRole('button', { name: /to move|first move/ }).tap();
-  await reads(anna, /Your turn|Bo to move/);
-  const [first, second] = (await anna.getByText('Your turn').isVisible()) ? [anna, bo] : [bo, anna];
+  const { first, second, errors } = await sitDown(anna, browser, 'Tågluff');
   const friend = /^(Anna|Bo):/;
   const tripsOf = (page: Page) => page.getByRole('group', { name: 'Trips', exact: true }).getByRole('button');
 
@@ -228,6 +254,85 @@ test('two friends travel by train, and only see what the other has when it is ov
   expect(errors).toEqual([]);
 });
 
+test('two friends build houses in the countryside', async ({ page: anna, browser }) => {
+  const { first, second, errors } = await sitDown(anna, browser, 'Bygden');
+  const castles = second.getByRole('row', { name: /^Castles 3 points for each castle that you have a house beside\. \d+ \d+$/ });
+  await expect(castles).toBeInViewport(); // Everyone's first turn begins with what gives points.
+  for (const phone of [first, second]) {
+    await reads(phone, 'Your turn');
+    await tap(phone, 'What gives points');
+    await expect(phone.getByRole('row', { name: /^Castles/ })).not.toBeInViewport();
+    for (const more of ['2 more', '1 more']) {
+      await build(phone);
+      await reads(phone, more);
+    }
+    await tap(phone, 'Undo');
+    await reads(phone, '2 more');
+    const { x, y, width, height } = (await phone.locator('.map').boundingBox())!;
+    await phone.mouse.move(x + width / 2, y + height / 2);
+    await phone.mouse.down();
+    await phone.mouse.move(x + width / 2 - 90, y + height / 2 - 60, { steps: 5 }); // You can drag the map without building anything.
+    await phone.mouse.up();
+    await reads(phone, '2 more');
+    await tap(phone, 'See the whole map');
+    await build(phone, free(phone).last());
+    await build(phone);
+    await expect(free(phone)).toHaveCount(0);
+    await tap(phone, 'Done');
+    await expect(phone.getByText('Your turn')).toBeHidden();
+  }
+  for (const phone of [first, second]) await expect(phone.locator('.map .house')).toHaveCount(6);
+  await expect(castles).not.toBeInViewport();
+  await tap(second, 'What gives points');
+  await expect(castles).toBeInViewport();
+  await tap(second, 'What gives points');
+
+  await giveUp(first);
+  await reads(second, 'You won as the last one in the village');
+  await expect(second.getByRole('row', { name: /^Castles \d+ \d+$/ })).toBeInViewport();
+  expect(errors).toEqual([]);
+});
+
+test('a ring asks with what you build or move a house, when there is more than one way', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  anna.send({ type: 'new-game', kind: 'village', against: [2] });
+  const { channel } = await anna.next('channel');
+  await signIn(context, cookie);
+  // Here Anna has a farm, a paddock and a harbour, and a card with grass.
+  const later = { players: [1, 2], start: 'farm barn paddock harbour:rows town street/desert/flowers', moves: ['desert D11 C11 B11/canyon', 'flowers E3 F3 G3/canyon', 'canyon L14 M14 M13 paddock D11-E9/grass', 'canyon Q17 P18 P16/canyon'] };
+  const sent: string[] = [];
+  await page.routeWebSocket(/live/, (phone) => {
+    const server = phone.connectToServer();
+    phone.onMessage((data) => void (String(data).includes('"type":"move"') ? sent.push(JSON.parse(String(data)).move) : server.send(data)));
+    server.onMessage((data) => {
+      if (!String(data).includes('"type":"welcome"')) return phone.send(data);
+      const event = JSON.parse(String(data));
+      Object.assign(event.channels.find((one: { id: number }) => one.id === channel.id).game, later);
+      phone.send(JSON.stringify(event));
+    });
+  });
+  await page.goto(`/g/${id}/${channel.id}`);
+  await reads(page, 'Your turn');
+  const there = (name: string) => () => expect(page.getByRole('button', { name, exact: true })).toBeVisible({ timeout: 1500 });
+
+  await touch(page, page.getByRole('button', { name: 'grass E10, with your card or farm' }), there('Your card'));
+  await tap(page, 'Your farm');
+  await touch(page, page.getByRole('button', { name: 'Move your house on E9' }), there('Your harbour'));
+  await tap(page, 'Your paddock');
+  await reads(page, 'move it two steps, straight');
+  await touch(page, page.getByRole('button', { name: 'grass F11, with your paddock' }), there('Move your house on F11'));
+  for (const more of ['3 more', '2 more', '1 more']) {
+    await reads(page, `${more} on the grass`);
+    await build(page);
+  }
+  await reads(page, 'Move a house, or finish'); // The harbour is still to be used.
+  await tap(page, 'Done');
+  expect(sent).toEqual([expect.stringMatching(/^grass farm E10 paddock E9-F11( [A-T]\d+){3}$/)]);
+});
+
 test('a move that gets lost on the way goes again by itself, in every game', async ({ page, context }) => {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
   const anna = connect(id, cookie);
@@ -240,7 +345,7 @@ test('a move that gets lost on the way goes again by itself, in every game', asy
       if (channel.game.players[0] === 1) return `/g/${id}/${channel.id}`;
     }
   };
-  const [chess, climb, rails] = [await tableWhereAnnaBegins('chess'), await tableWhereAnnaBegins('climb'), await tableWhereAnnaBegins('rails')];
+  const [chess, climb, rails, village] = [await tableWhereAnnaBegins('chess'), await tableWhereAnnaBegins('climb'), await tableWhereAnnaBegins('rails'), await tableWhereAnnaBegins('village')];
   await signIn(context, cookie);
   let dead = false; // Like a phone in a tunnel: it takes what you send, and nobody gets it.
   await page.routeWebSocket(/live/, (phone) => {
@@ -270,12 +375,18 @@ test('a move that gets lost on the way goes again by itself, in every game', asy
   for (const trip of [0, 2]) await page.getByRole('group', { name: 'Trips to choose from' }).getByRole('button').nth(trip).tap();
   await tap(page, 'Keep 2');
   await reads(page, 'Sending your move');
+  await page.goto(village);
+  await tap(page, 'What gives points');
+  for (let house = 0; house < 3; house++) await build(page);
+  await tap(page, 'Done');
+  await reads(page, 'Sending your move');
   await page.goto(`/g/${id}`);
-  await expect(page.getByText('Sending your move')).toHaveCount(2);
+  await expect(page.getByText('Sending your move')).toHaveCount(3);
   dead = false;
   await expect(page.getByText('Sending your move')).toHaveCount(0);
   expect((await anna.next('game')).game).toMatchObject({ kind: 'climb', dice: expect.anything() });
   expect((await anna.next('game')).game).toMatchObject({ kind: 'rails', moves: [expect.stringContaining('kept 2')] });
+  expect((await anna.next('game')).game).toMatchObject({ kind: 'village', moves: [expect.stringMatching(/^\w+( [A-T]\d+){3}\/\w+$/)] });
 });
 
 test('a message stays with the board you see when you begin to write it', async ({ page, context }) => {

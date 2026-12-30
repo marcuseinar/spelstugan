@@ -58,10 +58,12 @@ jobs:
       - run: npm run build
       - run: |
           echo "PUSH_KEYS=$(node tools/push-keys.mjs)" > test-app.env
+          [ -z "$LANDSCAPES" ] || echo "LANDSCAPES=$LANDSCAPES" >> test-app.env
           npx wrangler preview src/server/test-app.ts --name pr-${{ github.event.number }} --secrets-file test-app.env
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LANDSCAPES: ${{ secrets.LANDSCAPES }}
       - name: Try it out
         run: for i in 1 2 3 4 5; do npm run smoke && exit 0; sleep 10; done; exit 1
         env:
@@ -80,10 +82,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx wrangler deploy
+      # The landscapes of Bygden are a secret, because they aren't ours to publish. Without them it is played on our own.
+      - run: |
+          [ -z "$LANDSCAPES" ] || echo "LANDSCAPES=$LANDSCAPES" > secrets.env
+          npx wrangler deploy ${LANDSCAPES:+--secrets-file secrets.env}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LANDSCAPES: ${{ secrets.LANDSCAPES }}
       # Signs our notifications. Made once and never shown: a new one would silence every device that asked to be told.
       - name: Make sure there is a key for notifications
         shell: bash

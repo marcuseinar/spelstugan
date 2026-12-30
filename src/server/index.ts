@@ -15,6 +15,8 @@ export interface Env {
   readonly PUSH_KEYS?: string;
   /** The group that hears what goes wrong in the app: its id, or any link to it. Secret, because everyone can read this code. Without it nobody hears. */
   readonly REPORTS?: string;
+  /** The landscapes that Bygden is played on, as land.ts writes them. Secret, because they are from a game in a box and not ours to publish. Without it Bygden is played on our own. */
+  readonly LANDSCAPES?: string;
 }
 
 const GROUP_ROUTE = /^\/api\/groups\/([a-z0-9]{12})\/(invite|join|device|live)$/;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Game } from '../shared/game';
 import { isPlayer, playerOf } from '../shared/game';
-import { Board, Controls } from './Board';
+import { Board, Controls, Edge, isTabletop } from './Board';
 import type { PieceName } from './ChessBoard';
 import { NAMES, PieceButton } from './ChessBoard';
 import type { Lesson } from './lessons';
@@ -40,6 +40,7 @@ export function Demo({ state, game: { kind, players }, lesson, onEnd }: DemoProp
     return () => clearTimeout(timer);
   }, [beat, index, moments]);
   const board = { game, state: { ...state, online: [] }, ply: at.ply, past: false, undone: false, beat, onSkip: () => {}, onMove: undefined, from: lesson.from };
+  if (isTabletop(kind)) return <div className="demo" aria-hidden="true" inert><div className="tabletop"><div className="pointing"><Board {...board} /></div><Edge {...board} /><Controls {...board} /></div></div>;
   return (
     <div className="demo" aria-hidden="true">
       <Board {...board} />

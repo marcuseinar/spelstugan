@@ -73,10 +73,10 @@ function tapped(x: number, y: number, trips: readonly number[], picked: string |
   return distance > NEAR || picked === `lay ${nearest}` ? null : `lay ${nearest}`;
 }
 
-/** The tracks you haven't seen arrive yet, in the order they were laid: all that friends laid after your last move, or the one that was just laid. */
-function arrivingIn({ game, state: { you }, ply, past }: BoardProps): number[] {
+/** The moves you haven't seen arrive yet: all that friends made after your last one, or the one that was just made. */
+export function newMoves({ game, state: { you }, ply, past }: BoardProps): readonly string[] {
   const yours = past || !isPlayer(game, you) ? ply : game.moves.findLastIndex((_, move) => playerOf(game, move) === you) + 1;
-  return game.moves.slice(Math.max(0, Math.min(ply - 1, yours)), ply).map(trackOf).filter((track) => track !== null);
+  return game.moves.slice(Math.max(0, Math.min(ply - 1, yours)), ply);
 }
 
 export function World(props: BoardProps) {
@@ -85,7 +85,7 @@ export function World(props: BoardProps) {
   const { laid, player, seats } = rails;
   const choices = new Set(onMove && !sending ? choicesIn(rails) : []);
   const choosing = isChoosing(rails, onMove);
-  const arriving = arrivingIn(props);
+  const arriving = newMoves(props).map(trackOf).filter((track) => track !== null);
 
   const who = shownIn(rails, state.you, picked);
   const { kept = null } = who === null ? {} : seats[who]!;
@@ -100,7 +100,7 @@ export function World(props: BoardProps) {
   const inOrder = ALL.toSorted((one, other) => Number(one in laid) - Number(other in laid)); // What is laid covers what is free.
 
   const pick = (what: string | null): void => void (choosing || game.ended || onPick?.(what));
-  // Chrome moves the click after a tap to the nearest button, which here is a track. The finger itself landed where it was meant to.
+  // Workaround: Chrome moves the click after a tap to the nearest button, which here is a track. The finger itself landed where it was meant to. Better: see GamePanel.tsx.
   const finger = useRef<{ readonly clientX: number; readonly clientY: number } | null>(null);
   const tap = (event: MouseEvent<SVGSVGElement>): void => {
     const { left, top, width } = event.currentTarget.getBoundingClientRect();
@@ -109,7 +109,7 @@ export function World(props: BoardProps) {
     pick(tapped(((clientX - left) * WIDE) / width, ((clientY - top) * WIDE) / width, kept ?? [], picked));
   };
   return (
-    <svg className={`world${past ? ' past' : ''}${payable.length > 0 || game.ended ? ' thin' : ''}`} viewBox={`0 0 ${WIDE} ${HIGH}`} role="group" aria-label="The map" onPointerDown={({ clientX, clientY }) => void (finger.current = { clientX, clientY })} onClick={tap}>
+    <svg className={`map world${past ? ' past' : ''}${payable.length > 0 || game.ended ? ' thin' : ''}`} viewBox={`0 0 ${WIDE} ${HIGH}`} role="group" aria-label="The map" onPointerDown={({ clientX, clientY }) => void (finger.current = { clientX, clientY })} onClick={tap}>
       <image href={land} width={WIDE} height={HIGH} />
       <path className="lanes" d={lineOf(ALL)} />
       {payable.length > 0 && <Around tracks={payable} look="payable" />}

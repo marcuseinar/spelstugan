@@ -100,8 +100,8 @@ export const knowsRules = (kind: Kind): boolean => trying(() => localStorage.get
 export const keepKnown = (kind: Kind): void => void trying(() => localStorage.setItem(KNOWN + kind, 'yes'));
 
 /** How wide you want the board of a game, on a table of this width. */
-export const recallPulled = (kind: Kind, table: number): number | null => Number(trying(() => localStorage.getItem(`${PULLED}${kind}:${table}`))) || null;
-export const keepPulled = (kind: Kind, table: number, board: number): void => void trying(() => localStorage.setItem(`${PULLED}${kind}:${table}`, `${board}`));
+export const recallPulled = (kind: Kind | 'table', table: number): number | null => Number(trying(() => localStorage.getItem(`${PULLED}${kind}:${table}`))) || null;
+export const keepPulled = (kind: Kind | 'table', table: number, board: number): void => void trying(() => localStorage.setItem(`${PULLED}${kind}:${table}`, `${board}`));
 
 /** The groups on this device, in the order you came to them. */
 export function recallOrder(): string[] {
