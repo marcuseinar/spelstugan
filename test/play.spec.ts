@@ -278,6 +278,64 @@ test('a move that gets lost on the way goes again by itself, in every game', asy
   expect((await anna.next('game')).game).toMatchObject({ kind: 'rails', moves: [expect.stringContaining('kept 2')] });
 });
 
+test('a message stays with the board you see when you begin to write it', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  const bo = connect(id, (await post(`/${id}/join`, { code: invite, name: 'Bo' })).cookie);
+  let channel;
+  do {
+    anna.send({ type: 'new-game', kind: 'chess', against: [2] });
+    ({ channel } = await anna.next('channel'));
+  } while (channel.game.players[0] !== 1);
+  const play = async (who: typeof anna, ply: number, move: string): Promise<void> => {
+    who.send({ type: 'move', channel: channel.id, ply, move });
+    await anna.next('game');
+  };
+  await play(anna, 0, 'e4');
+  await signIn(context, cookie);
+  await page.goto(`/g/${id}/${channel.id}`);
+  await reads(page, 'Bo to move');
+  const [field, tag] = [page.locator('.composer textarea'), page.locator('.composer .about')];
+  const said = async (): Promise<unknown> => {
+    await tap(page, 'Send');
+    const { about, ply } = (await anna.next('said')).message;
+    return [about, ply];
+  };
+
+  await field.fill('Dinner at seven?');
+  await expect(tag).toHaveCount(0); // There is nothing to choose.
+  expect(await said()).toEqual([1, 1]);
+  await expect(page.locator('.message .when')).toHaveCount(0);
+
+  // Bo plays while Anna writes.
+  await field.fill('My pawn');
+  await play(bo, 1, 'e5');
+  await expect(tag).toHaveText('On e4');
+  await expect(tag).toHaveAttribute('aria-pressed', 'true');
+  expect(await said()).toEqual([1, 2]);
+  await expect(page.getByRole('button', { name: /^A comment/ })).toHaveText('On e4');
+  await expect(tag).toHaveCount(0);
+
+  // Switched off, it goes with the latest move. Looking at another one switches it on again.
+  await tap(page, 'Back one move');
+  await tag.tap();
+  await expect(tag).toHaveAttribute('aria-pressed', 'false');
+  await field.fill('Your pawn');
+  expect(await said()).toEqual([null, 2]);
+  await tap(page, 'Make your move');
+  await tap(page, 'Back one move');
+  await expect(tag).toHaveAttribute('aria-pressed', 'true');
+  await tap(page, 'Make your move');
+
+  // Without a word there is nothing to hold on to.
+  await field.fill('Never mind');
+  await field.fill('');
+  await play(anna, 2, 'Nf3');
+  await reads(page, 'Bo to move');
+  await expect(tag).toHaveCount(0);
+});
+
 test('a table that breaks takes nothing else with it', async ({ page, context }) => {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
   const anna = connect(id, cookie);
