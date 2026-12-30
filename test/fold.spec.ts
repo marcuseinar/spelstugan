@@ -238,6 +238,21 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
   }
 });
 
+test('a chat without a board keeps its width while you write', async ({ page, context }) => {
+  const [table] = await tablesFor(context);
+  await page.setViewportSize({ width: 401, height: 590 }); // A closed Duo, with Safari set to 115%.
+  await page.goto(table!.replace(/\d+$/, '1'));
+  await page.getByPlaceholder('Message general').fill('Is anyone here?');
+  await page.getByRole('button', { name: 'Send' }).tap();
+  const width = async () => (await page.getByRole('log').boundingBox())?.width;
+  const before = await width();
+  expect(before).toBeGreaterThan(300);
+  await page.getByPlaceholder('Message general').tap();
+  await page.setViewportSize({ width: 401, height: 271 }); // The keyboard.
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(271);
+  expect(await width()).toBe(before);
+});
+
 /** What is wrong at the table of a phone that lies down: beside the board there is room for the chat when it is closed, and under it when it is open. */
 const squeezed = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
