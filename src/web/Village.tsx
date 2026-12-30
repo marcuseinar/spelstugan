@@ -204,7 +204,7 @@ export function Countryside(props: BoardProps) {
     finger.current = true;
     const hex = under(event);
     if (hex === chosen.current.hex && event.timeStamp - chosen.current.at < 500) return; // A double tap: the house is already there.
-    camera.current!.down(event);
+    if (camera.current!.down(event)) return event.stopPropagation();
     if (hex !== null && places.includes(hex) && camera.current!.fitsFinger) setAim(hex);
   };
   const lift = (event: PointerEvent): void => {

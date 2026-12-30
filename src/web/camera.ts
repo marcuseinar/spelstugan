@@ -36,11 +36,12 @@ type Touch = Pick<PointerEvent, 'clientX' | 'clientY'>;
 const [NUDGE, GLIDE] = [300, 750]; // Milliseconds, for a small step and for the longest way.
 const FITS = 0.65; // So much of the size of a finger is still easy to hit, when the nearest place gets the tap.
 const COAST = 300; // A map you let go of while it moves keeps a third of its speed after this time.
-const between = (least: number, value: number, most: number): number => Math.max(least, Math.min(value, most));
+const STEADY = 20; // You can still aim at a map that is no more pixels than this from where it stood, or will stand.
+const within = (least: number, value: number, most: number): number => Math.max(least, Math.min(value, most));
 const apart = (one: Spot, other: Spot): number => Math.hypot(one.x - other.x, one.y - other.y);
 const middleOf = (one: Spot, other: Spot): Spot => ({ x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 });
 /** Where one side of the map can begin: it covers all of the room, or lies in the middle of it. */
-const held = (at: number, from: number, to: number, size: number): number => (size < to - from ? (from + to - size) / 2 : between(to - size, at, from));
+const held = (at: number, from: number, to: number, size: number): number => (size < to - from ? (from + to - size) / 2 : within(to - size, at, from));
 
 /**
  * A pane with a map behind it. You drag the map with one finger and come closer with two, and the camera can go somewhere by itself.
@@ -60,7 +61,10 @@ export class Camera {
   private goal: Box | null | undefined = null;
   private frame = 0;
   private timer = 0;
-  private glides = false;
+  /** From where to where it goes by itself, if it does. */
+  private way: readonly [View, View] | null = null;
+  /** How fast it slides on after you let go of it, in pixels a millisecond. */
+  private slides: Spot | null = null;
   private readonly fingers = new Map<number, Spot>();
   private press = { x: 0, y: 0, at: 0, drags: false, speed: { x: 0, y: 0 }, last: 0 };
 
@@ -81,9 +85,10 @@ export class Camera {
 
   /** Goes to where all of this is in sight, or the whole map, after a while. Unless you take over before that. */
   look(goal: Box | null, wait = 0): void {
-    this.stop();
-    if (wait > 0 && !isCalm()) this.timer = window.setTimeout(() => this.look(goal), wait);
+    clearTimeout(this.timer);
+    if (wait > 0 && !isCalm()) this.timer = window.setTimeout(() => this.look(goal), wait); // Until then it finishes what it was doing.
     else {
+      this.stop();
       this.goal = goal;
       this.measure();
       this.glide(this.showing(goal));
@@ -132,12 +137,16 @@ export class Camera {
 
   // ---- Fingers ------------------------------------------------------------------
 
-  readonly down = ({ pointerId, clientX: x, clientY: y, button }: PointerEvent): void => {
-    if (button !== 0) return;
-    if (!this.glides) this.stop();
+  /** Whether it is there to stop a map that slides. Then it is no tap, and doesn't point at anything. */
+  readonly down = ({ pointerId, clientX: x, clientY: y, button, isPrimary }: PointerEvent): boolean => {
+    if (button !== 0) return false;
+    const stops = this.slides !== null && apart(this.view, this.moved(this.slides, COAST)) > STEADY; // So far it still had to go.
+    if (!this.way) this.stop();
+    if (isPrimary) this.fingers.clear(); // The only one. We may not have heard that another went up.
     if (this.fingers.size === 0) this.press = { x, y, at: performance.now(), drags: false, speed: { x: 0, y: 0 }, last: 0 };
-    else this.drag(pointerId); // Two fingers never tap.
+    if (stops || this.fingers.size > 0) this.drag(pointerId); // Two fingers never tap either.
     this.fingers.set(pointerId, { x, y });
+    return stops;
   };
 
   /** Whether you are dragging the map. */
@@ -171,8 +180,13 @@ export class Camera {
     if (!this.fingers.delete(pointerId)) return false;
     const { drags, at, speed, last } = this.press;
     if (drags && this.fingers.size === 0) this.coast(performance.now() - last < 50 ? speed : { x: 0, y: 0 });
-    return !drags && !this.glides && performance.now() - at < HOLD; // Nobody can aim at a map that moves.
+    return !drags && !this.flies && performance.now() - at < HOLD;
   };
+
+  /** Nobody can aim at a map then. */
+  private get flies(): boolean {
+    return this.way?.every((end) => this.between(this.view, end) > STEADY) ?? false;
+  }
 
   private drag(finger: number): void {
     this.stop();
@@ -219,7 +233,7 @@ export class Camera {
 
   /** What was at one place in the window is at the other, at this scale. */
   private scaled(wanted: number, from: Spot, to: Spot): View {
-    const scale = between(this.smallest, wanted, Math.max(this.smallest, this.size.closest));
+    const scale = within(this.smallest, wanted, Math.max(this.smallest, this.size.closest));
     const grown = scale / this.view.scale;
     return this.kept({ scale, x: to.x - (from.x - this.view.x) * grown, y: to.y - (from.y - this.view.y) * grown });
   }
@@ -238,7 +252,7 @@ export class Camera {
     this.measure();
     const { room, goal, view } = this;
     if (this.wide === 0 || (['left', 'top', 'right', 'bottom'] as const).every((side) => room[side] === before[side])) return;
-    const to = goal === undefined ? this.scaled(view.scale, middle, this.middle) : this.showing(goal);
+    const to = goal === undefined ? this.scaled((this.way?.[1] ?? view).scale, middle, this.middle) : this.showing(goal);
     cancelAnimationFrame(this.frame); // If it is waiting to go somewhere, it still does that later.
     if (wide === this.wide && high === this.high) return this.glide(to);
     this.view = to;
@@ -252,16 +266,21 @@ export class Camera {
 
   // ---- How it gets there -------------------------------------------------------------
 
+  /** No part of the map moves more pixels than this from the one to the other. */
+  private between(one: View, other: View): number {
+    return apart(one, other) + Math.abs(one.scale - other.scale) * this.size.width;
+  }
+
   private glide(to: View): void {
     const [from, began] = [this.view, performance.now()];
-    const far = apart(from, to) + Math.abs(from.scale - to.scale) * this.size.width;
+    const far = this.between(from, to);
     if (isCalm() || far < 1) {
       this.show(to);
       return this.rest();
     }
-    this.glides = true;
+    this.way = [from, to];
     const step = (now: number): void => {
-      const part = between(0, (now - began) / Math.min(GLIDE, NUDGE + far), 1);
+      const part = within(0, (now - began) / Math.min(GLIDE, NUDGE + far), 1);
       const share = part < 0.5 ? 4 * part ** 3 : 1 - 4 * (1 - part) ** 3;
       const scale = from.scale * (to.scale / from.scale) ** share;
       const way = Math.abs(to.scale - from.scale) < 0.01 ? share : (scale - from.scale) / (to.scale - from.scale); // Straight towards it.
@@ -272,16 +291,24 @@ export class Camera {
     this.frame = requestAnimationFrame(step);
   }
 
+  /** Where it is after so many milliseconds at this speed. */
+  private moved({ x, y }: Spot, time: number): View {
+    return this.kept({ ...this.view, x: this.view.x + x * time, y: this.view.y + y * time });
+  }
+
   private coast(speed: Spot): void {
-    let [last, { x, y }] = [performance.now(), speed];
+    let last = performance.now();
     const step = (now: number): void => {
+      const { x, y } = this.slides!;
       const time = Math.max(0, now - last);
       last = now;
-      this.show(this.kept({ ...this.view, x: this.view.x + x * time, y: this.view.y + y * time }));
-      [x, y] = [x, y].map((one) => one * Math.exp(-time / COAST)) as [number, number];
-      if (Math.hypot(x, y) > 0.03) this.frame = requestAnimationFrame(step);
+      this.show(this.moved({ x, y }, time));
+      const left = Math.exp(-time / COAST);
+      this.slides = { x: x * left, y: y * left };
+      if (Math.hypot(x, y) * left > 0.03) this.frame = requestAnimationFrame(step);
       else this.rest();
     };
+    this.slides = speed;
     if (isCalm()) this.rest();
     else step(last);
   }
@@ -289,13 +316,13 @@ export class Camera {
   private stop(): void {
     cancelAnimationFrame(this.frame);
     clearTimeout(this.timer);
-    this.glides = false;
+    [this.way, this.slides] = [null, null];
   }
 
   /** It stands still: now the map is drawn sharply, at the size it has. */
   private rest(): void {
     const { size, view: { x, y, scale } } = this;
-    this.glides = false;
+    [this.way, this.slides] = [null, null];
     this.drawn = scale;
     Object.assign(this.map.style, { width: `${size.width * scale}px`, height: `${size.height * scale}px` });
     this.show({ scale, x: Math.round(x), y: Math.round(y) });

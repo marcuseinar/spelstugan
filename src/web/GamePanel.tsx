@@ -124,6 +124,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const isOver = then === null && !beat && game.ended !== null;
   const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
   const isTabletop = game.kind === 'village'; // Everything lies on the map there, each in a place of its own.
+  const began = useRef<boolean | null>(null); // Whether your finger went down on the map. A screen reader clicks without one.
   const steps = played > 0 && (
     <div className="steps">
       <IconButton icon="back" label="Back one move" disabled={ply === 0} onClick={back} />
@@ -131,7 +132,15 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     </div>
   );
   return (
-    <section className={isTabletop ? `game tabletop${isOver ? ' over' : ''}` : 'game'} aria-label="Game">
+    <section
+      className={isTabletop ? `game tabletop${isOver ? ' over' : ''}` : 'game'}
+      aria-label="Game"
+      onPointerDownCapture={({ target }) => void (began.current = isOnMap(target))}
+      onClickCapture={(event) => {
+        if (event.detail > 0 && began.current === !isOnMap(event.target)) event.stopPropagation(); // A click goes to what is under your finger in the end. This came there after you put it down.
+        began.current = null;
+      }}
+    >
       <Pointing state={state} game={game} {...pointing}>
         <Board {...board} />
       </Pointing>
@@ -185,6 +194,8 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     </section>
   );
 }
+
+const isOnMap = (target: EventTarget): boolean => (target as Element).closest('.map') !== null;
 
 /** What you seldom need in a game. */
 function GameMenu({ onTry, auto, onAuto, givingUp, onLearn, onChoose, onGiveUp }: { onTry: (() => void) | null; auto: boolean | null; onAuto: (on: boolean) => void; givingUp: string | null; onLearn: () => void; onChoose: (() => void) | null; onGiveUp: () => void }) {

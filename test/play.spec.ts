@@ -89,7 +89,7 @@ async function build(page: Page, place = free(page).first()): Promise<void> {
       await place.tap({ timeout: 2000 });
       await expect(whole).toBeVisible({ timeout: 2000 });
     }
-    await place.tap({ timeout: 1000 }).catch(() => whole.tap());
+    await place.tap({ timeout: 1000 }).catch(async () => (await houses.count()) === before && whole.tap()); // On a slow computer the house can stand there although the tap took too long.
     await expect(houses).toHaveCount(before + 1, { timeout: 1500 });
   }).toPass();
 }
@@ -257,6 +257,7 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
   for (const phone of [first, second]) {
     await reads(phone, 'Your turn');
     await tap(phone, 'What gives points');
+    await expect(phone.getByRole('row', { name: /^Castles/ })).not.toBeInViewport();
     for (const more of ['2 more', '1 more']) {
       await build(phone);
       await reads(phone, more);
