@@ -520,7 +520,7 @@ p.line { font-size: 15px; }
 /* The train game: the map with the friends along its lower edge, the wagons on the table, and what only you have */
 .world { background: #c4e0ea; }
 .world.past { background: #d5d8d3; }
-.world image { pointer-events: none; }
+.world image, .village image, .have image, .goal { pointer-events: none; } /* Or a phone may offer to save them. */
 .world text { font: 700 10.6px 'Figtree Variable', system-ui, sans-serif; fill: #1f2328; stroke: #fffffff0; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; text-anchor: middle; pointer-events: none; }
 .world .track { cursor: pointer; }
 .world .track:focus { outline: none; }
