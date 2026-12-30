@@ -7,8 +7,7 @@ import { FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn,
 import type { BoardProps, MiniBoardProps } from './Board';
 import type { Box, Spot } from './camera';
 import { useCamera } from './camera';
-import { Picture } from './landmarks';
-import { GROUNDS, SCENES } from './lands';
+import { GROUNDS, LIES, painted } from './painted';
 import { Icon } from './ui';
 import { newMoves, paintOf } from './World';
 
@@ -87,19 +86,19 @@ const onEach = (hexes: readonly number[], ...shapes: readonly string[]): string 
 /** Where one landscape of ten by ten ends and the next begins. */
 const SEAMS = `M200 ${HIGH / 4}${`v${HIGH / 2}l10 ${HIGH / 4}v${HIGH / 2}l-10 ${HIGH / 4}`.repeat(SIDE / 2)}M0 ${7.75 * HIGH}${`l10 ${-HIGH / 4}l10 ${HIGH / 4}`.repeat(SIDE)}l10 ${-HIGH / 4}`;
 
-/** The land on these hexes. Under a house it is bare. */
-const Lands = memo(({ ground, houses, hexes }: Pick<Village, 'ground' | 'houses'> & { hexes: readonly number[] }) => (
+/** By chance, but always the same. */
+const chance = (hex: number): number => Math.imul(hex + 1, 0x9e3779b1) >>> 24;
+
+/** The land on these hexes: plain at first, and painted as soon as the pictures are here. */
+const Lands = memo(({ ground, hexes }: Pick<Village, 'ground'> & { hexes: readonly number[] }) => (
   <>
     {GROUNDS.map((one) => {
-      const here = hexes.filter((hex) => ground[hex] === one);
-      const free = here.filter((hex) => !(hex in houses));
+      const [here, lies] = [hexes.filter((hex) => ground[hex] === one), LIES[one]];
       return (
-        here.length > 0 && (
-          <g key={one} data-on={one}>
-            <path className="area" d={onEach(here, HEX)} />
-            {SCENES[one].map(({ looks, ...paint }, layer) => <path key={layer} {...paint} d={looks.map((shapes, look) => onEach(free.filter((hex) => (3 * hex + rowOf(hex)) % looks.length === look), ...shapes)).join('')} />)}
-          </g>
-        )
+        <g key={one} data-on={one}>
+          <path className="area" d={onEach(here, HEX)} />
+          {here.map((hex) => <image key={hex} href={painted(one)} transform={`translate(${middleOf(hex)}) ${lies[chance(hex) % lies.length]}`} x={-0.51 * WIDE} y={-0.51 * HIGH} width={1.02 * WIDE} height={1.02 * HIGH} />)}
+        </g>
       );
     })}
     <path className="shine" d={onEach(hexes, 'm-9.3 5.3v-10.7l9.3-5.3l9.3 5.3')} />
@@ -108,7 +107,7 @@ const Lands = memo(({ ground, houses, hexes }: Pick<Village, 'ground' | 'houses'
 ));
 
 /** The land of a card, as it looks on the map. */
-export const LandOf = ({ card }: { card: Land }) => <svg aria-hidden="true" viewBox="93 58.4 34 45" preserveAspectRatio="xMidYMid slice"><Lands ground={HEXES.map(() => card)} houses={{}} hexes={HEXES.slice(60, 120)} /></svg>;
+export const LandOf = ({ card }: { card: Land }) => <svg aria-hidden="true" viewBox="93 58.4 34 45" preserveAspectRatio="xMidYMid slice"><Lands ground={HEXES.map(() => card)} hexes={HEXES.slice(60, 120)} /></svg>;
 
 /** What friends can point at: "forest C12", or "harbour G8". */
 const Spots = memo(({ ground, help }: Pick<Village, 'ground' | 'help'>) =>
@@ -123,7 +122,7 @@ export const Tile = ({ of, tiles }: { of: Helper | 'castle'; tiles: number }) =>
   <g className={`landmark${of === 'castle' ? ' stands' : tiles === 0 ? ' spent' : ''}`}>
     {tiles > 0 && <path className="thick" d={`M0 1.8${HEX}`} />}
     {Array.from({ length: Math.max(1, tiles) }, (_, tile) => <path key={tile} d={`M0 ${-1.8 * tile}${HEX}`} />)}
-    <Picture of={of} x="-8.5" y={-8.8 - 1.8 * Math.max(0, tiles - 1)} width="17" height="17" />
+    <image href={painted(of)} x="-9.5" y={-9.7 - 1.8 * Math.max(0, tiles - 1)} width="19" height="19" />
   </g>
 );
 
@@ -160,6 +159,8 @@ function around(hexes: readonly number[], more = 24): Box {
   const [xs, ys] = [hexes.map((hex) => spotOf(hex).x), hexes.map((hex) => spotOf(hex).y)];
   return { left: Math.max(0, Math.min(...xs) - more), top: Math.max(0, Math.min(...ys) - more), right: Math.min(MAP.width, Math.max(...xs) + more), bottom: Math.min(MAP.height, Math.max(...ys) + more) };
 }
+/** How large the landmarks are that can build on a place, and where they go in it: none of them, one, up to four. */
+const SPOTS: readonly (readonly [size: number, spots: readonly Middle[]])[] = [[0, []], [14, [[0, 0]]], [9.6, [[-4.6, 0], [4.6, 0]]], [9, [[-4.5, -3.8], [4.5, -3.8], [0, 4.4]]], [9, [[-4.5, -4.3], [4.5, -4.3], [-4.5, 4.3], [4.5, 4.3]]]];
 const REACH = 26; // Half a finger, in pixels.
 const CHOICE = 11; // Half of what you can choose in a ring.
 interface Ring {
@@ -314,18 +315,18 @@ export function Countryside(props: BoardProps) {
         <svg ref={map} className="country" viewBox={`${-RIM} ${-RIM} ${MAP.width} ${MAP.height}`}>
           <rect className="board-side" x={-RIM} y={-RIM + 3} width={MAP.width} height={MAP.height - 3} rx="7" />
           <rect className="board-top" x={-RIM} y={-RIM} width={MAP.width} height={MAP.height - 3} rx="7" />
-          <Lands ground={ground} houses={houses} hexes={HEXES} />
+          <Lands ground={ground} hexes={HEXES} />
           <path className="seams" d={SEAMS} />
           {places.length > 0 && (
             <>
               <path className="around with" d={onEach(others, HEX)} />
               <path className="around" d={onEach(yours, HEX)} />
-              <Lands ground={ground} houses={houses} hexes={places} />
+              <Lands ground={ground} hexes={places} />
               <path className="pale" d={onEach(places, HEX)} />
               {places.map((hex) => {
                 const [[x, y], helpers] = [middleOf(hex), ways.get(hex)!.filter((way) => way !== null)];
-                const size = Math.min(12, 17 / helpers.length);
-                return helpers.map((helper, index) => <Picture key={`${hex} ${helper}`} of={helper} x={x + (index - helpers.length / 2) * size} y={y - size / 2} width={size} height={size} />);
+                const [size, spots] = SPOTS[helpers.length]!;
+                return helpers.map((helper, index) => <image key={`${hex} ${helper}`} href={painted(helper)} x={x + spots[index]![0] - size / 2} y={y + spots[index]![1] - size / 2} width={size} height={size} />);
               })}
             </>
           )}
@@ -360,7 +361,7 @@ export function Countryside(props: BoardProps) {
                 <g key={way} transform={`translate(${spot}) scale(${ring.size})`}>
                   <g className={way ? 'way with' : 'way'} data-way={way ?? ''} {...button(capital(eitherOf([way])), () => choose(ring.hex, way))}>
                     <circle r={CHOICE} />
-                    {way ? <Picture of={way} x="-8" y="-8" width="16" height="16" /> : <g className="house" style={{ color: paintOf(game.players, player) }}><House /></g>}
+                    {way ? <image href={painted(way)} x="-9" y="-9" width="18" height="18" /> : <g className="house" style={{ color: paintOf(game.players, player) }}><House /></g>}
                   </g>
                 </g>
               ))}

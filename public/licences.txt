@@ -16,10 +16,10 @@ THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS "AS IS" AND ANY EXPRESS
 The bold chess pieces are icons from Font Awesome Free 6.7.2 by Fonticons, Inc. (https://fontawesome.com), with an outline that we added.
 They are shared under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
-Toppstugan, Tågluff and Bygden
-------------------------------
-The climbers, trees and clouds in Toppstugan, the wagons and engines in Tågluff and the horse in Bygden
-come from Fluent Emoji (https://github.com/microsoft/fluentui-emoji), some of them recoloured.
+Toppstugan and Tågluff
+----------------------
+The climbers, trees and clouds in Toppstugan and the wagons and engines in Tågluff come from Fluent Emoji
+(https://github.com/microsoft/fluentui-emoji), some of them recoloured.
 
 MIT License
 

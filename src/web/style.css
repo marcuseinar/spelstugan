@@ -607,14 +607,13 @@ p.line { font-size: 15px; }
  * what a phone is wide. How many pixels that is depends on how large the phone shows its pages: a closed iPhone Duo is 542 pixels
  * wide at 85%, but only 401 at 115%. --over and --under are what the camera keeps clear.
  */
-[data-on='grass'] { --land: #b3dc80; }
-[data-on='forest'] { --land: #62ab69; }
-[data-on='desert'] { --land: #f3d775; }
-[data-on='flowers'] { --land: #dab4e4; }
-[data-on='canyon'] { --land: #d3a06d; }
-[data-on='lake'] { --land: #79c3f0; }
-[data-on='mountain'] { --land: #b6c1c7; }
-[data-on] { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+[data-on='grass'] { --land: #a2b752; }
+[data-on='forest'] { --land: #526d37; }
+[data-on='desert'] { --land: #ecc57e; }
+[data-on='flowers'] { --land: #c798ab; }
+[data-on='canyon'] { --land: #b57e5c; }
+[data-on='lake'] { --land: #3e87aa; }
+[data-on='mountain'] { --land: #a7a299; }
 [data-on] .area { fill: var(--land); }
 .mini-board .area { fill: var(--land, #fff); }
 .tabletop {
@@ -682,7 +681,7 @@ p.line { font-size: 15px; }
 .landmark > .thick { fill: #0003; stroke: #0003; }
 .landmark.stands > path:not(.thick) { fill: #edf2f4; stroke: #8497a3; }
 .landmark.spent > path { fill: #f0e3c6; stroke: #cdb98f; }
-.landmark.spent svg { opacity: 0.32; }
+.landmark.spent image { opacity: 0.32; }
 .house { fill: currentColor; stroke-linejoin: round; }
 .house .edge { fill: #fff; stroke: #fff; stroke-width: 1.8; }
 .house .side { fill: color-mix(in srgb, currentColor 66%, #000); }

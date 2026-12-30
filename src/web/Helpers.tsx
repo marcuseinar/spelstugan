@@ -9,7 +9,7 @@ import { listOf } from '../shared/words';
 import { Face } from './art';
 import type { BoardProps } from './Board';
 import { Drawer } from './Drawer';
-import { Sign } from './landmarks';
+import { Sign } from './signs';
 import { memberWith, nameFor } from './state';
 import { Icon, IconButton } from './ui';
 import { capital, eitherOf, House, LandOf, Tile, turnSoFar, wordsBefore, write } from './Village';
