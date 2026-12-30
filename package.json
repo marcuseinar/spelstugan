@@ -9,7 +9,7 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
     "play": "playwright test --project Chrome",
-    "play:safari": "playwright test --project Safari",
+    "play:safari": "playwright test --project Safari --trace off look",
     "smoke": "node test/smoke.mjs",
     "pictures": "node tools/pictures.mjs"
   },
