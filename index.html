@@ -12,9 +12,10 @@
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <title>Spelstugan</title>
     <!--
-      Workaround: for half a minute after a delivery this page can come from a server that is ahead of the one that is asked for its files.
-      Then they are missing, and the app never starts. So the page tries again, until they are there. The app can't, because it is what is missing.
-      Better: deliver the new files first, and only then the page that asks for them. Then nothing here has to know about it.
+      Workaround: for a minute after a delivery this page and its files can come from different versions. On 2026-12-30 that was every second
+      visit at first. The files are missing then, and the app never starts. So the page tries again until they are there. The app itself can't.
+      Better: files that have the same name in every version, so that none can be missing, with the style inside the script, so that those two
+      always match. Or deliver the new files first, and only then the page that asks for them:
       https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/
     -->
     <script>
