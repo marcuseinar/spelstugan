@@ -1,4 +1,4 @@
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { devices, expect, test } from '@playwright/test';
 import { connect, post, signIn } from '../tools/friends.mjs';
 
@@ -78,20 +78,24 @@ async function sitDown(anna: Page, browser: Browser, game: string): Promise<{ fi
   return { first, second, errors };
 }
 
-/** Where you can build in Bygden. */
+/** Where only your card lets you build in Bygden. */
 const free = (page: Page) => page.getByRole('button', { name: /^(grass|forest|desert|flowers|canyon) [A-T]\d+$/ });
-/** Builds a house in the countryside. On the whole map the first tap only comes closer. From nearby, the place can be out of sight. */
-async function build(page: Page, place = free(page).first()): Promise<void> {
-  const [houses, whole] = [page.locator('.map .house'), page.getByRole('button', { name: 'See the whole map' })];
-  const before = await houses.count();
+/** Taps something on the map of Bygden until that has worked. On the whole map the first tap only comes closer. From nearby, the place can be out of sight. */
+async function touch(page: Page, place: Locator, works: () => Promise<void>): Promise<void> {
+  const whole = page.getByRole('button', { name: 'See the whole map' });
   await expect(async () => {
     if (await whole.isHidden()) {
       await place.tap({ timeout: 2000 });
       await expect(whole).toBeVisible({ timeout: 2000 });
     }
-    await place.tap({ timeout: 1000 }).catch(async () => (await houses.count()) === before && whole.tap()); // On a slow computer the house can stand there although the tap took too long.
-    await expect(houses).toHaveCount(before + 1, { timeout: 1500 });
+    await place.tap({ timeout: 1000 }).catch(() => works().catch(() => whole.tap())); // On a slow computer it can have worked although the tap took too long.
+    await works();
   }).toPass();
+}
+async function build(page: Page, place = free(page).first()): Promise<void> {
+  const houses = page.locator('.map .house');
+  const before = await houses.count();
+  await touch(page, place, () => expect(houses).toHaveCount(before + 1, { timeout: 1500 }));
 }
 
 test('two friends meet, and play chess and Toppstugan', async ({ page: anna, browser }) => {
@@ -287,6 +291,46 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
   await reads(second, 'You won as the last one in the village');
   await expect(second.getByRole('row', { name: /^Castles \d+ \d+$/ })).toBeInViewport();
   expect(errors).toEqual([]);
+});
+
+test('a ring asks with what you build or move a house, when there is more than one way', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  anna.send({ type: 'new-game', kind: 'village', against: [2] });
+  const { channel } = await anna.next('channel');
+  await signIn(context, cookie);
+  // Here Anna has a farm, a paddock and a harbour, and a card with grass.
+  const later = { players: [1, 2], start: 'farm barn paddock harbour:rows town street/desert/flowers', moves: ['desert D11 C11 B11/canyon', 'flowers E3 F3 G3/canyon', 'canyon L14 M14 M13 paddock D11-E9/grass', 'canyon Q17 P18 P16/canyon'] };
+  const sent: string[] = [];
+  await page.routeWebSocket(/live/, (phone) => {
+    const server = phone.connectToServer();
+    phone.onMessage((data) => void (String(data).includes('"type":"move"') ? sent.push(JSON.parse(String(data)).move) : server.send(data)));
+    server.onMessage((data) => {
+      if (!String(data).includes('"type":"welcome"')) return phone.send(data);
+      const event = JSON.parse(String(data));
+      Object.assign(event.channels.find((one: { id: number }) => one.id === channel.id).game, later);
+      phone.send(JSON.stringify(event));
+    });
+  });
+  await page.goto(`/g/${id}/${channel.id}`);
+  await reads(page, 'Your turn');
+  const there = (name: string) => () => expect(page.getByRole('button', { name, exact: true })).toBeVisible({ timeout: 1500 });
+
+  await touch(page, page.getByRole('button', { name: 'grass E10, with your card or farm' }), there('Your card'));
+  await tap(page, 'Your farm');
+  await touch(page, page.getByRole('button', { name: 'Move your house on E9' }), there('Your harbour'));
+  await tap(page, 'Your paddock');
+  await reads(page, 'move it two steps, straight');
+  await touch(page, page.getByRole('button', { name: 'grass F11, with your paddock' }), there('Move your house on F11'));
+  for (const more of ['3 more', '2 more', '1 more']) {
+    await reads(page, `${more} on the grass`);
+    await build(page);
+  }
+  await reads(page, 'Move a house, or finish'); // The harbour is still to be used.
+  await tap(page, 'Done');
+  expect(sent).toEqual([expect.stringMatching(/^grass farm E10 paddock E9-F11( [A-T]\d+){3}$/)]);
 });
 
 test('a move that gets lost on the way goes again by itself, in every game', async ({ page, context }) => {

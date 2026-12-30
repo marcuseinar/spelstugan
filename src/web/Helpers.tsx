@@ -5,13 +5,14 @@ import type { Helper } from '../shared/land';
 import { HELPERS } from '../shared/land';
 import type { Reason, Village } from '../shared/village';
 import { helpersNow, HOUSES, isMover, mustBuild, pointsFor, reasonsIn, totalOf, villageAt, WHERE } from '../shared/village';
+import { listOf } from '../shared/words';
 import { Face } from './art';
 import type { BoardProps } from './Board';
 import { Drawer } from './Drawer';
 import { Sign } from './landmarks';
 import { memberWith, nameFor } from './state';
 import { Icon, IconButton } from './ui';
-import { House, LandOf, Tile, turnSoFar, wordsBefore, write } from './Village';
+import { capital, eitherOf, House, LandOf, Tile, turnSoFar, wordsBefore, write } from './Village';
 import { paintOf } from './World';
 
 /** What gives points: its name, and when. */
@@ -41,7 +42,6 @@ const HELP: Readonly<Record<Helper, string>> = {
   paddock: 'two steps, straight',
 };
 
-const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 const the = (helper: Helper): string => `the ${helper}`;
 /** The four on this map. */
 const helpersIn = ({ help }: Village): Helper[] => HELPERS.filter((one) => Object.values(help).includes(one));
@@ -96,87 +96,64 @@ function Sums({ game, state, now }: BoardProps & { now: Village }) {
   );
 }
 
-/** What you play with: your landmarks and your card, with the houses on it that you still have to build. Once they stand on the map, you are done in the same place. */
+/** What you have, in a corner while you wait. On your turn the map shows what you can do with it. */
 export function VillageControls(props: BoardProps) {
-  const { game, state, past, onMove, sending = false, onPick } = props;
+  const { game, state, past, onMove, sending, onPick } = props;
   const turn = turnSoFar(props);
-  const { now, words, done, asked, helper, from, places } = turn;
+  const { now, words, asked, open } = turn;
   if (game.ended || past || !isPlayer(game, state.you)) return null;
+  if (onMove) return words.length > 0 && <button type="button" className="undo" aria-label="Undo" disabled={sending} onClick={() => onPick?.(write(open === null ? wordsBefore(turn) : words))}><Icon of="undo" /></button>;
   const { card } = now.seats[state.you]!;
-  const canHelp = onMove && !sending ? helpersNow(now) : [];
-  const count = onMove ? mustBuild(now) : 0;
-  const isFull = helper === null && count > 0 && places.length === 0;
-  const ask = (what: string): void => onPick?.(write(words, what === asked ? '' : what));
+  const landmarks = helpersIn(now).filter((one) => countOf(now, state.you, one) > 0);
+  if (!card && landmarks.length === 0) return null;
   return (
-    <>
-      {onMove && words.length > 0 && <button type="button" className="undo" aria-label="Undo" disabled={sending} onClick={() => onPick?.(write(wordsBefore(turn)))}><Icon of="undo" /></button>}
-      <div className={onMove ? 'dock plays' : 'dock'} role="group" aria-label="Your card and landmarks">
-        {helpersIn(now).map((one) => {
-          const many = countOf(now, state.you, one);
-          const still = onMove ? now.ready.filter((other) => other === one).length : many;
-          const isCalled = helper === one;
-          return (
-            many > 0 && (
-              <button
-                key={one}
-                type="button"
-                className={canHelp.includes(one) || isCalled ? 'tile helps' : 'tile'}
-                aria-pressed={isCalled || asked === `helper ${one}`}
-                aria-label={`${canHelp.includes(one) ? `Use the ${one}` : capital(the(one))}${still > 1 ? ', twice' : ''}`}
-                onClick={() => (canHelp.includes(one) || isCalled ? onPick?.(write(isCalled ? done : [...done, one])) : ask(`helper ${one}`))} // In the place of one you called before, who hasn't done anything yet.
-              >
-                <svg aria-hidden="true" viewBox="-11.6 -15 23.2 28.5"><Tile of={one} tiles={Math.max(1, still)} /></svg>
-                {onMove && still > 1 && <b>{still}</b>}
-              </button>
-            )
-          );
-        })}
-        {card && onMove && (count === 0 || isFull) ? (
-          <button type="button" className={canHelp.length > 0 ? 'done' : 'done your-move'} disabled={sending || from !== null} onClick={() => onMove([card, ...done].join(' '))}>{isFull ? 'New card' : 'Done'}</button>
-        ) : (
-          card && (
-            <button type="button" className="your-card" data-on={card} aria-pressed={asked === 'card'} aria-label={`Your card: ${card}`} onClick={() => ask('card')}>
-              <LandOf card={card} />
-              <span style={{ color: paintOf(game.players, state.you) }}>{Array.from({ length: count }, (_, house) => <svg key={house} className="house" viewBox="-9 -10 18 17"><House /></svg>)}</span>
-            </button>
-          )
-        )}
-      </div>
-    </>
+    <button type="button" className="have" aria-label="Your card and landmarks" aria-pressed={asked === 'have'} onClick={() => onPick?.(write([], asked === 'have' ? '' : 'have'))}>
+      {landmarks.map((one) => <svg key={one} aria-hidden="true" viewBox="-11.6 -15 23.2 28.5"><Tile of={one} tiles={countOf(now, state.you, one)} /></svg>)}
+      {card && <span className="your-card" data-on={card}><LandOf card={card} /></span>}
+    </button>
   );
 }
 
 // ---- What you asked about, or have to do next ---------------------------------------
 
-/** In the place of whose turn it is, from the first house you build until you are done. */
+/** In the place of whose turn it is, from the first thing you do until you are done. */
 export function aboutTurn(props: BoardProps): ReactNode {
-  const { onMove, onPick } = props;
-  const { now, words, asked, helper, from, places } = turnSoFar(props);
-  if (asked) return <div className="answer"><p className="grow" role="status">{wordsAbout(props, now, asked)}</p><IconButton icon="close" label="Close" onClick={() => onPick?.(write(words))} /></div>;
+  const { onMove, onPick, sending = false } = props;
+  const { now, words, done, asked, from, ways, open, isFull } = turnSoFar(props);
   const { card } = now.seats[now.player]!;
   const count = mustBuild(now);
-  const isFull = helper === null && count > 0 && places.length === 0;
-  if (!onMove || !card || (words.length === 0 && !isFull)) return null;
+  const toMove = [...ways.keys()].filter((hex) => hex in now.houses).length;
+  const end = onMove && card && open === null && (count === 0 || isFull) && (
+    <button type="button" className={ways.size > 0 ? 'small done' : 'small done go-on your-move'} disabled={sending || from !== null} onClick={() => onMove([card, ...done].join(' '))}>{isFull ? 'New card' : 'Done'}</button>
+  );
+  if (asked && open === null) return <><div className="answer"><p className="grow" role="status">{wordsAbout(props, now, asked)}</p><IconButton icon="close" label="Close" onClick={() => onPick?.(write(words))} /></div>{end}</>;
+  if (!onMove || !card || (words.length === 0 && open === null && !isFull)) return null;
   return (
-    <p className="grow says" role="status">
-      {from !== null ? 'Where does it go?'
-      : helper ? <><strong>{capital(helper)}</strong>: {isMover(helper) ? 'move a house' : 'one more house'} {HELP[helper]}.</>
-      : isFull ? `There is no room left ${WHERE[card]}.`
-      : count > 0 ? `${count} more ${WHERE[card]}.`
-      : helpersNow(now).length > 0 ? 'Use a landmark, or finish.'
-      : 'That is your turn.'}
-    </p>
+    <>
+      <p className="grow says" role="status">
+        {open !== null ? `${open in now.houses ? 'Move it' : 'Build here'} with ${eitherOf(ways.get(open)!)}?`
+        : from !== null ? <><strong>{capital(words.at(-2)!)}</strong>: move it {HELP[words.at(-2) as Helper]}.</>
+        : isFull ? `There is no room left ${WHERE[card]}.`
+        : count > 0 ? `${count} more ${WHERE[card]}${now.ready.length > 0 && helpersNow(now).length === 0 ? `, then your ${now.ready.length === 1 ? now.ready[0] : 'landmarks'}` : ''}.`
+        : ways.size > 0 ? `${toMove === 0 ? 'Build one more' : toMove === ways.size ? 'Move a house' : 'Use a landmark'}, or finish.`
+        : 'That is your turn.'}
+      </p>
+      {end}
+    </>
   );
 }
 
 function wordsAbout({ game, state, onMove }: BoardProps, now: Village, asked: string): ReactNode {
   const [what, which] = asked.split(' ');
-  if (what === 'card') return <><strong>Your card</strong>: you build {WHERE[now.seats[state.you]!.card!]}{now.player === state.you ? '' : ' next turn'}. Nobody else sees it before that.</>;
+  const landmarksOf = (player: number): string => listOf(helpersIn(now).flatMap((one) => [[], [one], [`two ${one.replace(/is$/, 'e')}s`]][countOf(now, player, one)]!)) || 'none yet';
+  if (what === 'have') {
+    const { card } = now.seats[state.you]!;
+    return <>{card && <>Next turn you build <strong>{WHERE[card]}</strong>. Nobody else sees that before. </>}Your landmarks: {landmarksOf(state.you)}.</>;
+  }
   if (what === 'friend') {
     const player = Number(which);
     const { left } = now.seats[player]!;
-    const helpers = helpersIn(now).flatMap((one) => [[], [one], [`two ${one.replace(/is$/, 'e')}s`]][countOf(now, player, one)]!);
-    return <><strong>{nameFor(state, player)}</strong>: {totalOf(now, player)} points, {left} house{left === 1 ? '' : 's'} left{helpers.length > 0 ? `. Landmarks: ${helpers.join(', ')}` : ', and no landmarks yet'}.</>;
+    return <><strong>{nameFor(state, player)}</strong>: {totalOf(now, player)} points and {left} house{left === 1 ? '' : 's'} left. Landmarks: {landmarksOf(player)}.</>;
   }
   if (what === 'castles') return <><strong>Castles</strong>: {GOAL.castles[1]}</>;
   const helper = helpersIn(now).find((one) => one === which)!;

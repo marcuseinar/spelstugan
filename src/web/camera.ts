@@ -95,6 +95,11 @@ export class Camera {
     }
   }
 
+  /** Stays where it is. But when the pane changes, this is what you look at. */
+  keep(goal: Box): void {
+    this.goal = goal;
+  }
+
   /** Goes to where all of this is in sight, or closer to the middle of what you see when that is too much for a finger. */
   approach(goal: Box): void {
     this.measure();
@@ -105,13 +110,24 @@ export class Camera {
 
   /** Whether all of this is in sight, and large enough for a finger. */
   shows({ left, top, right, bottom }: Box): boolean {
+    const { sight } = this;
+    return this.fitsFinger && left >= sight.left && top >= sight.top && right <= sight.right && bottom <= sight.bottom;
+  }
+
+  /** The part of the map that is in sight, clear of what lies on it. */
+  get sight(): Box {
     this.measure();
-    const { room, view: { x, y, scale } } = this;
-    return this.fitsFinger && x + left * scale >= room.left && y + top * scale >= room.top && x + right * scale <= room.right && y + bottom * scale <= room.bottom;
+    const { room: { left, top, right, bottom }, view: { x, y, scale } } = this;
+    return { left: (left - x) / scale, top: (top - y) / scale, right: (right - x) / scale, bottom: (bottom - y) / scale };
   }
 
   get fitsFinger(): boolean {
     return this.view.scale >= FITS * this.close;
+  }
+
+  /** How many places wide a finger is. */
+  get finger(): number {
+    return this.close / this.view.scale;
   }
 
   get isClose(): boolean {
@@ -169,18 +185,18 @@ export class Camera {
     const { left, top } = this.pane.getBoundingClientRect();
     const [from, to] = [before, now].map((finger) => (other ? middleOf(finger, other) : finger)).map((spot) => ({ x: spot.x - left, y: spot.y - top })) as [Spot, Spot];
     const time = Math.max(1, performance.now() - press.last);
-    press.speed = { x: (press.speed.x + (to.x - from.x) / time) / 2, y: (press.speed.y + (to.y - from.y) / time) / 2 };
+    press.speed = other ? { x: 0, y: 0 } : { x: (press.speed.x + (to.x - from.x) / time) / 2, y: (press.speed.y + (to.y - from.y) / time) / 2 }; // Two fingers take turns, so what is between them seems to jump to and fro.
     press.last += time;
     this.show(this.scaled(other ? (this.view.scale * apart(now, other)) / Math.max(1, apart(before, other)) : this.view.scale, from, to));
     return true;
   };
 
-  /** Whether that was a tap. */
-  readonly up = ({ pointerId }: PointerEvent): boolean => {
+  /** Whether that was a tap, which takes no longer than this. */
+  readonly up = ({ pointerId }: PointerEvent, most = HOLD): boolean => {
     if (!this.fingers.delete(pointerId)) return false;
     const { drags, at, speed, last } = this.press;
     if (drags && this.fingers.size === 0) this.coast(performance.now() - last < 50 ? speed : { x: 0, y: 0 });
-    return !drags && !this.flies && performance.now() - at < HOLD;
+    return !drags && !this.flies && performance.now() - at < most;
   };
 
   /** Nobody can aim at a map then. */
@@ -336,13 +352,13 @@ export class Camera {
   }
 }
 
-/** A camera for this map, and whether you see it from nearby. */
-export function useCamera(pane: RefObject<HTMLElement | null>, map: RefObject<SVGSVGElement | null>, size: Size): [RefObject<Camera | null>, boolean] {
+/** A camera for this map, and whether you see it from nearby. You hear of that again whenever the map has come to rest, so then you can also ask the camera what is in sight. */
+export function useCamera(pane: RefObject<HTMLElement | null>, map: RefObject<SVGSVGElement | null>, size: Size): [RefObject<Camera | null>, { readonly isClose: boolean }] {
   const camera = useRef<Camera>(null);
-  const [isClose, setClose] = useState(false);
+  const [seen, setSeen] = useState({ isClose: false });
   useLayoutEffect(() => {
-    camera.current = new Camera(pane.current!, map.current!, size, setClose);
+    camera.current = new Camera(pane.current!, map.current!, size, (isClose) => setSeen({ isClose }));
     return camera.current.watch();
   }, []);
-  return [camera, isClose];
+  return [camera, seen];
 }

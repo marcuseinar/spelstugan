@@ -1,11 +1,11 @@
-import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import type { CSSProperties, PointerEvent, SVGAttributes } from 'react';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Helper, Land } from '../shared/land';
 import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land';
 import type { Village } from '../shared/village';
 import { FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
 import type { BoardProps, MiniBoardProps } from './Board';
-import type { Box } from './camera';
+import type { Box, Spot } from './camera';
 import { useCamera } from './camera';
 import { Picture } from './landmarks';
 import { GROUNDS, SCENES } from './lands';
@@ -14,23 +14,29 @@ import { newMoves, paintOf } from './World';
 
 // ---- Your turn so far ------------------------------------------------------------
 
-/** What you picked: the words of your turn as far as you have come, and what you asked about. "C12 C13 harbour K3-?castles" has a house on its way to a lake. */
+/** What you picked: the words of your turn as far as you have come, and what you asked about. "C12 C13 barn K3-?castles" has a house in the air. */
 export const write = (words: readonly string[], asked = ''): string | null => (words.length > 0 || asked ? `${words.join(' ')}?${asked}` : null);
+
+/** What lets you build or move a house: a landmark, or your card when it is null. */
+export type Way = Helper | null;
 
 interface Turn {
   /** The table, with what you did so far. */
   readonly now: Village;
   readonly words: readonly string[];
-  /** Those words without what you only began. */
+  /** Those words without the house in the air. */
   readonly done: readonly string[];
   /** Where you built, or moved a house to. */
   readonly drafted: readonly number[];
   readonly asked: string;
-  /** The helper you called, who hasn't done anything yet, and the house they are moving. */
-  readonly helper: Helper | null;
+  /** The house in the air. */
   readonly from: number | null;
-  /** Where you can build, or the house can go, or which houses can move. Nowhere when it isn't your turn. */
-  readonly places: readonly number[];
+  /** All you can tap on your turn, and in which ways: where a house can go, and your houses that can move. */
+  readonly ways: ReadonlyMap<number, readonly Way[]>;
+  /** What you tapped that can be done in more than one way, until you choose. */
+  readonly open: number | null;
+  /** Whether your card still asks for houses, but its land has no room. */
+  readonly isFull: boolean;
 }
 
 export function turnSoFar({ game, ply, onMove, picked }: BoardProps): Turn {
@@ -38,30 +44,34 @@ export function turnSoFar({ game, ply, onMove, picked }: BoardProps): Turn {
   const words = onMove ? said.split(' ').filter(Boolean) : [];
   const last = words.at(-1);
   const from = last?.endsWith('-') ? hexNamed(last.slice(0, -1)) : null;
-  const helper = HELPERS.find((one) => one === (from === null ? last : words.at(-2))) ?? null;
-  const done = words.slice(0, words.length - (from === null ? 0 : 1) - (helper === null ? 0 : 1));
+  const done = from === null ? words : words.slice(0, -2);
   const steps = stepsIn(done)!;
   const now = steps.reduce(withStep, villageAt(game, ply));
-  const places = !onMove || (!helper && mustBuild(now) === 0) ? [] : helper && isMover(helper) && from === null ? housesFor(now, helper) : placesFor(now, helper, from);
-  return { now, words, done, drafted: steps.map(({ to }) => to).filter((hex) => hex in now.houses), asked, helper, from, places };
-}
-
-/** The words after a tap on one of those places. Once your three houses stand, the next landmark is called by itself: then using six in a row is only tapping on the map. */
-function wordsWith({ now, words, helper, from }: Turn, hex: number): string[] {
-  if (helper && isMover(helper) && from === null) return [...words, `${nameOfHex(hex)}-`];
-  const done = from === null ? [...words, nameOfHex(hex)] : [...words.slice(0, -1), `${words.at(-1)}${nameOfHex(hex)}`];
-  const after = withStep(now, { helper, from, to: hex });
-  const ready = mustBuild(after) === 0 ? helpersNow(after) : [];
-  const next = ready.find((one) => helper === null || HELPERS.indexOf(one) >= HELPERS.indexOf(helper)) ?? ready[0]; // Those you passed over come last.
-  return next ? [...done, next] : done;
+  const ways = new Map<number, Way[]>();
+  const add = (way: Way, hexes: readonly number[]): void => hexes.forEach((hex) => ways.set(hex, [...(ways.get(hex) ?? []), way]));
+  const mover = from === null ? null : (words.at(-2) as Helper);
+  const asks = onMove !== undefined && !mover && mustBuild(now) > 0;
+  if (mover) add(mover, placesFor(now, mover, from));
+  if (asks) add(null, placesFor(now, null));
+  const isFull = asks && ways.size === 0;
+  for (const helper of onMove ? helpersNow(now) : []) {
+    if (isMover(helper)) add(helper, housesFor(now, helper).filter((hex) => hex !== from));
+    else if (!mover) add(helper, placesFor(now, helper));
+  }
+  const open = asked.startsWith('ways ') ? hexNamed(asked.slice(5)) : null;
+  return { now, words, done, drafted: steps.map(({ to }) => to).filter((hex) => hex in now.houses), asked, from, ways, open, isFull };
 }
 
 /** The words without the last thing you did. A house that was moved goes back into the air first. */
-export function wordsBefore({ words, done, from }: Turn): readonly string[] {
-  if (from !== null) return words.slice(0, -1);
-  const [start, to] = done.at(-1)?.split('-') ?? [];
-  return [...done.slice(0, -1), ...(to ? [`${start}-`] : [])];
+export function wordsBefore({ done, from }: Turn): readonly string[] {
+  if (from !== null) return done;
+  const [start, to] = done.at(-1)!.split('-');
+  return to ? [...done.slice(0, -1), `${start}-`] : done.slice(0, HELPERS.some((one) => one === done.at(-2)) ? -2 : -1);
 }
+
+/** "your card, farm or tavern" */
+export const eitherOf = (ways: readonly Way[]): string => `your ${new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(ways.map((way) => way ?? 'card'))}`;
+export const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 
 // ---- The map -------------------------------------------------------------------------
 
@@ -143,20 +153,47 @@ function nearest(hexes: readonly number[], at: Middle, reach: number): number | 
   const best = hexes.reduce<number | null>((one, other) => (one === null || far(middleOf(other), at) < far(middleOf(one), at) ? other : one), null);
   return best !== null && far(middleOf(best), at) < reach ? best : null;
 }
+/** The middle of a hex as the camera counts, from the corner of the cardboard. */
+const spotOf = (hex: number): Spot => ({ x: middleOf(hex)[0] + RIM, y: middleOf(hex)[1] + RIM });
 /** The part of the map with all of these on it, and so much of what is around them. */
 function around(hexes: readonly number[], more = 24): Box {
-  const [xs, ys] = [0, 1].map((way) => hexes.map((hex) => middleOf(hex)[way]! + RIM)) as [number[], number[]];
+  const [xs, ys] = [hexes.map((hex) => spotOf(hex).x), hexes.map((hex) => spotOf(hex).y)];
   return { left: Math.max(0, Math.min(...xs) - more), top: Math.max(0, Math.min(...ys) - more), right: Math.min(MAP.width, Math.max(...xs) + more), bottom: Math.min(MAP.height, Math.max(...ys) + more) };
 }
 const REACH = 26; // Half a finger, in pixels.
+const CHOICE = 11; // Half of what you can choose in a ring.
+interface Ring {
+  readonly hex: number;
+  /** How large a choice is, against a hex as wide as a finger. */
+  readonly size: number;
+  readonly choices: readonly (readonly [way: Way, spot: Middle])[];
+}
+const TURNS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8].map((eighth) => (eighth * Math.PI) / 8);
+/** The ways to choose from around a hex, each as large as a finger: above yours, and turned or moved away only as far as it takes to have them all in sight. */
+function ringAround(hex: number, ways: readonly Way[], size: number, { left, top, right, bottom }: Box): Ring {
+  const reach = CHOICE * size;
+  const [x, y] = middleOf(hex);
+  const rings = [1, 1.3, 1.7, 2.2, 3, 4].flatMap((more) => {
+    const far = more * (HIGH / 2 + 2 + 1.1 * reach);
+    const step = 2 * Math.asin((1.06 * reach) / far); // They only just don't touch.
+    return (step * ways.length > 2 * Math.PI ? [] : TURNS).map((turn) => ways.map((way, index) => {
+      const angle = turn + (index - (ways.length - 1) / 2) * step;
+      return [way, [x + far * Math.sin(angle), y - far * Math.cos(angle)]] as const;
+    }));
+  });
+  const isIn = ([toX, toY]: Middle): boolean => toX + RIM - reach >= left && toY + RIM - reach >= top && toX + RIM + reach <= right && toY + RIM + reach <= bottom;
+  return { hex, size, choices: rings.find((choices) => choices.every(([, spot]) => isIn(spot))) ?? rings[0]! };
+}
 const [APART, LANDS] = [230, 350]; // How long after each other new houses drop in, and how long that takes.
 
 export function Countryside(props: BoardProps) {
   const { game, past, onMove, sending = false, onPick } = props;
   const turn = turnSoFar(props);
-  const { now, words, done, drafted, asked, helper, from } = turn;
-  const { ground, help, houses, seats } = now;
-  const places = sending ? [] : turn.places;
+  const { now, words, done, drafted, asked, from, open } = turn;
+  const { ground, help, houses, seats, player } = now;
+  const ways = sending ? new Map<number, readonly Way[]>() : turn.ways;
+  const places = [...ways.keys()].filter((hex) => !(hex in houses));
+  const [yours, others] = [places.filter((hex) => ways.get(hex)!.includes(null)), places.filter((hex) => !ways.get(hex)!.includes(null))]; // Where your card lets you build, and only a landmark.
 
   const special = HEXES.filter((hex) => ground[hex] === 'helper' || ground[hex] === 'castle');
   const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'castles');
@@ -165,24 +202,34 @@ export function Countryside(props: BoardProps) {
   const arrived = newMoves(props).flatMap((move) => turnIn(move)[1].map(({ to }) => to)).filter((hex) => hex in houses && !drafted.includes(hex));
   const apart = Math.min(APART, 1800 / arrived.length);
 
-  const ask = (what: string): void => void onPick?.(write(words, what === asked ? '' : what));
-  const choose = (hex: number): void => void onPick?.(write(wordsWith(turn, hex)));
+  const ask = (what: string): void => onPick?.(write(words, what === asked ? '' : what));
+  /** Builds a house, or lifts one of yours, or puts down the one in the air. */
+  const choose = (hex: number, way: Way): void => onPick?.(write([...done, ...(way ? [way] : []), hex in houses ? `${nameOfHex(hex)}-` : `${from === null ? '' : `${nameOfHex(from)}-`}${nameOfHex(hex)}`]));
+  /** You tap what you want. Only when there is more than one way to do that you have to choose. */
+  const tapped = (hex: number): void => {
+    const here = ways.get(hex);
+    if (here?.length === 1) return choose(hex, here[0]!);
+    if (here) return ask(`ways ${nameOfHex(hex)}`);
+    if (from !== null) return onPick?.(write(done)); // It stays where it was.
+    ask(help[hex] ? `helper ${help[hex]}` : hex in houses ? `friend ${houses[hex]}` : 'castles');
+  };
 
   // The whole map is too small for a finger. So on your turn the camera goes to where you can build, and when it is over it goes back.
   const [pane, map] = [useRef<HTMLDivElement>(null), useRef<SVGSVGElement>(null)];
-  const [camera, isClose] = useCamera(pane, map, MAP);
-  const doing = onMove && !sending ? `${game.moves.length} ${helper} ${from}` : null;
+  const [camera, seen] = useCamera(pane, map, MAP);
+  const goal = yours.length > 0 ? yours : places; // First where your card lets you build, and after that all that your landmarks can do.
+  const doing = onMove && !sending ? `${game.moves.length} ${mustBuild(now) > 0}` : null;
   const inSight = (hex: number): boolean => camera.current!.shows(around([hex], HIGH / 2));
   useLayoutEffect(() => camera.current!.stay()); // The end of a game, or a friend's turn, needs other room than yours.
-  const last = useRef({ doing, built: done.length });
+  const last = useRef({ doing, from, built: done.length });
   useEffect(() => {
-    const isNew = last.current.doing !== doing || words.length === 0;
+    const isNew = last.current.doing !== doing || words.length === 0 || (from !== null && from !== last.current.from);
     const hasBuilt = last.current.built < done.length;
-    last.current = { doing, built: done.length };
+    last.current = { doing, from, built: done.length };
     if (doing === null) return camera.current!.look(props.from ? around(props.from.split(' ').map((name) => hexNamed(name)!)) : null);
-    if (places.length === 0) return;
+    if (goal.length === 0) return;
     const wait = words.length === 0 ? arrived.length * apart + LANDS + 400 : hasBuilt ? LANDS + 100 : 0; // First you see what the others did, or your own house land.
-    if (isNew ? !camera.current!.shows(around(places)) : !places.some(inSight)) camera.current!.look(around(places), wait); // Within a turn it rather stands still, or it moves away from under your finger.
+    if (isNew ? !camera.current!.shows(around(goal)) : !places.some(inSight)) camera.current!.look(around(goal), wait); // Within a turn it rather stands still, or it moves away from under your finger.
   }, [doing, words.length]);
   useEffect(() => {
     const show = ({ target }: Event): void => {
@@ -193,34 +240,60 @@ export function Countryside(props: BoardProps) {
     return () => pane.current?.removeEventListener('wanted', show);
   }, []);
 
+  const [ring, setRing] = useState<Ring | null>(null);
+  useLayoutEffect(() => {
+    if (open === null || !ways.has(open)) return setRing(null);
+    camera.current!.keep(around([open]));
+    const { sight, finger } = camera.current!;
+    setRing(ringAround(open, ways.get(open)!, finger, sight));
+  }, [open, ways.size, seen]); // Also after you moved the map, or folded your phone.
+
   const [aim, setAim] = useState<number | null>(null); // The place under your finger.
   const finger = useRef(false);
-  const chosen = useRef({ hex: -1, at: 0 });
+  const tap = useRef({ x: 0, y: 0, at: 0 }); // The last one that did something.
+  useEffect(() => {
+    if (ring && !finger.current) map.current!.querySelector<SVGElement>('.way')!.focus({ preventScroll: true }); // For a keyboard, and for a screen reader.
+  }, [ring]);
   const under = (event: PointerEvent): number | null => {
     const { x, y, scale } = camera.current!.spotAt(event);
     return nearest([...places, ...special, ...Object.keys(houses).map(Number)], [x - RIM, y - RIM], event.pointerType === 'mouse' ? WIDE / 2 : Math.max(WIDE / 2, REACH / scale));
   };
   const press = (event: PointerEvent): void => {
     finger.current = true;
+    if (event.timeStamp - tap.current.at < 400 && Math.hypot(event.clientX - tap.current.x, event.clientY - tap.current.y) < REACH) return; // A double tap: what you wanted is already done.
+    if (camera.current!.down(event) || open !== null) return event.stopPropagation(); // It doesn't point at anything.
     const hex = under(event);
-    if (hex === chosen.current.hex && event.timeStamp - chosen.current.at < 500) return; // A double tap: the house is already there.
-    if (camera.current!.down(event)) return event.stopPropagation();
-    if (hex !== null && places.includes(hex) && camera.current!.fitsFinger) setAim(hex);
+    if (hex !== null && ways.has(hex) && camera.current!.fitsFinger) setAim(hex);
   };
   const lift = (event: PointerEvent): void => {
     setAim(null);
-    if (!camera.current!.up(event)) return;
+    if (!camera.current!.up(event, open === null ? undefined : Infinity)) return; // In a ring you can take your time.
     const hex = under(event);
     const isSmall = !camera.current!.fitsFinger && event.pointerType !== 'mouse';
-    if (hex !== null && places.includes(hex)) {
-      if (isSmall) return camera.current!.closer(event);
-      chosen.current = { hex, at: event.timeStamp };
-      return choose(hex);
+    if (isSmall && open === null && (hex === null ? !asked : ways.has(hex))) return camera.current!.closer(event);
+    tap.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    if (open !== null) {
+      const way = (event.target as Element).closest<SVGElement>('[data-way]')?.dataset.way;
+      return way === undefined ? ask('') : choose(open, (way || null) as Way);
     }
-    if (hex !== null) return ask(help[hex] ? `helper ${help[hex]}` : hex in houses ? `friend ${houses[hex]}` : 'castles');
-    if (asked) ask('');
-    else if (isSmall) camera.current!.closer(event);
+    if (hex !== null) return tapped(hex);
+    if (from !== null || asked) onPick?.(write(done));
   };
+  /** What makes a part of the map a button for a keyboard, and for a screen reader, which clicks without a finger. The map itself hears of fingers. */
+  const button = (label: string, act: () => void): SVGAttributes<SVGElement> => ({
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': label,
+    onClick: ({ detail }) => {
+      if (!finger.current || detail === 0) act();
+      finger.current = false;
+    },
+    onKeyDown: (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      act();
+    },
+  });
 
   return (
     <>
@@ -242,7 +315,19 @@ export function Countryside(props: BoardProps) {
           <rect className="board-top" x={-RIM} y={-RIM} width={MAP.width} height={MAP.height - 3} rx="7" />
           <Lands ground={ground} houses={houses} hexes={HEXES} />
           <path className="seams" d={SEAMS} />
-          {places.length > 0 && <><path className="around" d={onEach(places, HEX)} /><Lands ground={ground} houses={houses} hexes={places} /><path className="pale" d={onEach(places, HEX)} /></>}
+          {places.length > 0 && (
+            <>
+              <path className="around with" d={onEach(others, HEX)} />
+              <path className="around" d={onEach(yours, HEX)} />
+              <Lands ground={ground} houses={houses} hexes={places} />
+              <path className="pale" d={onEach(places, HEX)} />
+              {places.map((hex) => {
+                const [[x, y], helpers] = [middleOf(hex), ways.get(hex)!.filter((way) => way !== null)];
+                const size = Math.min(12, 17 / helpers.length);
+                return helpers.map((helper, index) => <Picture key={`${hex} ${helper}`} of={helper} x={x + (index - helpers.length / 2) * size} y={y - size / 2} width={size} height={size} />);
+              })}
+            </>
+          )}
           {special.map((hex) => {
             const [x, y] = middleOf(hex);
             const of = help[hex] ?? 'castle';
@@ -256,42 +341,36 @@ export function Countryside(props: BoardProps) {
           {typeof aim === 'number' && <path className="aim" d={onEach([aim], HEX)} />}
           {Object.entries(houses).map(([hex, player]) => {
             const order = arrived.indexOf(Number(hex));
-            const look = Number(hex) === from ? 'lifted' : asked === `friend ${player}` ? 'beats' : undefined;
+            const look = Number(hex) === from ? 'lifted' : ways.has(Number(hex)) ? 'moves' : asked === `friend ${player}` ? 'beats' : undefined;
             return <Built key={`${hex} ${player}`} hex={Number(hex)} color={paintOf(game.players, player)!} after={drafted.includes(Number(hex)) ? 0 : order * apart} look={look} />;
           })}
           <Spots ground={ground} help={help} />
-          {places.map((hex) => {
+          {[...ways].map(([hex, here]) => {
             const [x, y] = middleOf(hex);
-            return (
-              <rect
-                key={hex}
-                className="can"
-                role="button"
-                tabIndex={0}
-                aria-label={`${ground[hex]} ${nameOfHex(hex)}`}
-                x={x - 10}
-                y={y - 8.7}
-                width="20"
-                height="17.4"
-                onFocus={(event) => event.currentTarget.matches(':focus-visible') && !inSight(hex) && camera.current!.look(around([hex]))}
-                onClick={({ detail }) => {
-                  if (!finger.current || detail === 0) choose(hex); // A screen reader clicks without a finger.
-                  finger.current = false;
-                }}
-                onKeyDown={(event: KeyboardEvent) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  event.preventDefault();
-                  choose(hex);
-                }}
-              />
-            );
+            const label = hex in houses ? `Move your house on ${nameOfHex(hex)}` : `${ground[hex]} ${nameOfHex(hex)}${here.some((way) => way !== null) ? `, with ${eitherOf(here)}` : ''}`;
+            return <rect key={hex} className="can" {...button(label, () => tapped(hex))} x={x - 10} y={y - 8.7} width="20" height="17.4" onFocus={(event) => event.currentTarget.matches(':focus-visible') && !inSight(hex) && camera.current!.look(around([hex]))} />;
           })}
+          {ring && ring.hex === open && (
+            <g className="choices" onKeyDown={({ key }) => key === 'Escape' && ask('')}>
+              <rect className="dim" x={-RIM} y={-RIM} width={MAP.width} height={MAP.height} rx="7" />
+              <path className="open" d={onEach([ring.hex], HEX)} />
+              {ring.hex in houses && <g className="house" transform={`translate(${middleOf(ring.hex)})`} style={{ color: paintOf(game.players, player) }}><House /></g>}
+              {ring.choices.map(([way, spot]) => (
+                <g key={way} transform={`translate(${spot}) scale(${ring.size})`}>
+                  <g className={way ? 'way with' : 'way'} data-way={way ?? ''} {...button(capital(eitherOf([way])), () => choose(ring.hex, way))}>
+                    <circle r={CHOICE} />
+                    {way ? <Picture of={way} x="-8" y="-8" width="16" height="16" /> : <g className="house" style={{ color: paintOf(game.players, player) }}><House /></g>}
+                  </g>
+                </g>
+              ))}
+            </g>
+          )}
         </svg>
       </div>
-      {isClose ? (
+      {seen.isClose ? (
         <button type="button" className="look" aria-label="See the whole map" onClick={() => camera.current!.look(null)}><Icon of="map" /></button>
       ) : (
-        places.length > 0 && !hasMouse() && <button type="button" className="look" aria-label="See where you can build" onClick={() => camera.current!.approach(around(places))}><Icon of="closer" /></button>
+        places.length > 0 && !hasMouse() && <button type="button" className="look" aria-label="See where you can build" onClick={() => camera.current!.approach(around(goal))}><Icon of="closer" /></button>
       )}
     </>
   );

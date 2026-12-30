@@ -102,14 +102,15 @@ const PICTURES = {
     const { x, y, width } = await page.locator('.game .world').boundingBox();
     return card(await cut(page, { x, y, width, height: width * 0.462 }), 'left: 32px; width: 336px; top: 0; border-radius: 0 0 14px 14px') + card(await cut(page, page.locator('.kept')), 'left: 32px; width: 336px; bottom: 8px; padding: 9px 0 0; border-radius: 14px; background: ' + (dark ? '#161d1a' : '#f4f5f1'));
   },
-  // The table twice: while a friend plays you see the whole map, and on your turn it comes closer.
+  // The table twice: while a friend plays you see the whole map, and on your turn it comes closer. There a ring asks with what you build.
   village: async (page) => {
-    const show = async (game, place) => {
+    const show = async (game, place, tapped) => {
       await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...game }, '.game .village');
+      if (tapped) await page.getByRole('button', { name: tapped }).tap();
       const { x, y, width, height } = await page.locator('.game').boundingBox();
       return card(await cut(page, { x, y, width, height: height - 3 }), `width: 180px; top: 50%; translate: 0 -50%; border-radius: 16px; ${place}`); // Without the line you pull.
     };
-    return (await show({ ...VILLAGE, moves: VILLAGE.moves.slice(0, -1) }, 'left: 13px')) + (await show(VILLAGE, 'right: 13px'));
+    return (await show({ ...VILLAGE, moves: VILLAGE.moves.slice(0, -1) }, 'left: 13px')) + (await show(VILLAGE, 'right: 13px', 'grass C11, with your card, farm or tavern'));
   },
   clock: async (page, dark) => {
     const [bonus, since] = [{ each: 300_000, back: 5_000 }, Date.now()];
