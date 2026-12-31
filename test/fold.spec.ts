@@ -238,6 +238,20 @@ test('an open phone is a book, and keeps your place in it', async ({ page, conte
   }
 });
 
+test('what you opened is still there when you fold the phone', async ({ page, context }) => {
+  const [table = ''] = await tablesFor(context);
+  for (const [path, opens] of [[table.replace(/\d+$/, '1'), 'New table'], [table, 'You and this device']] as const) {
+    await page.goto(path);
+    await page.getByRole('button', { name: opens }).tap();
+    for (const size of [CLOSED, OPEN]) {
+      await page.setViewportSize(size);
+      await takes(page, 0, size.height, size.width);
+      await expect(page.locator('.home')).toHaveCount(size === OPEN && opens === 'New table' ? 1 : 0); // Where you opened it.
+      await expect(page.getByRole('dialog', { name: opens })).toBeVisible();
+    }
+  }
+});
+
 test('a chat without a board keeps its width while you write', async ({ page, context }) => {
   const [table] = await tablesFor(context);
   await page.setViewportSize({ width: 401, height: 590 }); // A closed Duo, with Safari set to 115%.

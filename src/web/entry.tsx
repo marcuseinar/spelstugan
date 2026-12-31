@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Invitation } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf } from '../shared/words';
+import type { Failure } from './api';
 import { post } from './api';
 import type { Someone } from './art';
 import { Cottage } from './art';
@@ -15,7 +16,7 @@ const PROMISE = 'No password, no email. We keep your name and what you write, an
 
 /** Sends a form, shows what went wrong, and goes to the group when it worked. */
 function useEntry(path: string) {
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
   const enter = async (body: unknown): Promise<void> => {
     setBusy(true);
@@ -25,7 +26,7 @@ function useEntry(path: string) {
       return go(`/g/${answer.ok.id}`, { replace: true });
     }
     setBusy(false);
-    setProblem(answer.problem);
+    setProblem(answer);
   };
   return { problem, busy, enter };
 }
@@ -45,7 +46,7 @@ export function Page({ title, art, children }: { title: string; art?: ReactNode;
   );
 }
 
-const Problem = ({ children }: { children: string | null }) => (children ? <p className="problem" role="alert">{children}</p> : null);
+const Problem = ({ children }: { children: string | null | undefined }) => (children ? <p className="problem" role="alert">{children}</p> : null);
 
 // ---- Start ----------------------------------------------------------------
 
@@ -84,7 +85,7 @@ function StartForm({ onName }: { onName?: (name: string) => void }) {
     <form onSubmit={(event) => void enter(fieldsOf(event))}>
       <Field label="What is the group called?" name="group" placeholder="Friday games" maxLength={LIMITS.groupName} required />
       <Field label="Your name" name="name" maxLength={LIMITS.name} onChange={(event) => onName?.(event.target.value)} required />
-      <Problem>{problem}</Problem>
+      <Problem>{problem?.problem}</Problem>
       <button className="primary" disabled={busy}>Start group</button>
       <p className="quiet">{PROMISE}</p>
     </form>
@@ -114,18 +115,19 @@ function LinkDialog({ onClose }: { onClose: () => void }) {
 
 export function JoinScreen({ group, code }: { group: string; code: string }) {
   const [invitation, setInvitation] = useState<Invitation | null>(null);
-  const [broken, setBroken] = useState<string | null>(null);
+  const [broken, setBroken] = useState<Failure | null>(null);
   const [name, setName] = useState('');
   const { problem, busy, enter } = useEntry(`/${group}/join`);
-  useEffect(() => {
-    void post<Invitation>(`/${group}/invite`, { code }).then((answer) => {
-      if ('problem' in answer) setBroken(answer.problem);
-      else if (answer.ok.alreadyIn) go(`/g/${group}`, { replace: true });
-      else setInvitation(answer.ok);
-    });
-  }, [group, code]);
+  const open = async (): Promise<void> => {
+    setBroken(null);
+    const answer = await post<Invitation>(`/${group}/invite`, { code });
+    if ('problem' in answer) setBroken(answer);
+    else if (answer.ok.alreadyIn) go(`/g/${group}`, { replace: true });
+    else setInvitation(answer.ok);
+  };
+  useEffect(() => void open(), [group, code]);
 
-  if (broken !== null) return <DeadEnd reason={broken} />;
+  if (broken) return <DeadEnd reason={broken.problem} onAgain={broken.passes ? open : undefined} />;
   if (invitation === null) return <Page title="Opening the invite" art={<Cottage people={[]} />}><p className="lead">One moment.</p></Page>;
 
   const people = invitation.members
@@ -138,7 +140,7 @@ export function JoinScreen({ group, code }: { group: string; code: string }) {
       <p className="lead">{whoIsIn(people)}</p>
       <form onSubmit={(event) => void enter({ ...fieldsOf(event), code })}>
         <Field label="Your name" name="name" maxLength={LIMITS.name} onChange={(event) => setName(event.target.value)} autoFocus required />
-        <Problem>{problem}</Problem>
+        <Problem>{problem?.problem}</Problem>
         <button className="primary" disabled={busy}>Join the group</button>
         <p className="quiet">{PROMISE}</p>
       </form>
@@ -158,20 +160,22 @@ function whoIsIn(people: readonly Someone[]): string {
 /** Asks for a tap first, so that a link preview or a stray load can't use up the code. */
 export function DeviceScreen({ group, code }: { group: string; code: string }) {
   const { problem, busy, enter } = useEntry(`/${group}/device`);
-  if (problem !== null) return <DeadEnd reason={problem} />;
+  if (problem && !problem.passes) return <DeadEnd reason={problem.problem} />;
   return (
     <Page title="Use this device" art={<Cottage people={[{ name: '', here: true }]} />}>
       <p className="lead">You'll be signed in here as yourself, and stay signed in on your other device.</p>
+      <Problem>{problem?.problem}</Problem>
       <button type="button" className="primary" disabled={busy} onClick={() => void enter({ code })}>Sign in here</button>
     </Page>
   );
 }
 
-export function DeadEnd({ title = "That didn't work", reason }: { title?: string; reason: string }) {
+export function DeadEnd({ title = "That didn't work", reason, onAgain }: { title?: string; reason: string; onAgain?: (() => Promise<void>) | undefined }) {
   return (
     <Page title={title} art={<Cottage people={[]} />}>
       <p className="lead">{reason}</p>
-      <button type="button" className="primary" onClick={() => go('/', { replace: true })}>Go to the start</button>
+      {onAgain && <button type="button" className="primary" onClick={() => void onAgain()}>Try again</button>}
+      <button type="button" className={onAgain ? undefined : 'primary'} onClick={() => go('/', { replace: true })}>Go to the start</button>
     </Page>
   );
 }

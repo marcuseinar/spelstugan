@@ -80,6 +80,25 @@ describe('getting in', () => {
     expect((await post('/api/groups/mine', {}, broken.cookie)).status).toBe(500);
   });
 
+  it('does what you ask in your other groups when one of them fails', async () => {
+    const [broken, fine] = [await annasGroup(), await annasGroup()];
+    const cookies = `${broken.cookie}; ${fine.cookie}`;
+    await runInDurableObject(groupWith(broken.id), (_, { storage }) => {
+      for (const table of ['device_codes', 'devices', 'pictures']) storage.sql.exec(`DROP TABLE ${table}`);
+    });
+    expect((await (await post('/api/groups/mine/codes', {}, cookies)).json<{ group: string }[]>()).map(({ group }) => group)).toEqual([fine.id]);
+    expect((await post('/api/groups/mine/push', { address: null }, cookies)).status).toBe(200);
+    const picture = btoa('\xff\xd8\xff');
+    expect((await post('/api/groups/mine/picture', { picture }, cookies)).status).toBe(200);
+    expect((await fine.anna.next('member')).member.picture).toContain(fine.id);
+    const third = await annasGroup();
+    const joined = await post(`/api/groups/${third.id}/join`, { code: third.welcome.invite, name: 'Annie' }, cookies);
+    expect((await (await Phone.open(third.id, cookieOf(joined))).next('welcome')).members[1]!.picture).toContain(third.id); // It came along from the group that works.
+    for (const [path, body] of [['codes', {}], ['push', { address: null }], ['picture', { picture }]] as const) {
+      expect((await post(`/api/groups/mine/${path}`, body, broken.cookie)).status).toBe(500);
+    }
+  });
+
   it('says so when a group does not exist', async () => {
     expect(await (await Phone.open('zzzzzzzzzzzz', '')).closed).toBe(CLOSED.noGroup);
   });
@@ -103,6 +122,14 @@ describe('getting in', () => {
     const second = await Phone.open(id, cookieOf(added));
     expect((await second.next('welcome')).you).toBe(1);
     expect((await post(`/api/groups/${id}/device`, { code })).status).toBe(409);
+  });
+
+  it('keeps the code for the Home Screen when you also make one for another phone', async () => {
+    const { id, anna, cookie } = await annasGroup();
+    const [home] = await (await post('/api/groups/mine/codes', {}, cookie)).json<{ code: string }[]>();
+    anna.send({ type: 'device-code' });
+    const { code } = await anna.next('device-code');
+    for (const one of [home!.code, code]) expect((await post(`/api/groups/${id}/device`, { code: one })).status).toBe(200);
   });
 });
 
@@ -220,12 +247,32 @@ describe('talking', () => {
         for (let one = 0; one < messages; one++) sql.exec("INSERT INTO messages (channel, member, text, at, nonce) VALUES (1, 2, 'Hi', 0, ?)", crypto.randomUUID());
       });
       rows = 0;
-      await (await Phone.open(id, cookie)).next('welcome');
+      const phone = await Phone.open(id, cookie);
+      phone.send({ type: 'history', channel: 1 });
+      expect((await phone.next('history')).messages).toHaveLength(50);
       return rows;
     };
     const few = await rowsToOpenWith(200);
     expect(few).toBeGreaterThan(0);
     expect(await rowsToOpenWith(2_000)).toBe(few);
+  });
+
+  it('gives a phone that comes back as much as it had', async () => {
+    const { id, anna } = await annasGroup();
+    await runInDurableObject(groupWith(id), (_, { storage: { sql } }) => {
+      for (let one = 1; one <= 600; one++) sql.exec("INSERT INTO messages (channel, member, text, at, nonce) VALUES (1, 1, ?, 0, ?)", `${one}`, `${one}`);
+    });
+    const ask = async (what: { held?: number; before?: number }) => {
+      anna.send({ type: 'history', channel: 1, ...what });
+      const { messages, more } = await anna.next('history');
+      return [messages.length, messages[0]?.text, messages.at(-1)?.text, more];
+    };
+    expect(await ask({})).toEqual([50, '551', '600', true]);
+    expect(await ask({ before: 551 })).toEqual([50, '501', '550', true]);
+    expect(await ask({ held: 130 })).toEqual([130, '471', '600', true]);
+    expect(await ask({ held: 3 })).toEqual([50, '551', '600', true]);
+    expect(await ask({ held: 100_000 })).toEqual([500, '101', '600', true]);
+    expect(await ask({ held: 130, before: 100 })).toEqual([99, '1', '99', false]);
   });
 
   it('starts a newcomer with nothing unread', async () => {
@@ -251,6 +298,10 @@ describe('talking', () => {
     anna.send({ type: 'add-channel', name: 'Rules' });
     expect((await bo.next('channel')).channel.name).toBe('Rules');
     bo.send({ type: 'add-channel', name: 'rules' });
+    expect((await bo.next('refused')).reason).toContain('already');
+    anna.send({ type: 'add-channel', name: 'Öl' });
+    expect((await bo.next('channel')).channel.name).toBe('Öl');
+    bo.send({ type: 'add-channel', name: 'öl' });
     expect((await bo.next('refused')).reason).toContain('already');
   });
 

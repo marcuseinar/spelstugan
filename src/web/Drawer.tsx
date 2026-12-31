@@ -1,5 +1,6 @@
 import type { PointerEvent, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { claimSwipes } from './swipe';
 
 const STILL = 5; // How far a finger may slip in a tap.
 const FLICK = 0.3; // This many pixels in a millisecond, and it goes all the way.
@@ -34,6 +35,7 @@ export function Drawer({ label, front, falls = false, children }: Props) {
     table.addEventListener('click', putBack);
     return () => table.removeEventListener('click', putBack);
   }, [isOut]);
+  useEffect(() => claimSwipes(pull.current, () => grip.current.holds), []);
   useLayoutEffect(() => {
     const { scrollHeight, clientHeight, style } = inside.current!;
     style.touchAction = scrollHeight > clientHeight ? 'pan-y' : 'none'; // If there is more than fits you read on in it, or else a finger anywhere pulls it.
@@ -64,7 +66,7 @@ export function Drawer({ label, front, falls = false, children }: Props) {
   const hand = { onPointerDown: grab, onPointerMove: move, onPointerUp: letGo, onPointerCancel: letGo };
   return (
     <>
-      <div className={isOut ? 'veil down' : 'veil'} {...hand} onClick={() => !grip.current.pulls && setOut(false)} />
+      <div ref={claimSwipes} className={isOut ? 'veil down' : 'veil'} {...hand} onClick={() => !grip.current.pulls && setOut(false)} />
       <div className="drawer">
         <div ref={pull} className={isOut ? 'pull out' : 'pull'} {...hand}>
           <div ref={inside} className="inside" inert={!isOut}>{children}</div>

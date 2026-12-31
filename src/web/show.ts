@@ -4,6 +4,7 @@ import { beatIn, buzzIn, catchUpFrom } from './Board';
 import type { Moment } from './GamePanel';
 import { keepShown, recallShown } from './kept';
 import { settings } from './settings';
+import { roundAt } from './state';
 
 /** How far your board has come in a game: how many moves it has shown, and whether the dice for the next one have landed. */
 export interface Place {
@@ -73,9 +74,10 @@ export function usePlaying(game: Game, then: Moment | null, from: (now: Place) =
 
 /** Your board in a game. It also plays what you missed since you last saw it. */
 export function useShow(group: string, channel: number, game: Game, then: Moment | null) {
+  const round = roundAt(game);
   const show = usePlaying(game, then, (now) => {
     if (!settings().missed) return now;
-    const ply = Math.max(recallShown(group, channel), catchUpFrom(game));
+    const ply = Math.max(recallShown(group, channel, round), catchUpFrom(game));
     return ply < now.ply ? { ply, thrown: false } : now;
   });
   const { at, beat, behind } = show;
@@ -83,8 +85,8 @@ export function useShow(group: string, channel: number, game: Game, then: Moment
     if (beat && !behind) navigator.vibrate?.(buzzIn(game, beat));
   }, [beat]);
   useEffect(() => {
-    if (then === null) keepShown(group, channel, at.ply);
-  }, [group, channel, then, at.ply]);
+    if (then === null) keepShown(group, channel, round, at.ply);
+  }, [group, channel, round, then, at.ply]);
   return show;
 }
 

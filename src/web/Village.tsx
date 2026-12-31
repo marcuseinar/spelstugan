@@ -251,23 +251,25 @@ export function Countryside(props: BoardProps) {
   }, [open, ways.size, seen]); // Also after you moved the map, or folded your phone.
 
   const [aim, setAim] = useState<number | null>(null); // The place under your finger.
-  const finger = useRef(false);
+  const touched = useRef(-Infinity); // When a finger last came or went.
+  const byFinger = (): boolean => performance.now() - touched.current < 1000;
   const tap = useRef({ x: 0, y: 0, at: 0 }); // The last one that did something.
   useEffect(() => {
-    if (ring && !finger.current) map.current!.querySelector<SVGElement>('.way')!.focus({ preventScroll: true }); // For a keyboard, and for a screen reader.
+    if (ring && !byFinger()) map.current!.querySelector<SVGElement>('.way')!.focus({ preventScroll: true }); // For a keyboard, and for a screen reader.
   }, [ring]);
   const under = (event: PointerEvent): number | null => {
     const { x, y, scale } = camera.current!.spotAt(event);
     return nearest([...places, ...special, ...Object.keys(houses).map(Number)], [x - RIM, y - RIM], event.pointerType === 'mouse' ? WIDE / 2 : Math.max(WIDE / 2, REACH / scale));
   };
   const press = (event: PointerEvent): void => {
-    finger.current = true;
+    touched.current = performance.now();
     if (event.timeStamp - tap.current.at < 400 && Math.hypot(event.clientX - tap.current.x, event.clientY - tap.current.y) < REACH) return; // A double tap: what you wanted is already done.
     if (camera.current!.down(event) || open !== null) return event.stopPropagation(); // It doesn't point at anything.
     const hex = under(event);
     if (hex !== null && ways.has(hex) && camera.current!.fitsFinger) setAim(hex);
   };
   const lift = (event: PointerEvent): void => {
+    touched.current = performance.now();
     setAim(null);
     if (!camera.current!.up(event, open === null ? undefined : Infinity)) return; // In a ring you can take your time.
     const hex = under(event);
@@ -281,14 +283,13 @@ export function Countryside(props: BoardProps) {
     if (hex !== null) return tapped(hex);
     if (from !== null || asked) onPick?.(write(done));
   };
-  /** What makes a part of the map a button for a keyboard, and for a screen reader, which clicks without a finger. The map itself hears of fingers. */
+  /** What makes a part of the map a button for a keyboard, and for a screen reader, which clicks without a finger. The map itself hears of fingers, and an iPhone can send two clicks after them. */
   const button = (label: string, act: () => void): SVGAttributes<SVGElement> => ({
     role: 'button',
     tabIndex: 0,
     'aria-label': label,
     onClick: ({ detail }) => {
-      if (!finger.current || detail === 0) act();
-      finger.current = false;
+      if (detail === 0 || !byFinger()) act();
     },
     onKeyDown: (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -308,6 +309,7 @@ export function Countryside(props: BoardProps) {
         onPointerMove={(event) => camera.current!.move(event) && setAim(null)}
         onPointerUp={lift}
         onPointerCancel={(event) => {
+          touched.current = performance.now();
           camera.current!.up(event);
           setAim(null);
         }}

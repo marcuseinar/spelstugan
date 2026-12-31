@@ -17,7 +17,7 @@ import { onDuo } from './screen';
 import { set, useSettings } from './settings';
 import { turnSound, useSound } from './sound';
 import type { GroupState } from './state';
-import { nameFor } from './state';
+import { memberWith, nameFor } from './state';
 import { TellSwitches } from './TellMe';
 import { Dialog, Field, Icon, ShareLink } from './ui';
 
@@ -121,13 +121,14 @@ function TimeChoice({ time, onChoose }: { time: Time | undefined; onChoose: (tim
 export function NewGameDialog({ live, state, onClose, against }: Props & { against?: number | undefined }) {
   const start = useStartGame(live, state, onClose);
   const [kind, setKind] = useState<Kind>('chess');
-  const [picked, setPicked] = useState<readonly number[]>(against === undefined ? [] : [against]);
+  const [chosen, setChosen] = useState<readonly number[]>(against === undefined ? [] : [against]);
+  const picked = chosen.filter((id) => memberWith(state, id)?.name); // Someone can leave while you pick.
   const [time, setTime] = useState<Time>();
   const { title, pitch, seats: [, most] } = GAMES[kind];
   const severalFit = most > 2;
   const friends = state.members.filter(({ id, name }) => name !== null && id !== state.you && (severalFit || id === (against ?? id)));
   const isFull = picked.length >= most - 1;
-  const pick = (member: number): void => setPicked(picked.includes(member) ? picked.filter((id) => id !== member) : [...picked, member]);
+  const pick = (member: number): void => setChosen(picked.includes(member) ? picked.filter((id) => id !== member) : [...picked, member]);
   return (
     <Dialog title="New table" onClose={onClose}>
       <div className="views wide" role="group" aria-label="Game">

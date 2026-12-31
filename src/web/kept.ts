@@ -68,9 +68,12 @@ export function startOver(): void {
 const byChannel = <T>(key: string): Record<number, T> => trying(() => JSON.parse(localStorage.getItem(key) ?? '{}')) ?? {};
 const keepFor = (key: string, channel: number, value: unknown): void => void trying(() => localStorage.setItem(key, JSON.stringify({ ...byChannel(key), [channel]: value })));
 
-/** How many moves of a game your board has shown on this device. */
-export const recallShown = (group: string, channel: number): number => byChannel<number>(SHOWN + group)[channel] ?? 0;
-export const keepShown = (group: string, channel: number, ply: number): void => keepFor(SHOWN + group, channel, ply);
+/** How many moves of a game your board has shown on this device. A rematch starts from none. */
+export const recallShown = (group: string, channel: number, round: number): number => {
+  const shown = byChannel<{ ply: number; round: number }>(SHOWN + group)[channel];
+  return shown?.round === round ? shown.ply : 0;
+};
+export const keepShown = (group: string, channel: number, round: number, ply: number): void => keepFor(SHOWN + group, channel, { ply, round });
 
 /** The moves you last tried in a game, for as long as it goes the way you thought. Nobody else gets them. */
 export const recallPlan = (group: string, channel: number, round: number): Line | null => {

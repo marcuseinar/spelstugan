@@ -88,6 +88,7 @@ export function useArrows(back: () => void, forward: () => void): void {
 /** A sheet from the bottom of a phone, a box in the middle of anything larger. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pressedOutside = useRef(false);
   const heading = useId();
   useEffect(() => dialog.current?.showModal(), []);
   const close = async (): Promise<void> => {
@@ -97,15 +98,17 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     onClose();
   };
   return (
-    // A tap that lands on the dialog itself, not on what's in it, is a tap outside the box.
+    // A tap that lands on the dialog itself, not on what's in it, is a tap outside the box. Selecting text can end there too.
     <dialog
       ref={dialog}
       aria-labelledby={heading}
       onCancel={(event) => {
+        if (event.target !== dialog.current) return; // Someone thought better of choosing a photo.
         event.preventDefault();
         void close();
       }}
-      onClick={(event) => event.target === dialog.current && void close()}
+      onPointerDown={(event) => void (pressedOutside.current = event.target === dialog.current)}
+      onClick={(event) => pressedOutside.current && event.target === dialog.current && void close()}
     >
       <div className="dialog">
         <header>

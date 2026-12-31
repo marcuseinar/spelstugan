@@ -75,7 +75,7 @@ function Choices({ live, you, message, onReply }: { live: LiveGroup; you: number
         ))}
       </div>
       <ContextMenu.Item className="choice" onClick={onReply}><Icon of="reply" />Reply</ContextMenu.Item>
-      <ContextMenu.Item className="choice" onClick={() => void navigator.clipboard.writeText(message.text)}><Icon of="copy" />Copy</ContextMenu.Item>
+      <ContextMenu.Item className="choice" onClick={() => void navigator.clipboard.writeText(message.text).catch(() => live.apply({ type: 'notice', text: "Your browser didn't let us copy that." }))}><Icon of="copy" />Copy</ContextMenu.Item>
       {message.member === you && (
         <ContextMenu.Item className="choice bad" onClick={() => live.send({ type: 'delete', message: message.id })}><Icon of="bin" />Delete</ContextMenu.Item>
       )}

@@ -101,7 +101,8 @@ export type Command =
   /** Whether someone is looking at the app on this device. A locked phone isn't. */
   | { readonly type: 'here'; readonly here: boolean }
   | { readonly type: 'delete'; readonly message: number }
-  | { readonly type: 'history'; readonly channel: number; readonly before?: number }
+  /** `held` is how many messages a phone already had when it lost its connection, so that it doesn't lose them too. */
+  | { readonly type: 'history'; readonly channel: number; readonly before?: number; readonly held?: number }
   | { readonly type: 'read'; readonly channel: number }
   | { readonly type: 'add-channel'; readonly name: string }
   /** Against other members. The order is left to chance. */

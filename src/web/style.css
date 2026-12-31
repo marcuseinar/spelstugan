@@ -844,6 +844,12 @@ p.line { font-size: 15px; }
 .composer { flex: none; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 8px; }
 @container (max-height: 500px) {
   .clocks em:not(.paid) { display: none; } /* A phone on its side has no room for what you are about to get, only for when you do. */
+  .game:not(.tabletop):has(.clocks.many) { /* Nor for two rows of clocks. */
+    --clocks: 54px;
+    .clocks { flex-wrap: nowrap; }
+    .clocks li { flex-basis: 0; padding: 0 9px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 0 4px; font-size: 13px; line-height: 1.25; }
+    .clocks b { grid-column: 1 / -1; font-size: 17px; }
+  }
 }
 /* While a keyboard takes half the screen: no status line, and where it is low the board goes beside the chat. With room to spare it gets all of the height, and what you write goes beside it too. */
 @container channel (max-height: 560px) {

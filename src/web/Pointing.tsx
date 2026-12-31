@@ -10,6 +10,7 @@ import { earlierBoard } from './GamePanel';
 import type { LiveGroup } from './live';
 import type { GroupState } from './state';
 import { memberWith, momentOf, nameFor } from './state';
+import { claimSwipes } from './swipe';
 
 /** What your next message is about: a move, or a place on the board as it was after that move. */
 export interface About {
@@ -115,6 +116,7 @@ export function Pointing({ state, game, marks, onTouch, onPoint, children }: Poi
     on.addEventListener('touchmove', claim, { passive: false }); // React only listens in, and couldn't claim it.
     return () => on.removeEventListener('touchmove', claim);
   }, []);
+  useEffect(() => claimSwipes(board.current), []);
   return (
     <div
       ref={board}
