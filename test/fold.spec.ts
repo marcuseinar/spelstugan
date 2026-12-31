@@ -305,6 +305,93 @@ test('a phone that lies down shows the board, all you need to play, and what was
   }
 });
 
+/** The words under a board that are broken in two, or lie over something else. */
+const brokenWords = (page: Page): Promise<string[]> =>
+  page.locator('.status').evaluate((line) => {
+    const [words, { top, bottom }] = [line.querySelector('p')!.firstChild!, line.getBoundingClientRect()];
+    return [...words.textContent!.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+      const range = document.createRange();
+      range.setStart(words, index);
+      range.setEnd(words, index + word.length);
+      const it = range.getBoundingClientRect();
+      return range.getClientRects().length > 1 || it.top < top || it.bottom > bottom ? [word] : [];
+    });
+  });
+
+/** The beginning of a game of Tågluff, up to where the first player takes one more card. */
+const TRAVELLED = { moves: ['kept 2/33 8', '25/2 1', 'kept 2', 'red 0/white', 'blue 3/red', 'pile/yellow'], start: 'red green white blue black/black green engine green:33 8 19/' };
+
+/** Lays these games on the tables, as if they had been played. */
+const lay = (page: Page, tables: ReadonlyMap<number, object>): Promise<void> =>
+  page.routeWebSocket(/live/, (phone) => {
+    phone.connectToServer().onMessage((data) => {
+      if (!String(data).includes('"type":"welcome"')) return phone.send(data);
+      const event = JSON.parse(String(data));
+      for (const { id, game } of event.channels) if (tables.has(id)) Object.assign(game, tables.get(id));
+      phone.send(JSON.stringify(event));
+    });
+  });
+
+test('the words under a board have room, and nothing jumps when you look back', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  await signIn(context, cookie);
+  const tables = new Map<number, object>();
+  for (const [kind, played] of Object.entries({
+    chess: { moves: ['e4', 'e5', 'Nf3', 'Nc6'] },
+    climb: { moves: ['2 7/1251', 'anchored', '10 10/6464', 'anchored'] },
+    rails: TRAVELLED,
+  })) {
+    anna.send({ type: 'new-game', kind, against: [2] });
+    tables.set((await anna.next('channel')).channel.id, { players: [1, 2], ended: { how: 'resigned', winner: 2 }, ...played });
+  }
+  await lay(page, tables);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => ['known:chess', 'known:climb', 'known:rails', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
+  const back = page.getByRole('button', { name: 'Back one move' });
+  const places = async (): Promise<[number, number]> => [(await back.boundingBox())!.y, (await page.locator('.game :is(.board, .mountain, .map)').boundingBox())!.x];
+  // The closed phone with Safari set to 115%, beside the clock, and the same phone on its side.
+  for (const size of [{ width: 317, height: 590 }, { width: 590, height: 401 }]) {
+    await page.setViewportSize(size);
+    for (const table of tables.keys()) {
+      await page.goto(`/g/${id}/${table}`);
+      await expect(page.locator('.status')).toContainText('Bo won');
+      await back.scrollIntoViewIfNeeded();
+      const [arrow, board] = await places();
+      for (let move = 0; move < 4; move++) {
+        expect(await brokenWords(page)).toEqual([]);
+        await back.tap();
+        const [arrowNow, boardNow] = await places();
+        expect(Math.abs(arrowNow - arrow)).toBeLessThan(2);
+        expect(Math.abs(boardNow - board)).toBeLessThan(2);
+      }
+    }
+  }
+});
+
+test('you see your own cards in Tågluff, also beside a clock and on a phone that lies down', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const anna = connect(id, cookie);
+  const { invite } = await anna.next('welcome');
+  await post(`/${id}/join`, { code: invite, name: 'Bo' });
+  await signIn(context, cookie);
+  anna.send({ type: 'new-game', kind: 'rails', against: [2] });
+  const table = (await anna.next('channel')).channel.id;
+  await lay(page, new Map([[table, { ...TRAVELLED, players: [1, 2], time: { each: 600_000, back: 5_000 }, since: Date.now(), used: {} }]]));
+  await page.addInitScript(() => ['known:rails', 'told-no'].forEach((hint) => localStorage.setItem(hint, 'yes')));
+  // Below the closed phone at 115% there are 34 more for the bar you swipe up.
+  await page.setViewportSize({ width: 317, height: 556 });
+  await page.goto(`/g/${id}/${table}`);
+  const hand = page.getByRole('list', { name: 'Your hand' });
+  await expect(page.locator('.status')).toContainText('Take one more card');
+  await expect(hand).toBeInViewport({ ratio: 0.8 });
+  await page.setViewportSize({ width: 590, height: 401 });
+  await page.locator('.game').evaluate((game) => game.scrollTo(0, 1000));
+  await expect(hand).toBeInViewport({ ratio: 0.8 });
+});
+
 test('you can pull the line between a board and its chat, and every game keeps it where you left it', async ({ page, context }) => {
   const [line, last] = [page.getByRole('slider', { name: 'Size of the chat' }), page.getByText('Or so I thought')];
   const height = (): Promise<number> => page.locator('.scroller').evaluate((it) => it.offsetHeight);

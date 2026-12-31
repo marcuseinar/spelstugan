@@ -15,7 +15,7 @@ export function startFillingScreen(): void {
   const seen = visualViewport;
   const whole = document.createElement('div');
   whole.id = 'screen';
-  whole.style.cssText = 'position: fixed; height: 100lvh; padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none';
+  whole.style.cssText = 'position: fixed; inset: 0 env(safe-area-inset-right) auto env(safe-area-inset-left); height: 100lvh; padding-bottom: env(safe-area-inset-bottom); visibility: hidden; pointer-events: none';
   document.body.append(whole);
   let timers: number[] = [];
   let width = 0;
@@ -81,6 +81,9 @@ export function startFillingScreen(): void {
   onChoice(look);
   now();
 }
+
+/** What a menu stays within: all of the page, but not the strip beside it where an iPhone Duo shows the clock. */
+export const inSight = (): Element | undefined => document.getElementById('screen') ?? undefined;
 
 const isWriting = (): boolean => document.activeElement?.matches(':read-write') ?? false;
 

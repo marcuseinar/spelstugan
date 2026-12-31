@@ -13,6 +13,7 @@ import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
 import type { Opens } from './OpenDialog';
 import { go } from './route';
+import { inSight } from './screen';
 import type { GroupState } from './state';
 import { askingYou, isSending, isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
@@ -128,7 +129,7 @@ function GroupMenu({ name, manages, onPick }: { name: string; manages: boolean; 
       </h1>
       <Menu.Portal>
         <Menu.Backdrop className="menu-backdrop" />
-        <Menu.Positioner className="menu-place" positionMethod="fixed" align="start" sideOffset={4} collisionPadding={12}>
+        <Menu.Positioner className="menu-place" positionMethod="fixed" align="start" sideOffset={4} collisionPadding={12} collisionBoundary={inSight()}>
           <Menu.Popup className="menu">
             {manages && <Menu.Item className="choice" onClick={() => onPick('edit')}><Icon of="edit" />Edit group</Menu.Item>}
             <Menu.Item className="choice" onClick={() => onPick('invite')}><Icon of="invite" />Invite friends</Menu.Item>
