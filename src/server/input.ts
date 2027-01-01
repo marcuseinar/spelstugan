@@ -96,7 +96,7 @@ export function parseCommand(raw: string | ArrayBuffer): Command | null {
       return isId(message) ? { type, message } : null;
     case 'history':
       if (!isId(channel)) return null;
-      return isId(before) ? { type, channel, before } : { type, channel };
+      return { type, channel, ...(isId(before) && { before }), ...(isId(input.held) && { held: input.held }) };
     case 'read':
       return isId(channel) ? { type, channel } : null;
     case 'add-channel': {

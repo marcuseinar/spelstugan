@@ -3,6 +3,7 @@ import { post } from './api';
 import { Face } from './art';
 import type { GroupState } from './state';
 import { memberWith } from './state';
+import { claimSwipes } from './swipe';
 import { Dialog } from './ui';
 
 const SIDE = 256; // Sharp on a phone in the largest place we show it, and 10 to 15 kB.
@@ -114,6 +115,7 @@ export function PictureDialog({ photo, onClose }: { photo: HTMLImageElement; onC
   return (
     <Dialog title="Move and zoom" onClose={onClose}>
       <div
+        ref={claimSwipes}
         className="crop"
         onPointerDown={({ currentTarget, pointerId, clientX, clientY }) => {
           currentTarget.setPointerCapture(pointerId);

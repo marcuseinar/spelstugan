@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { connect, post } from '../tools/friends.mjs';
 
 // Just after a delivery the files of a page can be missing for a moment, see index.html.
 for (const type of ['js', 'css']) {
@@ -11,3 +12,13 @@ for (const type of ['js', 'css']) {
     expect(asked).toBe(3);
   });
 }
+
+test('an invite can be tried again when there was no connection', async ({ page }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  const { invite } = await connect(id, cookie).next('welcome');
+  await page.route('**/invite', (route) => route.abort(), { times: 1 });
+  await page.goto(`/j/${id}#${invite}`);
+  await expect(page.getByText("Can't reach the server")).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).tap();
+  await expect(page.getByLabel('Your name')).toBeVisible();
+});

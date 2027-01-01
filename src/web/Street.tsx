@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { EmptyPlot, Face, SmallCottage } from './art';
-import { YouDialog } from './dialogs';
-import { NewGroupDialog } from './entry';
 import type { MyGroup } from './groups';
 import { countNew } from './news';
+import type { Opens } from './OpenDialog';
 import { hop } from './route';
 import { isYourTurn, memberWith, othersHere } from './state';
 import { Icon } from './ui';
@@ -13,13 +12,11 @@ interface Props {
   readonly groups: readonly MyGroup[];
   /** The group you are in, or null when you look at what waits for you in all of them. */
   readonly at: string | null;
+  readonly onOpen: (dialog: Opens) => void;
 }
 
 /** Your groups side by side, always within reach. You see from outside where someone is in, and where a game waits for you. */
-export function Street({ groups, at }: Props) {
-  const [dialog, setDialog] = useState<'new' | 'you' | null>(null);
-  const close = (): void => setDialog(null);
-  useEffect(close, [at]);
+export function Street({ groups, at, onOpen }: Props) {
   useSky();
   const current = groups.find(({ live }) => live.id === at) ?? groups[0]!;
   const turns = groups.reduce((sum, group) => sum + turnsIn(group), 0);
@@ -39,15 +36,13 @@ export function Street({ groups, at }: Props) {
           </Place>
         );
       })}
-      <button type="button" className="place" aria-label="New group" onClick={() => setDialog('new')}>
+      <button type="button" className="place" aria-label="New group" onClick={() => onOpen('new group')}>
         <EmptyPlot />
         <span className="under">New</span>
       </button>
-      <button type="button" className="place you" aria-label="You and this device" onClick={() => setDialog('you')}>
+      <button type="button" className="place you" aria-label="You and this device" onClick={() => onOpen('you')}>
         <Face member={memberWith(current.state, current.state.you)} look="lit" />
       </button>
-      {dialog === 'new' && <NewGroupDialog onClose={close} />}
-      {dialog === 'you' && <YouDialog live={current.live} state={current.state} onClose={close} />}
     </nav>
   );
 }

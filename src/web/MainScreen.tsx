@@ -7,6 +7,8 @@ import { ForYou } from './ForYou';
 import { GroupHome } from './GroupHome';
 import type { MyGroup } from './groups';
 import { useMyGroups } from './groups';
+import type { Opens } from './OpenDialog';
+import { OpenDialog } from './OpenDialog';
 import { cameFrom, go } from './route';
 import { useTwoPages } from './screen';
 import { isYourTurn } from './state';
@@ -34,6 +36,9 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
     document.title = `${waiting > 0 ? `(${waiting}) ` : ''}${here?.state.name || 'Spelstugan'}`;
     return () => void (document.title = 'Spelstugan');
   }, [waiting, here?.state.name]);
+  /** The dialog over all of this. It is kept here, because the list it was opened from can go away when you fold the phone. */
+  const [dialog, setDialog] = useState<{ readonly what: Opens; readonly group: string } | null>(null);
+  useEffect(() => setDialog(null), [id, chosen]);
   const ended = here?.state.ended;
   useEffect(() => {
     if (ended === 'left') go('/', { replace: true });
@@ -55,9 +60,10 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
 
   const bothPages = twoPages && open?.game; // One is for the game and the other for its chat.
   const listBeside = open?.game ? roomy && !twoPages : wide;
+  const openDialog = (what: Opens): void => setDialog({ what, group: (groups.find(({ live }) => live.id === id) ?? groups[0]!).live.id });
   return (
     <div className="app">
-      {groups.length > 0 && (wide || !open) && !bothPages && <Street groups={groups} at={id} />}
+      {groups.length > 0 && (wide || !open) && !bothPages && <Street groups={groups} at={id} onOpen={openDialog} />}
       <div className="stage">
         {id === null && groups.length > 0 ? (
           <ForYou groups={groups} />
@@ -65,12 +71,13 @@ export function MainScreen({ group: id, channel: chosen }: { group: string | nul
           <Opening />
         ) : (
           <>
-            {(listBeside || !open) && <GroupHome key={id} live={here.live} state={here.state} open={open?.id} />}
+            {(listBeside || !open) && <GroupHome key={id} live={here.live} state={here.state} open={open?.id} onOpen={openDialog} />}
             {open && <ChannelView key={`${id} ${open.id}`} live={here.live} state={here.state} channel={open} back={listBeside ? null : cameFrom(here.live.id)} />}
           </>
         )}
       </div>
       <Notice groups={all} here={here} asked={asked} />
+      {groups.map(({ live, state }) => live.id === dialog?.group && <OpenDialog key={live.id} what={dialog.what} live={live} state={state} onClose={() => setDialog(null)} />)}
     </div>
   );
 }

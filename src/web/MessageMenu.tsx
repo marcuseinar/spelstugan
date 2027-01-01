@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import type { Message } from '../shared/protocol';
 import { REACTIONS } from '../shared/protocol';
 import type { LiveGroup } from './live';
-import { useTwoPages } from './screen';
+import { inSight, useTwoPages } from './screen';
 import { Icon } from './ui';
 
 interface Props {
@@ -48,7 +48,7 @@ export function MessageMenu({ live, you, messages, onReply, composer, children }
       <ContextMenu.Trigger render={children(open ? chosen : null)} onTouchStartCapture={touch} onContextMenuCapture={touch} />
       <ContextMenu.Portal>
         <ContextMenu.Backdrop className="menu-backdrop" />
-        <ContextMenu.Positioner className="menu-place" positionMethod="fixed" sideOffset={6} collisionPadding={12} collisionBoundary={page ?? undefined}>
+        <ContextMenu.Positioner className="menu-place" positionMethod="fixed" sideOffset={6} collisionPadding={12} collisionBoundary={page ?? inSight()}>
           <ContextMenu.Popup className="menu" finalFocus={() => (replying.current ? composer.current : true)}>
             {message && <Choices live={live} you={you} message={message} onReply={() => reply(message)} />}
           </ContextMenu.Popup>
@@ -75,7 +75,7 @@ function Choices({ live, you, message, onReply }: { live: LiveGroup; you: number
         ))}
       </div>
       <ContextMenu.Item className="choice" onClick={onReply}><Icon of="reply" />Reply</ContextMenu.Item>
-      <ContextMenu.Item className="choice" onClick={() => void navigator.clipboard.writeText(message.text)}><Icon of="copy" />Copy</ContextMenu.Item>
+      <ContextMenu.Item className="choice" onClick={() => void navigator.clipboard.writeText(message.text).catch(() => live.apply({ type: 'notice', text: "Your browser didn't let us copy that." }))}><Icon of="copy" />Copy</ContextMenu.Item>
       {message.member === you && (
         <ContextMenu.Item className="choice bad" onClick={() => live.send({ type: 'delete', message: message.id })}><Icon of="bin" />Delete</ContextMenu.Item>
       )}

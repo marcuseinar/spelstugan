@@ -1,8 +1,9 @@
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Kind } from '../shared/game';
 import { isTabletop } from './Board';
 import { keepPulled, recallPulled } from './kept';
+import { claimSwipes } from './swipe';
 
 const SMALLEST = 200;
 const STEP = 24; // An arrow key.
@@ -30,6 +31,8 @@ export function Divider({ kind }: { kind: Kind }) {
     watch.observe(table());
     return () => watch.disconnect();
   }, [kind]);
+
+  useEffect(() => claimSwipes(line.current), []);
 
   const pull = (by: number): void => {
     const { width, height } = board().getBoundingClientRect();

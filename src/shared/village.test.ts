@@ -137,10 +137,15 @@ describe('a turn', () => {
     const built = after(game, 'forest E1 F1 G1/desert');
     expect(built.moves).toEqual(['forest E1 F1 G1/desert']);
     expect([turnOf(built), now(built).seats[ANNA], names(Object.keys(now(built).houses).map(Number))]).toEqual([BO, { left: 37, card: 'desert', helpers: [], had: [] }, 'E1 F1 G1']);
-    for (const wrong of ['forest', 'forest E1 F1', 'forest E1 F1 G1 F2', 'forest E1 F1 F1', 'forest F1 G1 H1', 'canyon E1 F1 G1', 'canyon B4 C4 C3', 'forest E1  F1 G1', 'E1 F1 G1', 'forest E1 F1 G1 harbour', 'forest E1 F1 G1 farm E3', 'forest E1-F1 G1 F2', 'forest E1 F1 G99']) {
+    for (const wrong of ['forest', 'forest E1 F1', 'forest E1 F1 G1 F2', 'forest E1 F1 F1', 'forest F1 G1 H1', 'canyon E1 F1 G1', 'canyon B4 C4 C3', 'forest E1  F1 G1', 'E1 F1 G1', 'forest E1 F1 G1 harbour', 'forest E1 F1 G1 farm E3', 'forest E1-F1 G1 F2', 'forest E1 F1 G99', 'forest E1 F1 G1-', 'forest E1 F1 -G1']) {
       expect(play(game, ANNA, wrong)).toBeNull();
     }
     expect(play(game, BO, 'canyon B4 C4 C3')).toBeNull();
+  });
+
+  it('takes nothing in a turn but its words, so nobody can choose their own next card', () => {
+    expect(stepsIn(['harbour', 'C3-B3'])).toEqual([{ helper: 'harbour', from: hexNamed('C3'), to: hexNamed('B3') }]);
+    for (const odd of ['C3-B3-', 'C3-B3-R9', 'C3-B3-/desert', '-B3', 'C3-', '-', '']) expect(stepsIn(['harbour', odd])).toBeNull();
   });
 
   it('builds next to your own houses if possible, or else wherever that land is', () => {

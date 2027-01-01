@@ -156,7 +156,7 @@ export class LiveGroup {
     this.attempts = 0;
     if (!isLooking()) this.sayWhetherHere();
     // Every conversation we hold, also the ones not on screen: what a friend deleted must not live on here.
-    for (const channel of Object.keys(this.state.threads)) this.send({ type: 'history', channel: Number(channel) });
+    for (const [channel, { messages }] of Object.entries(this.state.threads)) this.send({ type: 'history', channel: Number(channel), held: messages.length });
     for (const moving of this.state.moving) this.sendMove(moving); // Before what you wrote, which is more often about your move than not.
     for (const message of this.state.pending) if (message.refused === undefined) this.say(message);
   }

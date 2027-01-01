@@ -78,9 +78,9 @@ export function stepsIn(words: readonly string[]): Step[] | null {
   let helper: Helper | null = null;
   for (const word of words) {
     const called = HELPERS.find((one) => one === word);
-    const [from, to] = word.includes('-') ? word.split('-', 2).map(hexNamed) : [null, hexNamed(word)];
-    if (called ? helper !== null : to === null || to === undefined || (word.includes('-') && from === null)) return null;
-    if (!called) steps.push({ helper, from: from!, to: to! });
+    const hexes = word.split('-').map(hexNamed);
+    if (called ? helper !== null : hexes.length > 2 || hexes.includes(null)) return null;
+    if (!called) steps.push({ helper, from: hexes.length === 2 ? hexes[0]! : null, to: hexes.at(-1)! });
     helper = called ?? null;
   }
   return helper === null ? steps : null;

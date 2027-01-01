@@ -15,6 +15,8 @@ import { hash, randomCode } from './secrets';
 import { reportOurs } from './trouble';
 
 const PAGE = 50;
+const MOST_HELD = 500; // messages of one channel that a phone gets back at once
+const LATELY = 200; // messages
 const LAST = 'id, member, substr(text, 1, 120) AS text, at';
 const DEVICE_CODE_LIFETIME = 10 * 60_000;
 const HOME_SCREEN_CODE_LIFETIME = 24 * 60 * 60_000; // people don't always open a new icon at once
@@ -259,7 +261,7 @@ export class Group extends DurableObject<Env> {
       case 'delete':
         return this.delete(command.message, member);
       case 'history':
-        return this.send(socket, this.history(command.channel, command.before));
+        return this.send(socket, this.history(command));
       case 'read':
         return this.markRead(command.channel, member);
       case 'add-channel':
@@ -376,9 +378,13 @@ export class Group extends DurableObject<Env> {
     for (const channel of channelsOf(gone)) this.broadcast({ type: 'deleted', channel, member, messages: [id], last: this.lastIn(channel) });
   }
 
-  private history(channel: number, before?: number): GroupEvent {
-    const rows = this.messagesIn(channel, '(m.channel = ? OR m.past = ?) AND m.id < ? ORDER BY m.id DESC LIMIT ?', channel, channel, before ?? Number.MAX_SAFE_INTEGER, PAGE + 1);
-    const page = { type: 'history', channel, messages: rows.slice(0, PAGE).reverse(), more: rows.length > PAGE } as const;
+  private history({ channel, before, held = 0 }: Omit<Extract<Command, { type: 'history' }>, 'type'>): GroupEvent {
+    const most = Math.min(Math.max(PAGE, held), MOST_HELD);
+    const until = before ?? Number.MAX_SAFE_INTEGER;
+    // Goes along both indexes and stops in time. An OR would read all that was ever written here, whenever someone opens the app.
+    const ids = 'SELECT id FROM messages WHERE channel = ? AND id < ? UNION ALL SELECT id FROM messages WHERE past = ? AND id < ? ORDER BY id DESC LIMIT ?';
+    const rows = this.messagesIn(channel, `m.id IN (${ids}) ORDER BY m.id DESC`, channel, until, channel, until, most + 1);
+    const page = { type: 'history', channel, messages: rows.slice(0, most).reverse(), more: rows.length > most } as const;
     return before === undefined ? page : { ...page, before };
   }
 
@@ -393,10 +399,9 @@ export class Group extends DurableObject<Env> {
   }
 
   private addChannel(name: string, socket: WebSocket): void {
-    const taken = this.finds('SELECT 1 FROM channels WHERE name = ? COLLATE NOCASE', name);
-    if (taken) return this.send(socket, { type: 'refused', reason: `There is already a channel called ${name}.` });
-    const { total } = this.sql.exec<{ total: number }>("SELECT count(*) AS total FROM channels WHERE name <> ''").one();
-    if (total >= LIMITS.channels) return this.send(socket, { type: 'refused', reason: 'This group has all the channels it can hold.' });
+    const taken = this.sql.exec<{ name: string }>("SELECT name FROM channels WHERE name <> ''").toArray().map((one) => one.name.toLowerCase()); // SQLite only knows the small letters from a to z.
+    if (taken.includes(name.toLowerCase())) return this.send(socket, { type: 'refused', reason: `There is already a channel called ${name}.` });
+    if (taken.length >= LIMITS.channels) return this.send(socket, { type: 'refused', reason: 'This group has all the channels it can hold.' });
     const { id } = this.sql.exec<{ id: number }>('INSERT INTO channels (name) VALUES (?) RETURNING id', name).one();
     this.broadcast({ type: 'channel', channel: { id, name, unread: 0, read: 0, game: null, last: null } });
   }
@@ -631,7 +636,7 @@ export class Group extends DurableObject<Env> {
       )
       .one();
     kv.put(`trouble:${nonce}`, { message: id, devices });
-    if (id === known?.message) this.broadcast(this.history(channel));
+    if (id === known?.message) this.broadcast(this.history({ channel }));
     else this.spread(id, nonce);
     return `${problem}\n${device}`;
   }
@@ -677,13 +682,13 @@ export class Group extends DurableObject<Env> {
     return `Your turn against ${this.namesOf(stillIn(game).filter((player) => player !== member))}`;
   }
 
-  /** Tells the others what someone wrote. In a game that means its players, and whoever has written there too. */
+  /** Tells the others what someone wrote. In a game that means its players, and whoever wrote there lately. */
   private passOn({ id, channel, member: author, text, at }: Message, game: Game | undefined): void {
     const { name } = this.sql.exec<{ name: string }>('SELECT name FROM channels WHERE id = ?', channel).one();
     const listening = this.sql.exec<{ member: number }>('SELECT DISTINCT member FROM devices WHERE messages AND member != ?', author).toArray();
     for (const { member } of listening) {
       const plays = game !== undefined && isPlayer(game, member);
-      if (game && !plays && !this.finds('SELECT 1 FROM messages WHERE channel = ? AND member = ? LIMIT 1', channel, member)) continue;
+      if (game && !plays && !this.finds('SELECT 1 FROM (SELECT member FROM messages WHERE channel = ? ORDER BY id DESC LIMIT ?) WHERE member = ?', channel, LATELY, member)) continue;
       const where = !game ? `#${name}` : plays ? 'your game' : `${this.namesOf(game.players)}'s game`;
       const silent = this.hasUnread(member, channel, { since: at - IN_A_ROW, before: id });
       this.tell(member, channel, { title: `${this.nameOf(author)} in ${where} · ${this.about().name}`, body: shorten(text), said: { id, silent } });
@@ -836,7 +841,7 @@ export class Group extends DurableObject<Env> {
 
   private async newDeviceCode(member: number, lifetime: number): Promise<string> {
     const code = randomCode(16);
-    this.sql.exec('DELETE FROM device_codes WHERE member = ? OR expires <= ?', member, Date.now());
+    this.sql.exec('DELETE FROM device_codes WHERE expires <= ?', Date.now()); // The others still wait for their device: one of them can be the Home Screen.
     this.sql.exec('INSERT INTO device_codes (hash, member, expires) VALUES (?, ?, ?)', await hash(code), member, Date.now() + lifetime);
     return code;
   }
@@ -929,7 +934,6 @@ function asToldTo(member: number, event: GroupEvent): GroupEvent {
   }
 }
 
-/** A game that starts now. */
 /** Where a message can be read: at its table, and with the game it was written in once that has moved. */
 const channelsOf = ({ channel, past }: Place): number[] => (past === null ? [channel] : [channel, past]);
 

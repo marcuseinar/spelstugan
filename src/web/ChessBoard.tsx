@@ -18,6 +18,13 @@ const SQUARES = [8, 7, 6, 5, 4, 3, 2, 1].flatMap((rank) => FILES.map((file) => `
 
 type From = { readonly right: number; readonly down: number };
 
+/** The piece you picked on the board as it was after so many moves, and where it goes if it has to become another one there. */
+interface Picked {
+  readonly ply: number;
+  readonly square: Square;
+  readonly to?: Square;
+}
+
 function Piece({ type, color, from }: { type: PieceSymbol; color: Color; from?: From | undefined }) {
   const { pieces } = useSettings();
   const slide = from && ({ '--right': from.right, '--down': from.down } as React.CSSProperties);
@@ -113,30 +120,25 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
   const flipped = isFlipped(game, you);
   const position = useMemo(() => positionAfter(game.moves.slice(0, ply), game.start), [game.moves, ply]);
   const undone = useMemo(() => (tookBack ? positionAfter(game.moves.slice(0, ply + 1), game.start).history({ verbose: true }).at(-1) : undefined), [game.moves, ply, tookBack]);
-  const [chosen, setPicked] = useState<Square | null>(null);
-  const [promoting, setPromoting] = useState<Square | null>(null);
-  const picked = (from as Square | undefined) ?? (onMove ? chosen : null); // What you picked waits while you look back.
+  const [pick, setPick] = useState<Picked | null>(null);
+  const chosen = onMove && pick?.ply === ply ? pick : null; // It waits while you look back, and is over when a friend plays while you try their moves.
+  const picked = (from as Square | undefined) ?? chosen?.square ?? null;
   const turn = position.turn();
   const moves = picked ? position.moves({ square: picked, verbose: true }) : [];
   const played = useMemo(() => position.history({ verbose: true }), [position]);
   const last = played.at(-1);
   const moved = useMemo(() => comingFrom(undone ?? last, undone !== undefined, flipped), [undone, last, flipped]);
 
-  const clear = (): void => {
-    setPicked(null);
-    setPromoting(null);
-  };
   const tap = (square: Square): void => {
     const [move, ...alternatives] = moves.filter(({ to }) => to === square);
     if (!move) {
       const color = position.get(square)?.color;
-      setPromoting(null);
-      setPicked(square !== picked && color === turn ? square : null);
+      setPick(square !== picked && color === turn ? { ply, square } : null);
       if (!picked && color && color !== turn) onOther?.();
     } else if (alternatives.length > 0) {
-      setPromoting(square);
+      setPick({ ply, square: move.from, to: square });
     } else {
-      clear();
+      setPick(null);
       onMove?.(move.san);
     }
   };
@@ -167,16 +169,16 @@ export function ChessBoard({ game, state: { you }, ply, past, undone: tookBack, 
           </button>
         );
       })}
-      {onMove && promoting && (
+      {chosen?.to && (
         <div className="promotion" role="group" aria-label="Turn the pawn into">
-          {moves.filter(({ to }) => to === promoting).map(({ san, promotion }) => (
+          {moves.filter(({ to }) => to === chosen.to).map(({ san, promotion }) => (
             <button
               key={san}
               type="button"
               aria-label={NAMES[promotion!]}
               onClick={() => {
-                clear();
-                onMove(san);
+                setPick(null);
+                onMove?.(san);
               }}
             >
               <Piece type={promotion!} color={turn} />

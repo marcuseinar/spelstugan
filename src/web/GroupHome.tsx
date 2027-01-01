@@ -7,34 +7,29 @@ import { canManage } from '../shared/protocol';
 import { Face } from './art';
 import { MiniBoard } from './Board';
 import { LeftInList } from './Clock';
-import { AddChannelDialog, InviteDialog, LeaveDialog, NewGameDialog, OtherDeviceDialog } from './dialogs';
 import { inApp, onIPhone } from './device';
-import { EditGroupDialog } from './EditGroup';
 import { rematchAskedBy, resultOf } from './GamePanel';
 import { moveToHomeScreen } from './home';
 import type { LiveGroup } from './live';
+import type { Opens } from './OpenDialog';
 import { go } from './route';
+import { inSight } from './screen';
 import type { GroupState } from './state';
 import { askingYou, isSending, isYourTurn, lastActive, latestFirst, nameFor, titleOf, writingIn } from './state';
 import { Icon, IconButton } from './ui';
 import { shortly } from './words';
-
-type Open = 'edit' | 'invite' | 'channel' | 'device' | 'leave' | { readonly gameAgainst: number | undefined } | null;
 
 interface Props {
   readonly live: LiveGroup;
   readonly state: GroupState;
   /** The channel shown next to this, when there is room for both. */
   readonly open: number | undefined;
+  readonly onOpen: (dialog: Opens) => void;
 }
 
 /** One group: who is in it, the games waiting for you, and then its channels and games, each in a place of their own. */
-export function GroupHome({ live, state, open }: Props) {
-  const [dialog, setDialog] = useState<Open>(null);
+export function GroupHome({ live, state, open, onOpen }: Props) {
   const [looksBack, setLooksBack] = useState(false);
-  const close = (): void => setDialog(null);
-  const props = { live, state, onClose: close };
-  const manages = canManage(state, state.you);
 
   const channels = state.channels.filter(({ game }) => !game);
   const games = state.channels.filter(({ game }) => game).sort(latestFirst);
@@ -53,10 +48,10 @@ export function GroupHome({ live, state, open }: Props) {
     <nav className="home" aria-label={state.name}>
       <div className="scroll">
         <header>
-          <GroupMenu name={state.name} manages={manages} onPick={setDialog} />
-          <IconButton icon="invite" label="Invite friends" onClick={() => setDialog('invite')} />
+          <GroupMenu name={state.name} manages={canManage(state, state.you)} onPick={onOpen} />
+          <IconButton icon="invite" label="Invite friends" onClick={() => onOpen('invite')} />
         </header>
-        <Windows state={state} onPick={(member) => setDialog({ gameAgainst: member.id })} onInvite={() => setDialog('invite')} />
+        <Windows state={state} onPick={(member) => onOpen({ gameAgainst: member.id })} onInvite={() => onOpen('invite')} />
         {alone && (
           <section className="card welcome">
             <strong>It's just you so far</strong>
@@ -82,7 +77,7 @@ export function GroupHome({ live, state, open }: Props) {
         )}
         <header className="section">
           <h2>Channels</h2>
-          <IconButton icon="add" label="New channel" onClick={() => setDialog('channel')} />
+          <IconButton icon="add" label="New channel" onClick={() => onOpen('channel')} />
         </header>
         <ul>
           {channels.map((channel) => (
@@ -117,22 +112,16 @@ export function GroupHome({ live, state, open }: Props) {
         )}
       </div>
       {alone ? (
-        <button type="button" className="primary next" onClick={() => setDialog('invite')}><Icon of="invite" />Invite friends</button>
+        <button type="button" className="primary next" onClick={() => onOpen('invite')}><Icon of="invite" />Invite friends</button>
       ) : (
-        <button type="button" className="primary next" onClick={() => setDialog({ gameAgainst: undefined })}><Icon of="add" />New table</button>
+        <button type="button" className="primary next" onClick={() => onOpen({ gameAgainst: undefined })}><Icon of="add" />New table</button>
       )}
-      {dialog === 'edit' && manages && <EditGroupDialog {...props} />}
-      {dialog === 'invite' && <InviteDialog {...props} />}
-      {dialog === 'channel' && <AddChannelDialog {...props} />}
-      {dialog === 'device' && <OtherDeviceDialog {...props} />}
-      {dialog === 'leave' && <LeaveDialog {...props} />}
-      {typeof dialog === 'object' && dialog !== null && <NewGameDialog {...props} against={dialog.gameAgainst} />}
     </nav>
   );
 }
 
 /** The name of the group, and behind it what you seldom need. */
-function GroupMenu({ name, manages, onPick }: { name: string; manages: boolean; onPick: (dialog: Open) => void }) {
+function GroupMenu({ name, manages, onPick }: { name: string; manages: boolean; onPick: (dialog: Opens) => void }) {
   return (
     <Menu.Root>
       <h1 className="grow">
@@ -140,7 +129,7 @@ function GroupMenu({ name, manages, onPick }: { name: string; manages: boolean; 
       </h1>
       <Menu.Portal>
         <Menu.Backdrop className="menu-backdrop" />
-        <Menu.Positioner className="menu-place" positionMethod="fixed" align="start" sideOffset={4} collisionPadding={12}>
+        <Menu.Positioner className="menu-place" positionMethod="fixed" align="start" sideOffset={4} collisionPadding={12} collisionBoundary={inSight()}>
           <Menu.Popup className="menu">
             {manages && <Menu.Item className="choice" onClick={() => onPick('edit')}><Icon of="edit" />Edit group</Menu.Item>}
             <Menu.Item className="choice" onClick={() => onPick('invite')}><Icon of="invite" />Invite friends</Menu.Item>

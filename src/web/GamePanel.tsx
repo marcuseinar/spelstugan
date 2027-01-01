@@ -6,6 +6,7 @@ import { aboutPick, Board, Controls, Edge, isTabletop, questionIn } from './Boar
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { HowToDialog } from './HowTo';
 import { hasSettings, SettingsDialog } from './SettingsDialog';
+import { inSight } from './screen';
 import { useSettings } from './settings';
 import type { Idea } from './line';
 import type { LiveGroup } from './live';
@@ -206,7 +207,7 @@ function GameMenu({ onTry, auto, onAuto, givingUp, onLearn, onChoose, onGiveUp }
       <Menu.Trigger className="icon-button" aria-label="More"><Icon of="more" /></Menu.Trigger>
       <Menu.Portal>
         <Menu.Backdrop className="menu-backdrop" />
-        <Menu.Positioner className="menu-place" positionMethod="fixed" align="end" sideOffset={4} collisionPadding={12}>
+        <Menu.Positioner className="menu-place" positionMethod="fixed" align="end" sideOffset={4} collisionPadding={12} collisionBoundary={inSight()}>
           <Menu.Popup className="menu short">
             {onTry && <Menu.Item className="choice" onClick={onTry}><Icon of="branch" />Try moves</Menu.Item>}
             <Menu.Item className="choice" onClick={onLearn}><Icon of="rules" />How to play</Menu.Item>

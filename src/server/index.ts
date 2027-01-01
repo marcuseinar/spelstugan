@@ -100,30 +100,34 @@ async function startGroup(request: Request, env: Env): Promise<Response> {
   return arrive(request, env, id, await groupWith(env, id).create(groupName, name));
 }
 
+/** What each group this browser is signed in to answers, unless it is null. One group in trouble doesn't keep you from the others. */
+async function askMine<T>(request: Request, env: Env, ask: (group: ReturnType<typeof groupWith>, login: string, id: string) => Promise<T | null>): Promise<T[]> {
+  const answers = await Promise.allSettled([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => ask(groupWith(env, id), login, id)));
+  const given = answers.flatMap((answer) => (answer.status === 'fulfilled' && answer.value !== null ? [answer.value] : []));
+  const failed = answers.find((answer) => answer.status === 'rejected');
+  if (failed && given.length === 0) throw failed.reason;
+  if (failed) await reportOurs(env, failed.reason);
+  return given;
+}
+
 /** The groups this browser is signed in to. Logins that no longer work are cleared away, and the others last for another 400 days. */
 async function myGroups(request: Request, env: Env): Promise<Response> {
   const headers = new Headers();
-  const answers = await Promise.allSettled(
-    [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => {
-      const mine = await groupWith(env, id).mine(login);
-      headers.append('set-cookie', mine === null ? loginCookie(id, '', 0) : loginCookie(id, login, LOGIN_LIFETIME));
-      return mine && { id, ...mine };
-    }),
-  );
-  const groups = answers.flatMap((answer) => (answer.status === 'fulfilled' && answer.value ? [answer.value] : []));
-  // One group in trouble doesn't keep you from the others.
-  const failed = answers.find((answer) => answer.status === 'rejected');
-  if (failed && groups.length === 0) throw failed.reason;
-  if (failed) await reportOurs(env, failed.reason);
+  const groups = await askMine(request, env, async (group, login, id) => {
+    const mine = await group.mine(login);
+    headers.append('set-cookie', mine === null ? loginCookie(id, '', 0) : loginCookie(id, login, LOGIN_LIFETIME));
+    return mine && { id, ...mine };
+  });
   return Response.json(groups, { headers });
 }
 
 /** One code for each group this browser is signed in to, so that all of them can move to another place at once. */
 async function codesForMine(request: Request, env: Env): Promise<Response> {
-  const codes = await Promise.all(
-    [...loginsOf(request)].slice(0, MOST_GROUPS).map(async ([id, login]) => ({ group: id, code: await groupWith(env, id).codeFor(login) })),
-  );
-  return Response.json(codes.filter(({ code }) => code !== null));
+  const codes = await askMine(request, env, async (group, login, id) => {
+    const code = await group.codeFor(login);
+    return code && { group: id, code };
+  });
+  return Response.json(codes);
 }
 
 /** Tells every group this browser is signed in to where it can be reached and what about, or that it doesn't want to be. */
@@ -133,7 +137,7 @@ async function reachMe(request: Request, env: Env): Promise<Response> {
   if (address === null && body?.address !== null) return problem(400, "This browser's notifications don't work with this app.");
   const wishes = { turns: body?.turns !== false, messages: body?.messages === true }; // Turns were all there was at first.
   const { origin } = new URL(request.url);
-  await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => groupWith(env, id).reachAt(address, wishes, login, `${origin}/g/${id}`)));
+  await askMine(request, env, (group, login, id) => group.reachAt(address, wishes, login, `${origin}/g/${id}`));
   return Response.json({});
 }
 
@@ -155,7 +159,7 @@ async function changePicture(request: Request, env: Env): Promise<Response> {
   const body = await readBody(request, LARGEST_PICTURE);
   const jpeg = parsePicture(body?.picture);
   if (jpeg === null && body?.picture !== null) return problem(400, "That picture can't be used. Try another one.");
-  await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([id, login]) => groupWith(env, id).setPicture(jpeg, newAddressIn(id), login)));
+  await askMine(request, env, (group, login, id) => group.setPicture(jpeg, newAddressIn(id), login));
   return Response.json({});
 }
 
@@ -166,8 +170,7 @@ async function arrive(request: Request, env: Env, id: string, entry: Entry): Pro
 }
 
 async function bringPicture(request: Request, env: Env, id: string, login: string): Promise<void> {
-  const pictures = await Promise.all([...loginsOf(request)].slice(0, MOST_GROUPS).map(([other, there]) => groupWith(env, other).pictureOf(there)));
-  const jpeg = pictures.find((one) => one !== null);
+  const [jpeg] = await askMine(request, env, (group, there) => group.pictureOf(there));
   if (jpeg) await groupWith(env, id).setPicture(jpeg, newAddressIn(id), login);
 }
 
