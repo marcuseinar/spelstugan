@@ -1,7 +1,7 @@
 import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
-import { canTry, GAMES, howItEnded, isPlayer, keenOf, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
+import { canTry, GAMES, howItEnded, isPlayer, keenOf, nameOf, opponentsOf, partsIn, partsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
 import { aboutPick, Board, Controls, Edge, isTabletop, questionIn, useTips } from './Board';
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { HowToDialog } from './HowTo';
@@ -10,6 +10,7 @@ import { inSight } from './screen';
 import { useSettings } from './settings';
 import type { Idea } from './line';
 import type { LiveGroup } from './live';
+import { stepFrom } from './log';
 import type { PointingProps } from './Pointing';
 import { Pointing } from './Pointing';
 import { useShow } from './show';
@@ -23,6 +24,8 @@ import { Dialog, Icon, IconButton, useArrows } from './ui';
 /** An earlier moment in a game, as how many moves had been played. */
 export interface Moment {
   readonly ply: number;
+  /** Which part of the last of them you look at, counted from 1. Left out for the whole move. */
+  readonly part?: number | undefined;
   /** Whether you got there by taking back the move after it. */
   readonly undone: boolean;
 }
@@ -55,7 +58,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const [learning, setLearning] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [tried, setTried] = useState<Tried | null>(null);
-  const [pick, setPick] = useState<{ readonly what: string; readonly at: number | null } | null>(null);
+  const [pick, setPick] = useState<{ readonly what: string; readonly at: Moment | number | null } | null>(null);
   const { asks } = useSettings();
   const tips = useTips(game.kind);
   const opponents = opponentsOf(game, state.you);
@@ -69,7 +72,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const slow = !then && sending?.slow === true;
   const yours = turn === state.you;
   const remark = turn === null || slow ? null : GAMES[game.kind].remark(game);
-  const moment = game.ended ? null : ply; // What you pick belongs to it. Once the game is over you keep it, wherever you look.
+  const moment = game.ended ? null : (then ?? played); // What you pick belongs to it. Once the game is over you keep it, wherever you look.
   const move = (name: string): void => {
     if (sending) return;
     live.move({ channel, move: name, ply: played, thrown: game.dice !== undefined });
@@ -77,8 +80,13 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   useEffect(() => {
     if (!sending) setPick(null); // It was for the move that is there now.
   }, [!sending]);
-  const back = (): void => void (ply > 0 && onLook({ ply: ply - 1, undone: true }));
-  const forward = (): void => void (then && onLook(ply + 1 < played ? { ply: ply + 1, undone: false } : null));
+  const step = (by: -1 | 1): void => {
+    const next = stepFrom({ ply, part: then?.part ?? partsIn(game, ply) }, by, (many) => partsIn(game, many));
+    const isNow = next.ply === played && next.part === partsIn(game, played);
+    onLook(isNow ? null : { ply: next.ply, part: next.part || undefined, undone: by === -1 });
+  };
+  const back = (): void => void (ply > 0 && step(-1));
+  const forward = (): void => void (then && step(1));
 
   // A move that your board shows before the server has it: one on its way, or one you are asked about. In other games only the server knows what comes of it.
   const early = sending && canTry(game) ? { move: sending.move, undone: false } : yours && tried?.ply === played ? tried : null;
@@ -110,6 +118,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     game: trying ? { ...game, moves: [...game.moves, trying.move] } : game,
     state,
     ply: isAhead ? seen : show.at.ply,
+    part: then?.part,
     past: then !== null,
     undone: trying?.undone ?? then?.undone ?? false,
     beat,
@@ -162,7 +171,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
         <div className="status">
           {steps}
           <p className="grow" role="status">
-            {then ? momentOf(state, game, ply) : slow ? 'Sending your move' : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
+            {then ? momentOf(state, game, ply, then.part) : slow ? 'Sending your move' : show.behind ? 'While you were away' : beat?.says ?? (turn === null ? resultOf(state, game) : yours ? <span className="your-turn">Your turn</span> : `${nameFor(state, turn)} to move`)}
             {then === null && remark !== null && `${yours ? '' : ' ·'} ${remark}`}
             {toDo && <span className="quiet">{toDo}</span>}
             {isOver && plays && keen.length > 0 && <span className="quiet">{keen.includes(state.you) ? `Rematch? Waiting for ${listOf(opponents.filter((id) => !keen.includes(id)).map((id) => nameFor(state, id)))}` : rematchAskedBy(state, game)}</span>}
@@ -223,12 +232,12 @@ function GameMenu({ onTry, auto, onAuto, givingUp, onLearn, onChoose, onGiveUp }
   );
 }
 
-/** The last move at a moment: "Bo's Nf3", or "Bo fell" when it has no name of its own. */
-export function momentOf(state: GroupState, game: Game, ply: number): string {
+/** The last move at a moment, or the last part of it: "Bo's Nf3", or "Bo fell" when it has no name of its own. */
+export function momentOf(state: GroupState, game: Game, ply: number, part?: number): string {
   if (ply === 0) return 'The start';
   const player = playerOf(game, ply - 1);
   const name = memberWith(state, player)?.name;
-  if (!hasName(game, ply)) return `${nameFor(state, player)} ${wordsFor(game, ply - 1)}`;
+  if (!hasName(game, ply)) return `${nameFor(state, player)} ${part === undefined ? wordsFor(game, ply - 1) : listOf(partsOf(game, ply - 1)[part - 1]!.words)}`;
   return `${player === state.you ? 'Your' : name ? `${name}'s` : 'Their'} ${nameOf(game, ply - 1)}`;
 }
 

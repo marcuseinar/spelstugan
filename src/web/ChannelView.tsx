@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Game, Line } from '../shared/game';
-import { GAMES, isPlayer, nameOf, notesOf, opponentsOf, playerOf, roundOf } from '../shared/game';
+import { GAMES, isPlayer, opponentsOf, partsIn, partsOf, playerOf, roundOf } from '../shared/game';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf, oneLine } from '../shared/words';
@@ -257,7 +257,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
     const { top = 0, bottom = 0 } = scroller.current?.getBoundingClientRect() ?? {};
     const inView = rows.some((row) => row.getBoundingClientRect().top >= top && row.getBoundingClientRect().bottom <= bottom);
     if (!inView) rows[0]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [then?.ply, view]);
+  }, [then?.ply, then?.part, view]);
   useEffect(() => setFarUp((scroller.current?.scrollTop ?? 0) < -FAR_UP), [view]);
 
   /** From the first letter on, your message belongs to the board you see then. */
@@ -272,13 +272,14 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
     if (about && !then && composer.current?.value === '') onAbout(null);
   }, [game?.moves.length]);
 
-  const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
+  const toMove = (ply: number, part?: number): void => onLook(game && (ply < played || (part ?? Infinity) < partsIn(game, ply)) ? { ply, part, undone: false } : null);
   const moves = {
-    moves: game?.moves.map((_, move) => nameOf(game, move)) ?? [],
-    noteOf: (move: number) => (game ? notesOf(game, move).join(', ') : ''),
+    played,
+    partsOf: (move: number) => (game ? partsOf(game, move) : []),
     roundOf: (move: number) => (game ? roundOf(game, move) : 0),
     markOf: game && GAMES[game.kind].turnIsRound ? (move: number) => <PlayerFace state={state} game={game} member={playerOf(game, move)} /> : undefined,
     shown,
+    part: then?.part,
     onMove: toMove,
   };
   // The games this table played before, where they ended.
@@ -289,6 +290,8 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   ));
   const lines = game && view === 'both' && thread ? movesBetween(messages.map(({ ply }) => ply ?? 0), thread.more, game.moves.length) : [];
 
+  /** The move you look back at, once all of it has been done. */
+  const lookedAt = game && then && (then.part ?? Infinity) >= partsIn(game, then.ply) ? then.ply : null;
   /** Takes the board to the moment a message is about, and shows its mark. A second tap leads back to now. */
   const look = ({ target }: MouseEvent, message: Message): void => {
     const ply = momentOf(message);
@@ -296,7 +299,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
     const onLabel = (target as Element).closest('.when') !== null;
     const meantSomethingElse = (target as Element).closest('a, button') !== null || closesKeyboard.current || getSelection()?.isCollapsed === false;
     if (meantSomethingElse && !onLabel) return;
-    const isShown = message.spot ? message.id === marked?.id : then?.ply === ply;
+    const isShown = message.spot ? message.id === marked?.id : lookedAt === ply;
     if (isShown) onLook(null);
     else onLook(ply < game.moves.length ? { ply, undone: false } : null, message.spot ? message.id : undefined);
   };
@@ -353,7 +356,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
                         message={message}
                         movesShown={view === 'both'}
                         follows={follows}
-                        chosen={message.id === chosen || message.id === marked?.id || (then !== null && momentOf(message) === then.ply)}
+                        chosen={message.id === chosen || message.id === marked?.id || (lookedAt !== null && momentOf(message) === lookedAt)}
                         onTap={(event) => chosen === null && look(event, message)}
                         onTry={onTry}
                       >

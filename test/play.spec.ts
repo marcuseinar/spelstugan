@@ -295,7 +295,8 @@ test('two friends build houses in the countryside', async ({ page: anna, browser
   expect(errors).toEqual([]);
 });
 
-test('a ring asks with what you build or move a house, when there is more than one way', async ({ page, context }) => {
+/** Anna, Bo's friend, is in the middle of a game in Bygden on this phone. She has a farm, a paddock and a harbour, and a card with grass. Returns the moves she sends. */
+async function annaBuilds(page: Page, context: BrowserContext): Promise<readonly string[]> {
   const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
   const anna = connect(id, cookie);
   const { invite } = await anna.next('welcome');
@@ -303,7 +304,6 @@ test('a ring asks with what you build or move a house, when there is more than o
   anna.send({ type: 'new-game', kind: 'village', against: [2] });
   const { channel } = await anna.next('channel');
   await signIn(context, cookie);
-  // Here Anna has a farm, a paddock and a harbour, and a card with grass.
   const later = { players: [1, 2], start: 'farm barn paddock harbour:rows town street/desert/flowers', moves: ['desert D11 C11 B11/canyon', 'flowers E3 F3 G3/canyon', 'canyon L14 M14 M13 paddock D11-E9/grass', 'canyon Q17 P18 P16/canyon'] };
   const sent: string[] = [];
   await page.routeWebSocket(/live/, (phone) => {
@@ -318,6 +318,11 @@ test('a ring asks with what you build or move a house, when there is more than o
   });
   await page.goto(`/g/${id}/${channel.id}`);
   await reads(page, 'Your turn');
+  return sent;
+}
+
+test('a ring asks with what you build or move a house, when there is more than one way', async ({ page, context }) => {
+  const sent = await annaBuilds(page, context);
   const there = (name: string) => () => expect(page.getByRole('button', { name, exact: true })).toBeVisible({ timeout: 1500 });
 
   await touch(page, page.getByRole('button', { name: 'grass E10, with your card or farm' }), there('Your card'));
@@ -335,6 +340,27 @@ test('a ring asks with what you build or move a house, when there is more than o
   await touch(page, page.getByRole('button', { name: 'lake D10, with your harbour' }), () => expect(page.getByText('You lose a paddock for good')).toBeVisible({ timeout: 1500 })); // No other house of hers stands beside it.
   await tap(page, 'Done');
   expect(sent).toEqual([expect.stringMatching(/^grass farm E10 paddock E9-F11( [A-T]\d+){3} harbour C11-D10$/)]);
+});
+
+test('the log has every action of a turn, and leads to where it was done', async ({ page, context }) => {
+  await annaBuilds(page, context);
+  const wholeMap = page.getByRole('button', { name: 'See the whole map' });
+  await expect(wholeMap).toBeVisible(); // On your turn you see the places where you can build from nearby.
+  await tap(page, 'Moves');
+  await tap(page, 'paddock got a farm');
+  await reads(page, 'You used a paddock and got a farm');
+  await expect(page.locator('.country .moved')).toHaveCount(1); // Where the house came from.
+  await tap(page, 'Back one move');
+  await reads(page, 'You built in the canyon and got a harbour');
+  await expect(page.locator('.country .moved')).toHaveCount(0);
+  await wholeMap.tap();
+  await expect(wholeMap).toBeHidden();
+  await tap(page, 'Forward one move');
+  await reads(page, 'You used a paddock and got a farm');
+  await expect(wholeMap).toBeHidden(); // You asked for that, so it stays.
+  await tap(page, 'Forward one move');
+  await reads(page, 'Your turn');
+  await expect(wholeMap).toBeVisible();
 });
 
 /** Anna is signed in on this phone, and at each of these tables she begins. */

@@ -3,7 +3,6 @@ import { climb } from './climb';
 import { rails } from './rails';
 import type { Time } from './time';
 import { village } from './village';
-import { listOf } from './words';
 
 export type Kind = 'chess' | 'climb' | 'rails' | 'village';
 
@@ -54,6 +53,14 @@ export interface Line {
 /** A number from 1 up to this many, which is six for a die. */
 export type Chance = (sides?: number) => number;
 
+/** One of the things that a move was made of. */
+export interface Part {
+  /** What it is called in the log. */
+  readonly name: string;
+  /** What happened, after a name: "used a farm". And then what else came of it: "got an oasis". */
+  readonly words: readonly string[];
+}
+
 /** What each game decides for itself. Moves are counted from 0. */
 export interface Rules {
   readonly title: string;
@@ -78,10 +85,10 @@ export interface Rules {
   readonly tryOut?: (before: readonly string[], moves: readonly string[]) => readonly string[] | null;
   /** What a move is called in the log: "Nf3". */
   readonly nameOf: (move: string) => string;
-  /** What else came of it, after a name: "got a farm". */
-  readonly notesOf?: (game: Game, move: number) => readonly string[];
-  /** What happened, after a name: "played Nf3". Empty when the notes say it all. */
-  readonly wordsFor: (move: string) => string;
+  /** What happened, after a name: "played Nf3". */
+  readonly wordsFor: (text: string, game: Game, move: number) => string;
+  /** What a move was made of, in the order it was done, in a game where that can be more than one thing. */
+  readonly partsOf?: (game: Game, move: number) => readonly Part[];
   /** Something the players shouldn't miss right now, such as a check. */
   readonly remark: (game: Game) => string | null;
   /** Whether someone could still win. If not, it is a draw when the other's time is up. Left out where everyone always can. */
@@ -114,8 +121,10 @@ export const stillIn = ({ players, out = [] }: Game): number[] => players.filter
 export const playerOf = (game: Game, move: number): number => GAMES[game.kind].playerOf(game, move);
 export const roundOf = (game: Game, move: number): number => GAMES[game.kind].roundOf(game, move);
 export const nameOf = (game: Game, move: number): string => GAMES[game.kind].nameOf(game.moves[move]!);
-export const notesOf = (game: Game, move: number): readonly string[] => GAMES[game.kind].notesOf?.(game, move) ?? [];
-export const wordsFor = (game: Game, move: number): string => listOf([GAMES[game.kind].wordsFor(game.moves[move]!), ...notesOf(game, move)].filter(Boolean));
+export const wordsFor = (game: Game, move: number): string => GAMES[game.kind].wordsFor(game.moves[move]!, game, move);
+export const partsOf = (game: Game, move: number): readonly Part[] => GAMES[game.kind].partsOf?.(game, move) ?? [{ name: nameOf(game, move), words: [wordsFor(game, move)] }];
+/** How many parts the last of so many moves was made of. Before the first move that is none. */
+export const partsIn = (game: Game, ply: number): number => (ply > 0 ? partsOf(game, ply - 1).length : 0);
 
 /** The players who want another game when this one is over. It takes all of them. */
 export const keenOf = ({ players, auto = [], wants = [] }: Game): number[] => players.filter((player) => auto.includes(player) || wants.includes(player));

@@ -1,9 +1,10 @@
 import type { CSSProperties, PointerEvent, SVGAttributes } from 'react';
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { playerOf } from '../shared/game';
 import type { Helper, Land } from '../shared/land';
 import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land';
 import type { Village } from '../shared/village';
-import { changedIn, FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
+import { actionsIn, changedIn, FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
 import type { BoardProps, MiniBoardProps } from './Board';
 import type { Box, Spot } from './camera';
 import { useCamera } from './camera';
@@ -40,14 +41,14 @@ interface Turn {
   readonly isFull: boolean;
 }
 
-export function turnSoFar({ game, ply, onMove, picked }: BoardProps): Turn {
+export function turnSoFar({ game, ply, part, onMove, picked }: BoardProps): Turn {
   const [said, asked = ''] = (picked ?? '').split('?') as [string, string?];
   const words = onMove ? said.split(' ').filter(Boolean) : [];
   const last = words.at(-1);
   const from = last?.endsWith('-') ? hexNamed(last.slice(0, -1)) : null;
   const done = from === null ? words : words.slice(0, -2);
   const steps = stepsIn(done)!;
-  const before = steps.slice(0, -1).reduce(withStep, villageAt(game, ply));
+  const before = steps.slice(0, -1).reduce(withStep, villageAt(game, ply, part));
   const now = steps.slice(-1).reduce(withStep, before);
   const ways = new Map<number, Way[]>();
   const add = (way: Way, hexes: readonly number[]): void => hexes.forEach((hex) => ways.set(hex, [...(ways.get(hex) ?? []), way]));
@@ -192,7 +193,7 @@ function ringAround(hex: number, ways: readonly Way[], size: number, { left, top
 const [APART, LANDS] = [230, 350]; // How long after each other new houses drop in, and how long that takes.
 
 export function Countryside(props: BoardProps) {
-  const { game, past, onMove, sending = false, tips = false, onPick } = props;
+  const { game, ply, part, past, onMove, sending = false, tips = false, onPick } = props;
   const turn = turnSoFar(props);
   const { now, words, done, drafted, asked, from, open } = turn;
   const { ground, help, houses, seats, player } = now;
@@ -204,7 +205,9 @@ export function Countryside(props: BoardProps) {
   const isAsked = (hex: number): boolean => asked === (help[hex] ? `helper ${help[hex]}` : 'castles');
   /** How many friends can still come to a landmark. */
   const room = (hex: number): number => FRIENDS - Object.values(seats).filter(({ had }) => had.includes(hex)).length;
-  const arrived = newMoves(props).flatMap((move) => turnIn(move)[1].map(({ to }) => to)).filter((hex) => hex in houses && !drafted.includes(hex));
+  const made = part === undefined ? newMoves(props).flatMap((move) => turnIn(move)[1]) : (actionsIn(game.moves[ply - 1]!)[part - 1] ?? []);
+  const arrived = made.map(({ to }) => to).filter((hex) => hex in houses && !drafted.includes(hex));
+  const moved = past ? made.flatMap(({ from }) => (from === null || from in houses ? [] : from)) : []; // From here.
   const apart = Math.min(APART, 1800 / arrived.length);
 
   const ask = (what: string): void => onPick?.(write(words, what === asked ? '' : what));
@@ -226,16 +229,25 @@ export function Countryside(props: BoardProps) {
   const doing = onMove && !sending ? `${game.moves.length} ${mustBuild(now) > 0}` : null;
   const inSight = (hex: number): boolean => camera.current!.shows(around([hex], HIGH / 2));
   useLayoutEffect(() => camera.current!.stay()); // The end of a game, or a friend's turn, needs other room than yours.
-  const last = useRef({ doing, from, built: done.length });
+  const looked = part === undefined ? null : `${ply} ${part}`; // Which action you look back at.
+  const last = useRef({ doing, from, built: done.length, looked });
   useEffect(() => {
     const isNew = last.current.doing !== doing || words.length === 0 || (from !== null && from !== last.current.from);
     const hasBuilt = last.current.built < done.length;
-    last.current = { doing, from, built: done.length };
+    const wasLooking = last.current.looked !== null;
+    last.current = { doing, from, built: done.length, looked };
+    if (looked !== null) {
+      const there = [...arrived, ...moved];
+      if (wasLooking && camera.current!.showsAll) return; // You asked for the whole map, and keep it while you go on looking back.
+      if (there.length > 0 && !camera.current!.shows(around(there))) camera.current!.look(around(there));
+      return;
+    }
     if (doing === null) return camera.current!.look(props.from ? around(props.from.split(' ').map((name) => hexNamed(name)!)) : null);
-    if (goal.length === 0) return;
+    if (isNew ? goal.length > 0 && camera.current!.shows(around(goal)) : places.some(inSight)) return; // Within a turn it rather stands still, or it moves away from under your finger.
+    if (wasLooking) camera.current!.look(null);
     const wait = words.length === 0 ? arrived.length * apart + LANDS + 400 : hasBuilt ? LANDS + 100 : 0; // First you see what the others did, or your own house land.
-    if (isNew ? !camera.current!.shows(around(goal)) : !places.some(inSight)) camera.current!.look(around(goal), wait); // Within a turn it rather stands still, or it moves away from under your finger.
-  }, [doing, words.length]);
+    if (goal.length > 0) camera.current!.look(around(goal), wait);
+  }, [doing, words.length, looked]);
   useEffect(() => {
     const show = ({ target }: Event): void => {
       const hex = hexNamed((target as HTMLElement).dataset.place!.split(' ')[1]!)!;
@@ -346,6 +358,7 @@ export function Countryside(props: BoardProps) {
             );
           })}
           {game.players.map((player) => <path key={player} className="plots" style={{ color: paintOf(game.players, player) }} d={onEach([...arrived, ...drafted].filter((hex) => houses[hex] === player), HEX)} />)}
+          {moved.length > 0 && <path className="plots moved" style={{ color: paintOf(game.players, playerOf(game, ply - 1)) }} d={onEach(moved, HEX)} />}
           {typeof aim === 'number' && <path className="aim" d={onEach([aim], HEX)} />}
           {Object.entries(houses).map(([hex, player]) => {
             const order = arrived.indexOf(Number(hex));

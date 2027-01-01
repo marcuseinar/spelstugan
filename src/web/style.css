@@ -704,6 +704,7 @@ p.line { font-size: 14px; }
 .country .pale { fill: #fff; opacity: 0.5; }
 .country .aim { fill: #fff; opacity: 0.75; }
 .country .plots { fill: #fff8; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; } /* Where someone just built. */
+.country .moved { stroke-dasharray: 3 2.6; stroke-linecap: round; } /* Or took a house away. */
 .past .country { filter: saturate(0.55) brightness(1.04); }
 .landmark path { stroke-linejoin: round; }
 .landmark > path { fill: #fff4d6; stroke: #dc9c14; stroke-width: 1.7; }
@@ -730,6 +731,7 @@ p.line { font-size: 14px; }
 .village .can { fill: #0000; cursor: pointer; outline: none; }
 .village .can:focus-visible { stroke: #1d2623; stroke-width: 2.5; }
 .look { position: absolute; z-index: 2; left: calc(var(--finger) + 14px); bottom: 7px; }
+@container stage (not (min-aspect-ratio: 1)) { .tabletop:has(.steps > :last-child:enabled) .look { left: calc(2 * var(--finger) + 19px); } } /* After the arrow on, when you look back. */
 
 /* A drawer along the top of a table. Its front is always there, and pulls down what is behind it. */
 .drawer { height: var(--front); }

@@ -91,6 +91,20 @@ export const turnIn = (move: string): readonly [land: Land, steps: readonly Step
   return [LANDS.find((one) => one === land)!, stepsIn(words)!];
 };
 
+/**
+ * What a turn was made of, in the order it was done. As in the original, the houses of the card are one action, and each helper is one.
+ * A card that got none at all is the last one, and empty.
+ */
+export function actionsIn(move: string): readonly (readonly Step[])[] {
+  const actions: Step[][] = [];
+  for (const step of turnIn(move)[1]) {
+    const last = actions.at(-1);
+    if (step.helper === null && last?.[0]!.helper === null) last.push(step);
+    else actions.push([step]);
+  }
+  return actions.some(([step]) => step!.helper === null) ? actions : [...actions, []];
+}
+
 // ---- What can be done --------------------------------------------------------
 
 const isLand = (ground: Ground | undefined): boolean => LANDS.some((land) => land === ground);
@@ -247,7 +261,11 @@ function momentsOf(game: Game): readonly Village[] {
   return moments;
 }
 
-export const villageAt = (game: Game, ply: number): Village => momentsOf(game)[ply]!;
+/** The table after so many moves. With `part`, in the last of them only so many actions have been done. */
+export function villageAt(game: Game, ply: number, part?: number): Village {
+  const moments = momentsOf(game);
+  return part === undefined ? moments[ply]! : actionsIn(game.moves[ply - 1]!).slice(0, part).flat().reduce(withStep, moments[ply - 1]!);
+}
 
 // ---- Points -------------------------------------------------------------------
 
@@ -315,8 +333,15 @@ export function askedBy(village: Village): string {
   return `${count} ${village.still < EACH ? 'more ' : ''}house${count === 1 ? '' : 's'} ${WHERE[village.seats[village.player]!.card!]}`;
 }
 
-/** Whether their card got a house, and not only their helpers. */
-const hasBuilt = (move: string): boolean => turnIn(move)[1].some(({ helper }) => helper === null);
+/** What came of these steps, apart from the houses of the card: "used a farm", "lost it", "got an oasis". */
+function wordsOn(steps: readonly Step[], before: Village, now: Village): string[] {
+  const used = steps.flatMap(({ helper }) => helper ?? []);
+  const { got, lost } = changedIn(before, now);
+  const isSame = used.length === 1 && lost.length === 1 && used[0] === lost[0];
+  return [used.length > 0 && `used ${inAll(used)}`, lost.length > 0 && `lost ${isSame ? 'it' : inAll(lost)}`, got.length > 0 && `got ${inAll(got)}`].filter((one) => one !== false);
+}
+const builtOn = (land: Land): string => `built ${WHERE[land]}`;
+const foundNoRoom = (land: Land): string => `found no room ${WHERE[land]}`;
 
 /** Build houses on the land of the card you drew, next to your others, and get helpers. Three goals decide what gives points. */
 export const village: Rules = {
@@ -357,16 +382,24 @@ export const village: Rules = {
     const best = totals.filter(([, total]) => total === Math.max(...totals.map(([, one]) => one)));
     return { how: 'points', winner: best.length === 1 ? best[0]![0] : null };
   },
-  nameOf: (move) => (hasBuilt(move) ? '' : 'no ') + turnIn(move)[0],
-  notesOf(game, move) {
-    const used = turnIn(game.moves[move]!)[1].flatMap(({ helper }) => helper ?? []);
-    const { got, lost } = changedIn(villageAt(game, move), villageAt(game, move + 1));
-    const isSame = got.length === 0 && used.length === 1 && lost.length === 1 && used[0] === lost[0];
-    return [used.length > 0 && `used ${inAll(used)}`, got.length > 0 && `got ${inAll(got)}`, lost.length > 0 && `lost ${isSame ? 'it' : inAll(lost)}`].filter((note) => note !== false);
+  nameOf: (move) => turnIn(move)[0],
+  partsOf(game, move) {
+    const text = game.moves[move]!;
+    const [land] = turnIn(text);
+    let now = villageAt(game, move);
+    return actionsIn(text).flatMap((steps) => {
+      const before = now;
+      now = steps.reduce(withStep, before);
+      if (steps.length === 0) return mustBuild(now) > 0 ? { name: `no ${land}`, words: [foundNoRoom(land)] } : []; // Or a helper took their last house.
+      const [{ helper }] = steps as [Step];
+      const words = wordsOn(steps, before, now);
+      return helper ? { name: helper, words } : { name: land, words: [builtOn(land), ...words] };
+    });
   },
-  wordsFor(move) {
-    const [land, steps] = turnIn(move);
-    return hasBuilt(move) ? `built ${WHERE[land]}` : steps.length === 0 ? `found no room ${WHERE[land]}` : '';
+  wordsFor(text, game, move) {
+    const [land, steps] = turnIn(text);
+    const built = steps.some(({ helper }) => helper === null) ? [builtOn(land)] : [];
+    return listOf([...built, ...wordsOn(steps, villageAt(game, move), villageAt(game, move + 1))]) || foundNoRoom(land);
   },
   remark: (game) => (hasBuiltAll(villageAt(game, game.moves.length)) ? 'Last round' : null),
   toDo: (game) => `Build ${askedBy(villageAt(game, game.moves.length))}`,

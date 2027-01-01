@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endedBefore, foldedUntil, movesBetween, roundsOf } from './log';
+import { endedBefore, foldedUntil, movesBetween, roundsOf, stepFrom } from './log';
 
 const pairs = (move: number): number => Math.floor(move / 2) + 1;
 
@@ -30,6 +30,13 @@ describe('moves in the chat', () => {
     expect(roundsOf(10, extraTurnInFirst)).toEqual([[0, 1, 2, 3, 4], [5, 6, 7, 8], [9]]);
     expect(foldedUntil([0, 15], extraTurnInFirst)).toBe(9);
   });
+});
+
+it('steps through every part of every move, and back the same way', () => {
+  const partsIn = (ply: number): number => [0, 1, 3, 1][ply]!;
+  const way = [[0, 0], [1, 1], [2, 1], [2, 2], [2, 3], [3, 1]].map(([ply, part]) => ({ ply: ply!, part: part! }));
+  expect(way.slice(0, -1).map((stop) => stepFrom(stop, 1, partsIn))).toEqual(way.slice(1));
+  expect(way.slice(1).map((stop) => stepFrom(stop, -1, partsIn))).toEqual(way.slice(0, -1));
 });
 
 it('puts the games before a rematch where they ended in the chat', () => {
