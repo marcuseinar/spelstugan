@@ -189,6 +189,18 @@ export function withStep(village: Village, { helper, from, to }: Step): Village 
   return { ...village, houses, still: helper === null ? still - 1 : still, ready, fresh: [...village.fresh, ...came], seats: { ...seats, [player]: seat } };
 }
 
+/** What a turn has brought and cost whoever's it is: the helpers they got, and those they lost for good. */
+export function changedIn(before: Village, now: Village): { readonly got: readonly Helper[]; readonly lost: readonly Helper[] } {
+  const [then, seat] = [before.seats[before.player]!, now.seats[before.player]!];
+  const got = seat.had.filter((place) => !then.had.includes(place));
+  const lost = [...then.helpers, ...got].filter((place) => !seat.helpers.includes(place));
+  return { got: got.map((place) => before.help[place]!), lost: lost.map((place) => before.help[place]!) };
+}
+
+/** "a farm and two oases": every map has two places of each kind. */
+export const inAll = (helpers: readonly Helper[]): string =>
+  listOf([...new Set(helpers)].map((one) => (helpers.filter((other) => other === one).length > 1 ? `two ${one.replace(/is$/, 'e')}s` : `${one.startsWith('o') ? 'an' : 'a'} ${one}`)));
+
 const hasBuiltAll = ({ seats }: Village): boolean => Object.values(seats).some(({ left }) => left === 0);
 
 /** On to the next player who is still there. When a round is over and someone has built all their houses, so is the game. */
@@ -303,6 +315,9 @@ export function askedBy(village: Village): string {
   return `${count} ${village.still < EACH ? 'more ' : ''}house${count === 1 ? '' : 's'} ${WHERE[village.seats[village.player]!.card!]}`;
 }
 
+/** Whether their card got a house, and not only their helpers. */
+const hasBuilt = (move: string): boolean => turnIn(move)[1].some(({ helper }) => helper === null);
+
 /** Build houses on the land of the card you drew, next to your others, and get helpers. Three goals decide what gives points. */
 export const village: Rules = {
   title: 'Bygden',
@@ -342,18 +357,16 @@ export const village: Rules = {
     const best = totals.filter(([, total]) => total === Math.max(...totals.map(([, one]) => one)));
     return { how: 'points', winner: best.length === 1 ? best[0]![0] : null };
   },
-  nameOf(move) {
-    const [land, steps] = turnIn(move);
-    const helped = steps.filter(({ helper }) => helper !== null).length;
-    const built = steps.length > helped ? land : `no ${land}`;
-    return helped > 0 ? `${built} +${helped}` : built;
+  nameOf: (move) => (hasBuilt(move) ? '' : 'no ') + turnIn(move)[0],
+  notesOf(game, move) {
+    const used = turnIn(game.moves[move]!)[1].flatMap(({ helper }) => helper ?? []);
+    const { got, lost } = changedIn(villageAt(game, move), villageAt(game, move + 1));
+    const isSame = got.length === 0 && used.length === 1 && lost.length === 1 && used[0] === lost[0];
+    return [used.length > 0 && `used ${inAll(used)}`, got.length > 0 && `got ${inAll(got)}`, lost.length > 0 && `lost ${isSame ? 'it' : inAll(lost)}`].filter((note) => note !== false);
   },
   wordsFor(move) {
     const [land, steps] = turnIn(move);
-    const helpers = steps.flatMap(({ helper }) => helper ?? []);
-    const each = [...new Set(helpers)].map((one) => `the ${one}${helpers.filter((other) => other === one).length > 1 ? ' twice' : ''}`);
-    if (steps.length === 0) return `found no room ${WHERE[land]}`;
-    return [...(steps.length > helpers.length ? [`built ${WHERE[land]}`] : []), ...(helpers.length > 0 ? [`used ${listOf(each)}`] : [])].join(' and ');
+    return hasBuilt(move) ? `built ${WHERE[land]}` : steps.length === 0 ? `found no room ${WHERE[land]}` : '';
   },
   remark: (game) => (hasBuiltAll(villageAt(game, game.moves.length)) ? 'Last round' : null),
   toDo: (game) => `Build ${askedBy(villageAt(game, game.moves.length))}`,

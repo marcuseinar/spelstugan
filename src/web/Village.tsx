@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Helper, Land } from '../shared/land';
 import { HELPERS, HEXES, hexNamed, nameOfHex, rowOf, SIDE } from '../shared/land';
 import type { Village } from '../shared/village';
-import { FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
+import { changedIn, FRIENDS, helpersNow, housesFor, isMover, mustBuild, placesFor, stepsIn, turnIn, villageAt, withStep } from '../shared/village';
 import type { BoardProps, MiniBoardProps } from './Board';
 import type { Box, Spot } from './camera';
 import { useCamera } from './camera';
@@ -27,6 +27,8 @@ interface Turn {
   readonly done: readonly string[];
   /** Where you built, or moved a house to. */
   readonly drafted: readonly number[];
+  /** The landmarks that the last thing you did cost you. */
+  readonly lost: readonly Helper[];
   readonly asked: string;
   /** The house in the air. */
   readonly from: number | null;
@@ -45,7 +47,8 @@ export function turnSoFar({ game, ply, onMove, picked }: BoardProps): Turn {
   const from = last?.endsWith('-') ? hexNamed(last.slice(0, -1)) : null;
   const done = from === null ? words : words.slice(0, -2);
   const steps = stepsIn(done)!;
-  const now = steps.reduce(withStep, villageAt(game, ply));
+  const before = steps.slice(0, -1).reduce(withStep, villageAt(game, ply));
+  const now = steps.slice(-1).reduce(withStep, before);
   const ways = new Map<number, Way[]>();
   const add = (way: Way, hexes: readonly number[]): void => hexes.forEach((hex) => ways.set(hex, [...(ways.get(hex) ?? []), way]));
   const mover = from === null ? null : (words.at(-2) as Helper);
@@ -58,7 +61,7 @@ export function turnSoFar({ game, ply, onMove, picked }: BoardProps): Turn {
     else if (!mover) add(helper, placesFor(now, helper));
   }
   const open = asked.startsWith('ways ') ? hexNamed(asked.slice(5)) : null;
-  return { now, words, done, drafted: steps.map(({ to }) => to).filter((hex) => hex in now.houses), asked, from, ways, open, isFull };
+  return { now, words, done, drafted: steps.map(({ to }) => to).filter((hex) => hex in now.houses), lost: changedIn(before, now).lost, asked, from, ways, open, isFull };
 }
 
 /** The words without the last thing you did. A house that was moved goes back into the air first. */

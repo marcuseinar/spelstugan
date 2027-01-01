@@ -140,7 +140,7 @@ export const LESSONS: Readonly<Record<Kind, Lessons>> = {
       },
       {
         title: 'Get help',
-        text: 'Build beside a landmark, such as the harbour, and every turn after that you can build one more house or move one, before or after your three. Where it helps is gold on the map. Each has room for two friends, and only helps while you have a house beside it.',
+        text: 'Build beside a landmark, such as the harbour, and every turn after that you can build one more house or move one, before or after your three. Where it helps is gold on the map. Each has room for two friends. Move your last house away from it, and you lose it for good.',
         start: `${VILLAGE}/grass/forest`,
         before: [],
         then: ['grass D5 D4 E4/flowers', 'forest E1 F1 G1/canyon', 'flowers C6 D6 D7 harbour E4-B6/grass'],

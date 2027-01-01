@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Game, Line } from '../shared/game';
-import { GAMES, isPlayer, nameOf, opponentsOf, playerOf, roundOf } from '../shared/game';
+import { GAMES, isPlayer, nameOf, notesOf, opponentsOf, playerOf, roundOf } from '../shared/game';
 import type { Channel, Message, Quote, Reaction } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import { listOf, oneLine } from '../shared/words';
@@ -275,6 +275,7 @@ function Talk({ live, state, channel, title, then, shown, marked, onLook, about,
   const toMove = (ply: number): void => onLook(game && ply < game.moves.length ? { ply, undone: false } : null);
   const moves = {
     moves: game?.moves.map((_, move) => nameOf(game, move)) ?? [],
+    noteOf: (move: number) => (game ? notesOf(game, move).join(', ') : ''),
     roundOf: (move: number) => (game ? roundOf(game, move) : 0),
     markOf: game && GAMES[game.kind].turnIsRound ? (move: number) => <PlayerFace state={state} game={game} member={playerOf(game, move)} /> : undefined,
     shown,

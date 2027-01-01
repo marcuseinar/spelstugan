@@ -47,6 +47,8 @@ export function ViewSwitch({ view, onView, unseen }: { view: View; onView: (view
 /** The log knows nothing about the game, only that it is played in moves that have names. */
 interface Props {
   readonly moves: readonly string[];
+  /** What else came of a move: "got a farm". */
+  readonly noteOf: (move: number) => string;
   readonly roundOf: RoundOf;
   /** Whose round it is, when it is someone's own. */
   readonly markOf: ((move: number) => ReactNode) | undefined;
@@ -55,12 +57,13 @@ interface Props {
   readonly onMove: (ply: number) => void;
 }
 
-function Move({ moves, shown, onMove, move }: Props & { move: number }) {
+function Move({ moves, noteOf, shown, onMove, move }: Props & { move: number }) {
   const ply = move + 1;
+  const note = noteOf(move);
   const isNow = ply === moves.length;
   return (
     <button type="button" className={`move${ply === shown ? (isNow ? ' now' : ' chosen') : ''}`} aria-current={ply === shown} onClick={() => onMove(ply)}>
-      {moves[move]}
+      {moves[move]}{note && <small> {note}</small>}
     </button>
   );
 }

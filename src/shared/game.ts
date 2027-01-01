@@ -3,6 +3,7 @@ import { climb } from './climb';
 import { rails } from './rails';
 import type { Time } from './time';
 import { village } from './village';
+import { listOf } from './words';
 
 export type Kind = 'chess' | 'climb' | 'rails' | 'village';
 
@@ -77,7 +78,9 @@ export interface Rules {
   readonly tryOut?: (before: readonly string[], moves: readonly string[]) => readonly string[] | null;
   /** What a move is called in the log: "Nf3". */
   readonly nameOf: (move: string) => string;
-  /** What happened, after a name: "played Nf3". */
+  /** What else came of it, after a name: "got a farm". */
+  readonly notesOf?: (game: Game, move: number) => readonly string[];
+  /** What happened, after a name: "played Nf3". Empty when the notes say it all. */
   readonly wordsFor: (move: string) => string;
   /** Something the players shouldn't miss right now, such as a check. */
   readonly remark: (game: Game) => string | null;
@@ -111,7 +114,8 @@ export const stillIn = ({ players, out = [] }: Game): number[] => players.filter
 export const playerOf = (game: Game, move: number): number => GAMES[game.kind].playerOf(game, move);
 export const roundOf = (game: Game, move: number): number => GAMES[game.kind].roundOf(game, move);
 export const nameOf = (game: Game, move: number): string => GAMES[game.kind].nameOf(game.moves[move]!);
-export const wordsFor = (game: Game, move: number): string => GAMES[game.kind].wordsFor(game.moves[move]!);
+export const notesOf = (game: Game, move: number): readonly string[] => GAMES[game.kind].notesOf?.(game, move) ?? [];
+export const wordsFor = (game: Game, move: number): string => listOf([GAMES[game.kind].wordsFor(game.moves[move]!), ...notesOf(game, move)].filter(Boolean));
 
 /** The players who want another game when this one is over. It takes all of them. */
 export const keenOf = ({ players, auto = [], wants = [] }: Game): number[] => players.filter((player) => auto.includes(player) || wants.includes(player));

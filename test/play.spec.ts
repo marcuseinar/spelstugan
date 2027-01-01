@@ -331,8 +331,10 @@ test('a ring asks with what you build or move a house, when there is more than o
     await build(page);
   }
   await reads(page, 'Move a house, or finish'); // The harbour is still to be used.
+  await touch(page, page.getByRole('button', { name: 'Move your house on C11' }), there('lake D10, with your harbour'));
+  await touch(page, page.getByRole('button', { name: 'lake D10, with your harbour' }), () => expect(page.getByText('You lose a paddock for good')).toBeVisible({ timeout: 1500 })); // No other house of hers stands beside it.
   await tap(page, 'Done');
-  expect(sent).toEqual([expect.stringMatching(/^grass farm E10 paddock E9-F11( [A-T]\d+){3}$/)]);
+  expect(sent).toEqual([expect.stringMatching(/^grass farm E10 paddock E9-F11( [A-T]\d+){3} harbour C11-D10$/)]);
 });
 
 /** Anna is signed in on this phone, and at each of these tables she begins. */
