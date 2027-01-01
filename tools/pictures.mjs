@@ -56,6 +56,17 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  tips: async (page) => {
+    await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...VILLAGE }, '.game .village');
+    await page.getByRole('button', { name: 'More', exact: true }).tap();
+    await page.getByRole('menuitem', { name: 'Settings' }).tap();
+    await page.getByRole('switch', { name: 'Tips' }).tap();
+    const { x: left, y: top, ...size } = await page.locator('.dialog .person').boundingBox();
+    const choice = await cut(page, { x: left - 16, y: top - 12, width: size.width + 32, height: size.height + 24 });
+    await page.getByRole('button', { name: 'Close', exact: true }).tap();
+    const { x, y, width, height } = await page.locator('.game').boundingBox();
+    return card(choice, 'left: 24px; width: 352px; top: 15px; border-radius: 18px') + card(await cut(page, { x: x + 8, y: y + height - 133, width: width - 8, height: 130 }), 'left: 24px; width: 352px; bottom: 15px; border-radius: 18px'); // Without the line you pull.
+  },
   attached: async (page) => {
     const goOn = await pretend(page, { ...table.game, moves: MOVES }, '.game .board');
     await page.locator('textarea').fill('Out for a walk again');

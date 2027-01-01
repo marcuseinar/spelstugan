@@ -13,6 +13,9 @@ const CHOICES = {
   pace: ['normal', 'slow', 'fast'],
   /** Whether the turns you missed play out when you come back. */
   missed: [true, false],
+  /** Whether a game tells you in words what you can do, for each one that does. */
+  railsTips: [true, false],
+  villageTips: [true, false],
   /** Whether a game and its chat each get a page of an open iPhone Duo. */
   pages: [false, true],
 } as const;
