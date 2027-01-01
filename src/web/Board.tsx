@@ -7,6 +7,7 @@ import { aboutTurn, Tally, VillageControls } from './Helpers';
 import { aRoundAgo, beatAfter, buzzOf } from './motion';
 import { MiniMountain, Mountain, ropeOf } from './Mountain';
 import { Safely } from './Safely';
+import { useSettings } from './settings';
 import type { Beat, Place } from './show';
 import type { GroupState } from './state';
 import { Countryside, MiniCountryside } from './Village';
@@ -36,6 +37,8 @@ export interface BoardProps {
   /** Something you tapped to know more about it, in the game's own words. A move you could make is called what it is called there. */
   readonly picked?: string | null;
   readonly onPick?: (what: string | null) => void;
+  /** Whether you want to be told in words what you can do. */
+  readonly tips?: boolean;
 }
 
 export interface MiniBoardProps {
@@ -54,6 +57,8 @@ interface Look {
   readonly Controls?: ComponentType<BoardProps>;
   /** Whether the board is the whole table, and all the rest lies on it. Or else that stands around the board. */
   readonly isTabletop?: boolean;
+  /** Its switch in the settings for those who don't need to be told what they can do, if it tells them. */
+  readonly tips?: 'railsTips' | 'villageTips';
   /** What stands in the place of whose turn it is while you have picked something, if that needs saying. */
   readonly about?: (props: BoardProps) => ReactNode;
   /** Asks about a move, for those who want to be asked before they make one. */
@@ -72,8 +77,8 @@ interface Look {
 const LOOKS: Readonly<Record<Kind, Look>> = {
   chess: { Board: ChessBoard, Mini: MiniChessBoard, Edge: Captured, questionOf },
   climb: { Board: Mountain, Mini: MiniMountain, Controls: ClimbControls, colorOf: ropeOf, motion: { beatAfter, buzzOf, catchUpFrom: aRoundAgo } },
-  rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, about: aboutPicked, colorOf: paintOf },
-  village: { Board: Countryside, Mini: MiniCountryside, Edge: Tally, Controls: VillageControls, isTabletop: true, about: aboutTurn, colorOf: paintOf },
+  rails: { Board: World, Mini: MiniWorld, Edge: Travellers, Controls: RailsControls, tips: 'railsTips', about: aboutPicked, colorOf: paintOf },
+  village: { Board: Countryside, Mini: MiniCountryside, Edge: Tally, Controls: VillageControls, isTabletop: true, tips: 'villageTips', about: aboutTurn, colorOf: paintOf },
 };
 
 export function Board(props: BoardProps) {
@@ -102,6 +107,11 @@ export const beatIn = (game: Game, at: Place, until: Place, behind: boolean): Be
 export const buzzIn = (game: Game, beat: Beat): number[] => LOOKS[game.kind].motion?.buzzOf(game, beat) ?? [];
 export const catchUpFrom = (game: Game): number => LOOKS[game.kind].motion?.catchUpFrom(game) ?? game.moves.length;
 
+/** Whether a game may tell you in words what you can do. Those who know can turn that off. */
+export function useTips(kind: Kind): boolean {
+  const [chosen, { tips }] = [useSettings(), LOOKS[kind]];
+  return tips === undefined || chosen[tips];
+}
 export const aboutPick = (props: BoardProps): ReactNode => LOOKS[props.game.kind].about?.(props) ?? null;
 export const questionIn = (game: Game, move: string): string | undefined => LOOKS[game.kind].questionOf?.(move);
 

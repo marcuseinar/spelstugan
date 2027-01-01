@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'tips',
+    day: '2027-01-01',
+    icon: 'settings',
+    headline: 'Play without tips once you know a game',
+    text: [
+      'Tågluff and Bygden tell you in words what you can do on your turn. When you know that, tap the three dots by the board, choose Settings and turn off Tips. Your friends keep theirs.',
+      'In Bygden your card now stays in its corner while it is your turn. Beside it are the houses you still have to build on that land.',
+    ],
+    picture: 'A switch called Tips that is off, and under it the lower edge of a table in Bygden. In the corner lie three houses and a card with grass.',
+  },
+  {
     id: 'village',
     day: '2026-12-30',
     icon: 'house',

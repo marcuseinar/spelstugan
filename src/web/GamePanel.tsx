@@ -2,7 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState } from 'react';
 import type { Game, Line } from '../shared/game';
 import { canTry, GAMES, howItEnded, isPlayer, keenOf, nameOf, opponentsOf, playerOf, stillIn, turnOf, wordsFor } from '../shared/game';
-import { aboutPick, Board, Controls, Edge, isTabletop, questionIn } from './Board';
+import { aboutPick, Board, Controls, Edge, isTabletop, questionIn, useTips } from './Board';
 import { Clocks, TimeIsUp, TimeLeft } from './Clock';
 import { HowToDialog } from './HowTo';
 import { hasSettings, SettingsDialog } from './SettingsDialog';
@@ -57,6 +57,7 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
   const [tried, setTried] = useState<Tried | null>(null);
   const [pick, setPick] = useState<{ readonly what: string; readonly at: number | null } | null>(null);
   const { asks } = useSettings();
+  const tips = useTips(game.kind);
   const opponents = opponentsOf(game, state.you);
   const left = stillIn(game).filter((id) => id !== state.you);
   const { givingUp } = GAMES[game.kind];
@@ -118,12 +119,13 @@ export function GamePanel({ live, state, channel, game, then, onLook, pointing, 
     onOther: tries ? () => tryMoves() : undefined,
     picked: pick?.at === moment ? pick.what : null,
     onPick: (what: string | null) => setPick(what === null ? null : { what, at: moment }),
+    tips,
   };
   const about = !slow && aboutPick(board);
   const plays = isPlayer(game, state.you) && game.next === undefined && opponents.every((id) => memberWith(state, id)?.name);
   const keen = keenOf(game);
   const isOver = then === null && !beat && game.ended !== null;
-  const toDo = canMove && !slow && GAMES[game.kind].toDo?.(game);
+  const toDo = tips && canMove && !slow && GAMES[game.kind].toDo?.(game);
   const onTop = isTabletop(game.kind);
   // Workaround: a click goes to what is under your finger in the end, and that can have come there after you put it down. World.tsx and
   // Village.tsx each have an answer of their own to that. Better: Pointing.tsx, which follows every finger on a board, tells them all where it tapped.

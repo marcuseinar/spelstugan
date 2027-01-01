@@ -50,6 +50,8 @@ const CHOICES: Readonly<Partial<Record<Kind, ComponentType<Props>>>> = {
       <Switch of="missed" title="Play what I missed" text="When you come back, your friends’ turns play out first." />
     </>
   ),
+  rails: () => <Switch of="railsTips" title="Tips" text="What you can do on your turn, in words." />,
+  village: () => <Switch of="villageTips" title="Tips" text="What you can do on your turn, and what something on the map is when you tap it." />,
 };
 
 export const hasSettings = (kind: Kind): boolean => kind in CHOICES;

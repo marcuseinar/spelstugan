@@ -189,7 +189,7 @@ function ringAround(hex: number, ways: readonly Way[], size: number, { left, top
 const [APART, LANDS] = [230, 350]; // How long after each other new houses drop in, and how long that takes.
 
 export function Countryside(props: BoardProps) {
-  const { game, past, onMove, sending = false, onPick } = props;
+  const { game, past, onMove, sending = false, tips = false, onPick } = props;
   const turn = turnSoFar(props);
   const { now, words, done, drafted, asked, from, open } = turn;
   const { ground, help, houses, seats, player } = now;
@@ -259,7 +259,8 @@ export function Countryside(props: BoardProps) {
   }, [ring]);
   const under = (event: PointerEvent): number | null => {
     const { x, y, scale } = camera.current!.spotAt(event);
-    return nearest([...places, ...special, ...Object.keys(houses).map(Number)], [x - RIM, y - RIM], event.pointerType === 'mouse' ? WIDE / 2 : Math.max(WIDE / 2, REACH / scale));
+    const all = tips ? [...places, ...special, ...Object.keys(houses).map(Number)] : [...ways.keys()]; // Without tips the rest has nothing to tell.
+    return nearest(all, [x - RIM, y - RIM], event.pointerType === 'mouse' ? WIDE / 2 : Math.max(WIDE / 2, REACH / scale));
   };
   const press = (event: PointerEvent): void => {
     touched.current = performance.now();

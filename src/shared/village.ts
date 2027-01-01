@@ -297,6 +297,11 @@ export const totalOf = (village: Village, player: number): number => reasonsIn(v
 // ---- The game ------------------------------------------------------------------
 
 export const WHERE: Readonly<Record<Land, string>> = { grass: 'on the grass', forest: 'in the forest', desert: 'in the desert', flowers: 'in the flowers', canyon: 'in the canyon' };
+/** What the card of whoever's turn it is still asks for: "2 more houses in the desert". */
+export function askedBy(village: Village): string {
+  const count = mustBuild(village);
+  return `${count} ${village.still < EACH ? 'more ' : ''}house${count === 1 ? '' : 's'} ${WHERE[village.seats[village.player]!.card!]}`;
+}
 
 /** Build houses on the land of the card you drew, next to your others, and get helpers. Three goals decide what gives points. */
 export const village: Rules = {
@@ -351,11 +356,7 @@ export const village: Rules = {
     return [...(steps.length > helpers.length ? [`built ${WHERE[land]}`] : []), ...(helpers.length > 0 ? [`used ${listOf(each)}`] : [])].join(' and ');
   },
   remark: (game) => (hasBuiltAll(villageAt(game, game.moves.length)) ? 'Last round' : null),
-  toDo(game) {
-    const now = villageAt(game, game.moves.length);
-    const count = mustBuild(now);
-    return `Build ${count} ${now.still < EACH ? 'more ' : ''}house${count === 1 ? '' : 's'} ${WHERE[now.seats[now.player]!.card!]}`;
-  },
+  toDo: (game) => `Build ${askedBy(villageAt(game, game.moves.length))}`,
   givingUp: 'Give up',
   endings: { points: 'on points', resigned: 'as the last one in the village', left: 'as the last one in the village' },
 };
