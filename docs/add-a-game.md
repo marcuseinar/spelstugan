@@ -103,7 +103,8 @@ All of it is described in `Rules` in `src/shared/game.ts` and `Look` in `src/web
 | Something dealt at the start | `deal` | `rails.ts` |
 | Cards that only their owner sees | `seenBy` | `rails.ts` |
 | Dice to choose from | `dice`, which `play` sets and clears | `climb.ts` |
-| A turn with several parts | `playerOf` and `toDo` | `rails.ts` |
+| A turn of several moves | `playerOf` and `toDo` | `rails.ts` |
+| A move of several parts, each with its place in the log | `partsOf`, and `part` for the board | `village.ts`, `Village.tsx` |
 | An end that no single move decides | `over` | `village.ts` |
 | Trying moves that nobody played | `tryOut` | `chess.ts` |
 | Something to press that isn't the board | `Controls` | `Dice.tsx` |
