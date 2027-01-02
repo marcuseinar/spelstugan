@@ -75,13 +75,9 @@ export interface Invitation extends Glance {
   readonly alreadyIn: boolean;
 }
 
-/** One of your own groups, with what is waiting for you there. */
-export interface Mine extends Glance {
+/** One of your own groups. What goes on in it comes over its live connection. */
+export interface Mine {
   readonly id: string;
-  readonly you: number;
-  readonly unread: number;
-  /** The games where it is your turn, by their channels. */
-  readonly turns: readonly number[];
 }
 
 /** What a device tells you about while you aren't looking at the app. */

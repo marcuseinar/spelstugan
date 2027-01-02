@@ -967,6 +967,8 @@ dialog[data-closing]::backdrop { opacity: 0; }
 .dialog h2 { font-size: 24px; }
 .dialog h3 { margin-top: 10px; font-size: 18px; }
 .link { color: var(--quiet); }
+.licences summary { padding: 0; }
+.licences pre { height: 45dvh; margin: 4px 0 0; padding: 12px 14px; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; background: var(--soft); font: 13px/1.4 'Figtree Variable', system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 .row { width: 100%; min-height: 62px; padding: 8px 4px; justify-content: flex-start; gap: 14px; background: none; color: var(--ink); text-align: left; font-weight: 400; }
 .row[aria-pressed='true'] .tick { background: var(--pine); border-color: var(--pine); color: var(--on-pine); }
 .tick { flex: none; width: 30px; height: 30px; border: 2px solid var(--edge); border-radius: 10px; display: grid; place-items: center; }

@@ -1,10 +1,10 @@
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../shared/game';
-import type { Command, Mine } from '../shared/protocol';
+import type { Command } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import { TIMES } from '../shared/time';
-import { annasGroup, groupWith, Phone, post } from './testing';
+import { annasGroup, chanceGives, groupWith, Phone } from './testing';
 
 const ANNA = 1;
 const BO = 2;
@@ -136,15 +136,6 @@ describe('playing a friend', () => {
     const cia = await arrive('Cia');
     expect(cia.welcome.channels.filter(({ game }) => game)).toHaveLength(2);
   });
-
-  it('tells you on the start page what is waiting, and nobody else', async () => {
-    const { id, cookie, anna, bo, channel, white } = await annaAgainstBo();
-    const mine = async (who: string) => (await (await post('/api/groups/mine', {}, who)).json<Mine[]>())[0]!;
-    await bo.say('Good luck', channel);
-    await anna.next('said');
-    const annaMoves = white === anna;
-    expect(await mine(cookie)).toMatchObject({ id, you: ANNA, unread: 1, turns: annaMoves ? [channel] : [] });
-  });
 });
 
 describe('a rematch', () => {
@@ -237,7 +228,6 @@ describe('a rematch', () => {
 
 describe('climbing with friends', () => {
   const [CIA, DAG] = [3, 4];
-  const always = (die: number) => vi.spyOn(Math, 'random').mockReturnValue((die - 0.5) / 6);
   afterEach(() => vi.restoreAllMocks());
 
   async function onTheMountain() {
@@ -257,7 +247,7 @@ describe('climbing with friends', () => {
   it('seats everyone who was picked, and throws the dice for them', async () => {
     const { players, phones, act } = await onTheMountain();
     expect(players.toSorted()).toEqual([ANNA, BO, CIA]);
-    always(4);
+    chanceGives(4);
     expect(await act(phones[0]!, 0, 'roll')).toMatchObject({ moves: [], dice: [4, 4, 4, 4] });
     phones[0]!.send({ type: 'move', channel: 2, ply: 0, move: 'roll' }); // No second try for better dice.
     await phones[0]!.next('refused');
@@ -356,7 +346,7 @@ describe('a limit on time', () => {
     const group = await annasGroup();
     const { phone: bo } = await group.arrive('Bo');
     const { phone: carin } = await group.arrive('Carin');
-    vi.spyOn(Math, 'random').mockReturnValue(0);
+    chanceGives(1);
     let now = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => now);
     group.anna.send({ type: 'new-game', kind, against: kind === 'chess' ? [BO] : [BO, 3], time });

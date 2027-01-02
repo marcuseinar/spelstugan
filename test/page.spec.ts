@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { connect, post } from '../tools/friends.mjs';
+import { connect, post, signIn } from '../tools/friends.mjs';
 
 // Just after a delivery the files of a page can be missing for a moment, see index.html.
 for (const type of ['js', 'css']) {
@@ -21,4 +21,13 @@ test('an invite can be tried again when there was no connection', async ({ page 
   await expect(page.getByText("Can't reach the server")).toBeVisible();
   await page.getByRole('button', { name: 'Try again' }).tap();
   await expect(page.getByLabel('Your name')).toBeVisible();
+});
+
+test('the licences of what others have shared are there to read', async ({ page, context }) => {
+  const { id, cookie } = await post('', { group: 'Friday games', name: 'Anna' });
+  await signIn(context, cookie);
+  await page.goto(`/g/${id}`);
+  await page.getByRole('button', { name: 'You and this device' }).tap();
+  await page.getByText('Made with what others have shared').tap();
+  for (const work of ['Chess pieces', 'chess.js']) await expect(page.locator('.licences pre')).toContainText(work);
 });

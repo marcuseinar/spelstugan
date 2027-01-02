@@ -1,7 +1,8 @@
+import { chance } from '../shared/chance';
 import { positionAfter } from '../shared/chess';
 import { climbAt, pairingsFor } from '../shared/climb';
 import type { Game, Kind } from '../shared/game';
-import { chance, keenOf, turnOf } from '../shared/game';
+import { keenOf, turnOf } from '../shared/game';
 import { choicesIn, railsAt } from '../shared/rails';
 import { turnByChance, villageAt } from '../shared/village';
 import { TRACKS } from '../shared/world';
@@ -69,7 +70,7 @@ export class Group extends RealGroup {
   private answers(friend: number, channel: number, game: Game): boolean {
     try {
       const choices = CHOICES[game.kind](game);
-      return this.playFor(friend, channel, game, choices[Math.floor(Math.random() * choices.length)]!);
+      return this.playFor(friend, channel, game, choices[chance(choices.length) - 1]!);
     } catch {
       return false;
     }
