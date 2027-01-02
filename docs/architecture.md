@@ -77,6 +77,7 @@ Neither `dev` nor `build` looks at the types. Your editor does, and `npm run typ
 | A setting for a game | `src/web/settings.ts`, and `CHOICES` in `src/web/SettingsDialog.tsx` |
 | How long a move may take | `TIMES` in `src/shared/time.ts` |
 | How much there can be of something | `LIMITS` in `src/shared/protocol.ts` |
+| How much one person may ask for in a day | `SHARE` in `src/server/meter.ts` |
 | What a notification says | `callToMove`, `tellResult` and `passOn` in `src/server/group.ts` |
 | Who may do what | `allows` in `src/server/group.ts` |
 | What's new | `src/web/news.ts`. `tools/pictures.mjs` takes the pictures |
@@ -89,10 +90,10 @@ Neither `dev` nor `build` looks at the types. Your editor does, and `npm run typ
 | `src/shared` | The rules, the clocks, and what app and server say to each other |
 | `src/server` | The server |
 | `src/web` | The app |
-| `public` | Served as it is: icons, headers, service worker, licences, pictures for What's new |
+| `public` | Served as it is: icons, headers, service worker, pictures for What's new, and the licences of pictures and sounds |
 | `test` | Tests in a real browser, and one that visits a deployed copy |
 | `tools` | Pretend friends, pictures for What's new, the key for notifications |
-| `dist` | What is built. Not in git |
+| `dist` | What is built, with the licences of all packages in it. Not in git |
 
 To get to know the code, read these first: `src/shared/game.ts`, `src/shared/protocol.ts`, `handle` in `src/server/group.ts`, `src/web/state.ts` and `src/web/Board.tsx`. The rest hangs on them.
 
@@ -112,6 +113,7 @@ In `src/server`. Only addresses under `/api/` come here. Everything else is a fi
 | `input.ts` | Makes a `Command` of what a phone sent, or nothing if it isn't one |
 | `push.ts` | Sends notifications |
 | `trouble.ts` | Passes on what went wrong |
+| `meter.ts` | Counts what each person makes a group read and write, and knows whether they have any of it left today |
 | `groups.ts`, `secrets.ts` | Finds a group by its id. Makes codes and hashes |
 | `test-app.ts` | The test app, with Anna and Bo |
 
@@ -185,7 +187,7 @@ A channel is a chat. If it has a row in `games` too, it is a table.
 - When it connects, the group sends `welcome`, with everything but the messages. After that it only sends what changes.
 - Every 25 seconds the phone asks for a sign of life. If none comes within 6 seconds it connects again, and then `catchUp` sends what may have been lost.
 - **A group sleeps when nothing happens, with its connections open.** Cloudflare answers those signs of life for it. What is in its memory is gone then, so all that matters is in the database, and who sits at which connection is kept on the connection (`Seat`).
-- `CLOSED` in `protocol.ts` has the reasons for ending a connection for good. After anything else the phone tries again.
+- `CLOSED` in `protocol.ts` has the reasons for ending a connection for good. After anything else the phone tries again. That is also what it does when someone has used up their share of a day: it gets in again after midnight, UTC.
 - **Raise `VERSION` in `protocol.ts` when an app that is still open couldn't follow what the server now says.** It then loads the new one by itself.
 
 ## What is stored
@@ -203,7 +205,7 @@ A channel is a chat. If it has a row in `games` too, it is a table.
 | `devices` | Where notifications go, and what about |
 | `pictures` | What people look like |
 
-A few single values are kept by name beside them: `schema`, `rang`, `heard` and `trouble:…`.
+A few single values are kept by name beside them: `schema`, `rang`, `heard`, `used` and `trouble:…`.
 
 **To change the database, add to the end of `MIGRATIONS` in `group.ts`.** Each group catches up when it next wakes. Never edit one that has shipped. Only add, and give a new column a default or let it be empty: after an undone delivery the version before has to live with it. `upgrade.test.ts` tries both.
 
@@ -239,7 +241,7 @@ There are no accounts. You are a member of a group, on a device.
 
 `tell` in `group.ts` sends a notification to the devices that asked for it, unless their owner is looking at the app. New iPhones show it by themselves, and other browsers through `public/sw.js`. `PUSH_KEYS` signs it. Without that secret there are none.
 
-We keep no logs, because they would be about people. Instead a failure comes as a chat message, from a phone (`Safely.tsx`, `report.ts`) or from the server (`reportOurs`), in the one group that the secret `REPORTS` names. It holds the error, the version and the kind of device, and nothing about who or which game. Open `/oops` to try it. A place such as `26:227680` in it is a line and column of the built script: build that version with `npx vite build --sourcemap` to find it in ours.
+We keep no logs, because they would be about people. Instead a failure comes as a chat message, from a phone (`Safely.tsx`, `report.ts`) or from the server (`reportOurs`), in the one group that the secret `REPORTS` names. It holds the error, the version and the kind of device, and nothing about who or which game. Open `/oops` to try it. A place such as `26:227680` in it is a line and column of the built script: build that version with `npx vite build --sourcemap` to find it in ours. The same group is warned when someone has used up their share of a day (`warn`).
 
 ## Adding to what app and server say
 
@@ -264,7 +266,7 @@ We keep no logs, because they would be about people. Instead a failure comes as 
 | What | Where |
 |---|---|
 | Rules and clocks | `src/shared/*.test.ts` |
-| The server, as a phone meets it | `src/server/*.test.ts`, in the runtime that Cloudflare uses. `annasGroup` and `Phone` in `testing.ts` do most of the work |
+| The server, as a phone meets it | `src/server/*.test.ts`, in the runtime that Cloudflare uses. `annasGroup` and `Phone` in `testing.ts` do most of the work, and `chanceGives` decides what chance gives |
 | The app's data, without a browser | `src/web/*.test.ts` |
 | The screens | `test/*.spec.ts`, in a browser the size of an iPhone: `play` plays every game, `fold` changes size and keyboard, `taps` taps oddly, `page` misses its files |
 | A deployed copy | `test/smoke.mjs`: `BASE=https://… npm run smoke` |
@@ -302,7 +304,7 @@ These secrets are not in the code:
 
 What it takes to leave each of them:
 
-- **Cloudflare** is in `group.ts`, `index.ts`, `groups.ts`, `wrangler.jsonc` and `deliver.yml`. The program that runs it, `workerd`, is open source. Without that too, a group needs ordinary SQLite, a few single values, one alarm, WebSockets that can carry a note, and one thing done at a time.
+- **Cloudflare** is in `group.ts`, `index.ts`, `groups.ts`, `meter.ts`, `wrangler.jsonc` and `deliver.yml`. The program that runs it, `workerd`, is open source. Without that too, a group needs ordinary SQLite, a few single values, one alarm, WebSockets that can carry a note, and one thing done at a time.
 - **React** is in the `.tsx` files, and in some `.ts` files as hooks. Without it: new screens. The rules, `live.ts`, `state.ts` and `kept.ts` don't know of it.
 - **Base UI** draws three menus, in `GroupHome.tsx`, `GamePanel.tsx` and `MessageMenu.tsx`.
 - **chess.js** knows the rules of chess, for `chess.ts`. `ChessBoard.tsx` and `pieces.tsx` only borrow its names for things.
