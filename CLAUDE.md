@@ -2,6 +2,7 @@
 - Nothing here is permanent. Change anything that gets in the way.
 - No decision log, roadmap or glossary. If something is truly surprising, leave a comment in the code.
 - Keep parts apart. What is there for every game never asks which game it is: `src/web/Board.tsx` knows.
+- `docs/architecture.md` says how the parts fit together, and `docs/add-a-game.md` how to add a game. A change that makes them wrong mends them too.
 - A fix that works around something, instead of taking its cause away, stays apart from the rest. Its comment starts with `Workaround:` and says what would be better. `git grep Workaround:` lists them, for when we look for something more elegant.
 - Test the game rules. Don't chase scores elsewhere.
 - What people will notice goes into What's new in the same delivery: a headline, a few lines and a picture (`src/web/news.ts`). Small fixes don't.
