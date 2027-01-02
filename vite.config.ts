@@ -6,8 +6,10 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react(), homeScreenPage()],
-  // Files stay files: our security headers refuse anything inlined.
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0, // Files stay files: our security headers refuse anything inlined.
+    license: { fileName: 'licences-code.txt' }, // The licences of all packages that end up in the app. Those of pictures and sounds are in public/licences.txt.
+  },
   define: { 'import.meta.env.APP_VERSION': JSON.stringify(execFileSync('git', ['log', '-1', '--format=%h: %s'], { encoding: 'utf8' }).trim()) },
 });
 

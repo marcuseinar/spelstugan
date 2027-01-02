@@ -209,7 +209,30 @@ export function YouDialog({ live, state, onClose }: Props) {
           Add to Home Screen
         </button>
       )}
+      <Licences />
     </Dialog>
+  );
+}
+
+/** Read here and not behind a link: on an iPhone's Home Screen a page of our own can take the place of the app, with no way back. */
+function Licences() {
+  const [text, setText] = useState('');
+  const load = async (): Promise<void> => {
+    const answers = await Promise.all(['/licences.txt', '/licences-code.txt'].map((address) => fetch(address)));
+    setText((await Promise.all(answers.map((answer) => answer.text()))).join('\n'));
+  };
+  return (
+    <details
+      className="licences"
+      onToggle={({ currentTarget }) => {
+        if (!currentTarget.open) return;
+        currentTarget.scrollIntoView({ behavior: 'smooth' });
+        load().catch(() => setText("Can't reach the server right now."));
+      }}
+    >
+      <summary>Made with what others have shared</summary>
+      <pre>{text}</pre>
+    </details>
   );
 }
 

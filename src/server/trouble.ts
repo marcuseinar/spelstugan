@@ -16,6 +16,11 @@ export async function reportOurs(env: Env, error: unknown): Promise<void> {
   await report(env, { what: 'Something failed on the server', ...describe(error), version: '' }, null).catch(() => {});
 }
 
+/** Nothing failed, but they should know. The day goes with it, because what they know already isn't told again. */
+export async function warn(env: Env, what: string): Promise<void> {
+  await report(env, { what: `${new Date().toDateString()}: ${what}`, error: '', where: '', version: '' }, null).catch(() => {});
+}
+
 const DEVICES = { iPhone: 'iPhone', iPad: 'iPad', Android: 'Android', Macintosh: 'Mac', Windows: 'Windows', CrOS: 'Chromebook', Linux: 'Linux' };
 // Most browsers also say they are Chrome or Safari, so those come last.
 const BROWSERS = { SamsungBrowser: 'Samsung Internet', Edg: 'Edge', EdgA: 'Edge', EdgiOS: 'Edge', OPR: 'Opera', Firefox: 'Firefox', FxiOS: 'Firefox', CriOS: 'Chrome', Chrome: 'Chrome', Version: 'Safari' };

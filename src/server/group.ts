@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
+import { chance } from '../shared/chance';
 import type { Game, Kind } from '../shared/game';
-import { chance, GAMES, giveUp, howItEnded, isPlayer, keenOf, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
-import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Mine, Reaction, Roles, Wishes } from '../shared/protocol';
+import { GAMES, giveUp, howItEnded, isPlayer, keenOf, makesSense, newGame, opponentsOf, play, playerOf, seenBy, stillIn, turnOf, wordsFor } from '../shared/game';
+import type { Channel, Command, Glance, GroupEvent, Invitation, Last, Member, Message, Reaction, Roles, Wishes } from '../shared/protocol';
 import { canManage, CLOSED, LIMITS, VERSION } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import { inWords, isLate, isStrict, remindAt, tick, upAt, withMoreTime, withTime } from '../shared/time';
@@ -9,10 +10,11 @@ import type { Trouble } from '../shared/trouble';
 import { listOf } from '../shared/words';
 import type { Env } from './index';
 import { parseCommand } from './input';
+import { MESSAGE, Meter, NEW_GROUP, REQUEST } from './meter';
 import type { Address } from './push';
 import { send } from './push';
 import { hash, randomCode } from './secrets';
-import { reportOurs } from './trouble';
+import { reportOurs, warn } from './trouble';
 
 const PAGE = 50;
 const MOST_HELD = 500; // messages of one channel that a phone gets back at once
@@ -26,6 +28,8 @@ const IN_A_ROW = 5 * 60_000; // of messages this close together, only the first 
 const MOST_TROUBLE = 20; // reports a day. Anyone could send them, and by then we know.
 const OUR_FACE = '/icon-180.png';
 const FULL = 'Finish a few games first.';
+const HAD_ENOUGH = 4429; // Not in CLOSED, so the app goes on trying by itself, and gets in again after midnight.
+const EVERYONE = 0; // nobody's number, for what all people do together
 const MOST_TOLD = 200; // characters of a message: a notification shows little more, and can hold 4 kB
 
 /** Applied in order, once each. Add to the end; never edit one that has shipped, not even after its delivery was undone. */
@@ -96,7 +100,8 @@ export type Entry = { readonly token: string } | { readonly refused: string };
  * passkeys or Apple sign-in can be added as another way to get a login.
  */
 export class Group extends DurableObject<Env> {
-  private readonly sql = this.ctx.storage.sql;
+  private readonly meter = new Meter(this.ctx.storage);
+  private readonly sql = this.meter.sql;
   private readonly recentlySaid = new Map<number, number[]>();
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -115,23 +120,22 @@ export class Group extends DurableObject<Env> {
     return { token: await this.logIn(this.addMember(memberName)) };
   }
 
+  /** Counts one more new group, unless there were too many today. Only for the group that counts them all, see groups.ts. */
+  async mayStart(): Promise<boolean> {
+    if (!this.meter.start(EVERYONE)) return false;
+    if (this.meter.stop(EVERYONE, NEW_GROUP)) this.ctx.waitUntil(warn(this.env, 'So many groups were started that nobody can start another until midnight, UTC.'));
+    return true;
+  }
+
   async preview(invite: string, token: string): Promise<Invitation | null> {
-    const alreadyIn = (await this.memberWith(token)) !== null;
+    const alreadyIn = await this.knows(token);
     if (!alreadyIn && !this.opensWith(invite)) return null;
     return { ...this.glance(), alreadyIn };
   }
 
-  /** The group and what is waiting in it, but only to someone who is in it. */
-  async mine(token: string): Promise<Omit<Mine, 'id'> | null> {
-    const you = await this.memberWith(token);
-    if (you === null) return null;
-    const channels = this.channelsFor(you);
-    return {
-      ...this.glance(),
-      you,
-      unread: channels.reduce((sum, { unread }) => sum + unread, 0),
-      turns: channels.flatMap(({ id, game }) => (game && turnOf(game) === you ? [id] : [])),
-    };
+  /** Whether this is the login of someone who is in the group. */
+  async knows(token: string): Promise<boolean> {
+    return (await this.memberWith(token)) !== null;
   }
 
   /** A code to bring this login along to the app on someone's Home Screen. */
@@ -191,7 +195,7 @@ export class Group extends DurableObject<Env> {
 
   /** Anyone's picture, but only for someone who is in the group. */
   async pictureAt(address: string, token: string): Promise<ArrayBuffer | null> {
-    return (await this.memberWith(token)) === null ? null : this.pictureWhere('address = ?', address);
+    return (await this.knows(token)) ? this.pictureWhere('address = ?', address) : null;
   }
 
   // ---- Live connection --------------------------------------------------
@@ -199,24 +203,32 @@ export class Group extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
     const member = await this.memberWith(request.headers.get('x-login') ?? '');
-    if (member === null) {
+    if (member === null || !this.meter.start(member)) {
       // A browser can't see why an upgrade was refused, so accept it and say so in the close code.
       server.accept();
-      server.close(this.exists() ? CLOSED.notSignedIn : CLOSED.noGroup);
+      server.close(member !== null ? HAD_ENOUGH : this.exists() ? CLOSED.notSignedIn : CLOSED.noGroup);
       return new Response(null, { status: 101, webSocket: client });
     }
     this.ctx.acceptWebSocket(server);
     this.seat(server, { member, here: true, since: Date.now() });
     this.send(server, this.welcome(member));
     this.broadcast({ type: 'online', members: this.online() });
+    this.charge(member, REQUEST);
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    const member = this.memberOn(socket);
+    if (!this.exists()) return; // Sent just before the last one left.
+    if (!this.meter.start(member)) return socket.close(HAD_ENOUGH);
+    await this.answer(raw, member, socket);
+    if (this.exists()) this.charge(member, MESSAGE);
+  }
+
+  private async answer(raw: string | ArrayBuffer, member: number, socket: WebSocket): Promise<void> {
     const command = parseCommand(raw);
     if (command === null) return this.send(socket, { type: 'refused', reason: "That didn't work. Try again." });
-    const member = this.memberOn(socket);
-    if (!this.exists() || !this.isIn(member)) return; // Sent just before they left or were removed.
+    if (!this.isIn(member)) return; // Sent just before they left or were removed.
     if (!this.allows(command, member)) return this.send(socket, { type: 'refused', reason: "You can't do that in this group." });
     try {
       await this.handle(command, member, socket);
@@ -224,6 +236,10 @@ export class Group extends DurableObject<Env> {
       this.send(socket, { type: 'refused', reason: "That didn't work. Try again." });
       this.ctx.waitUntil(reportOurs(this.env, error));
     }
+  }
+
+  private charge(member: number, besides: number): void {
+    if (this.meter.stop(member, besides)) this.ctx.waitUntil(warn(this.env, 'Someone asked for so much that they are shut out until midnight, UTC.'));
   }
 
   override webSocketClose(socket: WebSocket): void {
@@ -939,7 +955,7 @@ const channelsOf = ({ channel, past }: Place): number[] => (past === null ? [cha
 
 /** Puts each one in a place left to chance among those before. */
 const shuffled = <T>(all: readonly T[]): T[] =>
-  all.reduce<T[]>((mixed, one) => mixed.toSpliced(Math.floor(Math.random() * (mixed.length + 1)), 0, one), []);
+  all.reduce<T[]>((mixed, one) => mixed.toSpliced(chance(mixed.length + 1) - 1, 0, one), []);
 
 /** By whole characters, so that no emoji is cut in half. */
 const shorten = (text: string): string => {

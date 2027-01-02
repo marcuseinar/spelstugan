@@ -1,5 +1,5 @@
 import { env, SELF } from 'cloudflare:test';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import type { Command, GroupEvent } from '../shared/protocol';
 import type { Env } from './index';
 
@@ -63,6 +63,13 @@ export class Phone {
       if (said.nonce === nonce) return said.message;
     }
   }
+}
+
+const anyValues = crypto.getRandomValues.bind(crypto);
+
+/** From now on every throw gives this, and every card or seat is the one at this place. Codes stay as different as ever. */
+export function chanceGives(number: number): void {
+  vi.spyOn(crypto, 'getRandomValues').mockImplementation((values) => (values instanceof Uint32Array ? values.fill(number - 1) : anyValues(values)));
 }
 
 /** The group itself, to look at or change what it has stored. */

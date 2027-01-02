@@ -1,6 +1,7 @@
+import { runInDurableObject } from 'cloudflare:test';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group } from './group';
-import { annasGroup, groupWith, Phone, post } from './testing';
+import { annasGroup, chanceGives, groupWith, Phone, post } from './testing';
 import { deviceFrom } from './trouble';
 
 const MAKERS = 'hearsoferror'; // REPORTS in vitest.config.ts
@@ -46,7 +47,7 @@ describe('what goes wrong in the app', () => {
 
   it('is told once when it is on the server, and the app hears that it failed', async () => {
     const { anna, cookie } = await annasGroup();
-    const broken = vi.spyOn(Group.prototype, 'mine').mockRejectedValue(new TypeError('groups is not iterable'));
+    const broken = vi.spyOn(Group.prototype, 'knows').mockRejectedValue(new TypeError('groups is not iterable'));
     for (const _ of [1, 2]) expect((await post('/api/groups/mine', {}, cookie)).status).toBe(500);
     broken.mockRestore();
     expect((await mia.next('said')).message.text).toMatch(/^Something failed on the server\nTypeError: groups is not iterable/);
@@ -56,6 +57,17 @@ describe('what goes wrong in the app', () => {
     expect((await anna.next('refused')).reason).toContain('Try again');
     stuck.mockRestore();
     expect((await mia.next('said')).message.text).toMatch(/^Something failed on the server\nRangeError: Too far\nAt \d+:\d+/);
+    expect(mia.received('said')).toBe(false);
+  });
+
+  it('is told when someone is shut out because they asked for too much', async () => {
+    const { id, anna } = await annasGroup();
+    await runInDurableObject(groupWith(id), (_, { storage }) => storage.kv.put('used', { day: new Date().toDateString(), by: { 1: 2_499_000 } }));
+    chanceGives(1);
+    for (const _ of [1, 2]) anna.send({ type: 'typing', channel: 1 });
+    await anna.closed;
+    vi.restoreAllMocks();
+    expect((await mia.next('said')).message.text).toBe(`${new Date().toDateString()}: Someone asked for so much that they are shut out until midnight, UTC.`);
     expect(mia.received('said')).toBe(false);
   });
 });
