@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Chance, Game } from './game';
-import { giveUp, howItEnded, nameOf, newGame, play, playerOf, roundOf, seenBy, turnOf, wordsFor } from './game';
+import { giveUp, howItEnded, newGame, partsOf, play, playerOf, roundOf, seenBy, turnOf, wordsFor } from './game';
 import type { Ground, Helper, Land } from './land';
 import { HELPERS, HEXES, hexNamed, isAtEdge, LANDS, mapOf, nameOfHex, nextTo, stepsFrom, WAYS } from './land';
 import { LIMITS } from './protocol';
 import { village } from './village';
 import type { Goal, Reason, Village } from './village';
-import { canStop, FRIENDS, GOALS, groupsOf, helpersNow, housesFor, HOUSES, mustBuild, pileIn, placesFor, pointsFor, stepsIn, totalOf, turnByChance, villageAt, withStep } from './village';
+import { canStop, FRIENDS, GOALS, groupsOf, helpersNow, housesFor, HOUSES, inAll, mustBuild, pileIn, placesFor, pointsFor, stepsIn, totalOf, turnByChance, villageAt, withStep } from './village';
 
 const [ANNA, BO, CIA, WATCHER] = [1, 2, 3, 9];
 const hexes = (names: string): number[] => names.split(' ').filter(Boolean).map((name) => hexNamed(name)!);
@@ -194,7 +194,7 @@ describe('a turn', () => {
     expect(placesFor(now(game), null)).toEqual([]);
     const next = play(game, ANNA, 'forest', () => 1)!;
     const move = next.moves.length - 1;
-    expect([turnOf(next), wordsFor(next, move), nameOf(next, move)]).toEqual([ANNA, 'found no room in the forest', 'no forest']);
+    expect([turnOf(next), wordsFor(next, move), partsOf(next, move)]).toEqual([ANNA, 'found no room in the forest', [{ name: 'no forest', words: ['found no room in the forest'] }]]);
     expect([mustBuild(now(next)), now(next).away]).toEqual([3, ['forest']]);
   });
 });
@@ -385,15 +385,37 @@ describe('a whole game', () => {
     expect(giveUp(next, CIA, 'resigned')!.ended).toEqual({ how: 'resigned', winner: ANNA });
   });
 
+  // Her last house beside the harbour leaves with it. Later she builds beside it again, which brings nothing.
+  const told = after(table('canyon', 'forest'), 'canyon C4 C3 D3', 'forest E1 F1 G1', 'flowers harbour C4-C2 I1 J1 K1/canyon', 'flowers H1 H2 I2', 'canyon C4 B4 D2');
+
   it('says what happened in a few words', () => {
-    const game = { ...table('forest', 'canyon'), moves: ['forest E1 F1 G1/canyon', 'canyon B4 C4 C3 farm E3 harbour C3-B3/desert', 'desert oracle A1/canyon', 'canyon/desert', 'grass A7 A8 A9 farm B7 oasis A10 farm B8/forest'] };
-    expect(game.moves.map((_, move) => [nameOf(game, move), wordsFor(game, move)])).toEqual([
-      ['forest', 'built in the forest'],
-      ['canyon +2', 'built in the canyon and used the farm and the harbour'],
-      ['no desert +1', 'used the oracle'], // It was their last house.
-      ['no canyon', 'found no room in the canyon'],
-      ['grass +3', 'built on the grass and used the farm twice and the oasis'],
+    expect(told.moves.map((_, move) => wordsFor(told, move))).toEqual([
+      'built in the canyon and got a harbour',
+      'built in the forest',
+      'built in the flowers, used a harbour and lost it',
+      'built in the flowers',
+      'built in the canyon',
     ]);
+    expect(wordsFor({ ...told, moves: ['canyon/desert'] }, 0)).toBe('found no room in the canyon');
+    expect(inAll(['farm', 'oasis', 'farm'])).toBe('two farms and an oasis');
     expect(village.toDo!(table('forest', 'canyon'))).toBe('Build 3 houses in the forest');
+  });
+
+  it('knows what a turn was made of, in the order it was done', () => {
+    const named = (game: Game, move: number): string[] => partsOf(game, move).map(({ name }) => name);
+    expect(partsOf(told, 0)).toEqual([{ name: 'canyon', words: ['built in the canyon', 'got a harbour'] }]);
+    expect(partsOf(told, 2)).toEqual([{ name: 'harbour', words: ['used a harbour', 'lost it'] }, { name: 'flowers', words: ['built in the flowers'] }]);
+    expect(named({ ...told, moves: [...told.moves.slice(0, 2), 'flowers harbour C4-C2/canyon'] }, 2)).toEqual(['harbour', 'no flowers']);
+    expect(named(playedOut([ANNA, BO], 30), 22)).toEqual(['oasis']); // That took their last house, so it isn't that the card found no room.
+  });
+
+  it('can show the table in the middle of a turn', () => {
+    const { houses, player, seats } = villageAt(told, 3, 1);
+    expect([player, seats[ANNA]!.helpers, names(HEXES.filter((hex) => houses[hex] === ANNA))]).toEqual([ANNA, [], 'C2 C3 D3']);
+    const game = playedOut([ANNA, BO, CIA], 12);
+    for (const [move] of game.moves.entries()) {
+      const [all, whole] = [villageAt(game, move + 1, partsOf(game, move).length), villageAt(game, move + 1)];
+      expect([all.houses, all.seats[all.player]!.helpers]).toEqual([whole.houses, whole.seats[playerOf(game, move)]!.helpers]);
+    }
   });
 });

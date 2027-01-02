@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
+import type { Part } from '../shared/game';
+import { listOf } from '../shared/words';
 import { trying } from './kept';
 import type { RoundOf, Stretch } from './log';
 import { foldedUntil, roundsOf, startsRound } from './log';
@@ -44,25 +46,37 @@ export function ViewSwitch({ view, onView, unseen }: { view: View; onView: (view
   );
 }
 
-/** The log knows nothing about the game, only that it is played in moves that have names. */
+/** The log knows nothing about the game, only that it is played in moves, and that these are made of parts that have names. */
 interface Props {
-  readonly moves: readonly string[];
+  /** How many moves have been played. */
+  readonly played: number;
+  readonly partsOf: (move: number) => readonly Part[];
   readonly roundOf: RoundOf;
   /** Whose round it is, when it is someone's own. */
   readonly markOf: ((move: number) => ReactNode) | undefined;
-  /** How many moves had been played at the moment on the board. */
+  /** How many moves had been played at the moment on the board, and which part of the last one that is, if not the whole move. */
   readonly shown: number;
-  readonly onMove: (ply: number) => void;
+  readonly part: number | undefined;
+  readonly onMove: (ply: number, part: number) => void;
 }
 
-function Move({ moves, shown, onMove, move }: Props & { move: number }) {
+/** Each part of a move, with what stands before the first one and after the last. */
+function Move({ played, partsOf, shown, part, onMove, move, before, after }: Props & { move: number; before?: ReactNode; after?: ReactNode }) {
   const ply = move + 1;
-  const isNow = ply === moves.length;
-  return (
-    <button type="button" className={`move${ply === shown ? (isNow ? ' now' : ' chosen') : ''}`} aria-current={ply === shown} onClick={() => onMove(ply)}>
-      {moves[move]}
-    </button>
-  );
+  const parts = partsOf(move);
+  return parts.map(({ name, words: [, ...more] }, index) => {
+    const isLast = index === parts.length - 1;
+    const isShown = ply === shown && index + 1 === (part ?? parts.length);
+    return (
+      <span key={index}>
+        {index === 0 && before}
+        <button type="button" className={`move${isShown ? (isLast && ply === played ? ' now' : ' chosen') : ''}`} aria-current={isShown} onClick={() => onMove(ply, index + 1)}>
+          {name}{more.length > 0 && <small> {more.join(', ')}</small>}
+        </button>
+        {isLast && after}
+      </span>
+    );
+  });
 }
 
 /** Moves in the chat, in a line between the messages. */
@@ -78,11 +92,17 @@ export function MoveLine({ stretch, ...props }: Props & { stretch: Stretch }) {
     <li className="move-line">
       {first > from && <button type="button" className="fold" onClick={() => setUnfolded(true)}>{markOf ? 'Turns' : 'Moves'} {roundOf(from)}–{roundOf(first - 1)}</button>}
       {Array.from({ length: to - first }, (_, index) => first + index).map((move) => (
-        <span key={move}>
-          {startsRound(move, roundOf) ? <i>{roundOf(move)}.</i> : move === first && <i>{roundOf(move)}…</i>}
-          {(startsRound(move, roundOf) || move === first) && markOf?.(move)}
-          <Move {...props} move={move} />
-        </span>
+        <Move
+          key={move}
+          {...props}
+          move={move}
+          before={
+            <>
+              {startsRound(move, roundOf) ? <i>{roundOf(move)}.</i> : move === first && <i>{roundOf(move)}…</i>}
+              {(startsRound(move, roundOf) || move === first) && markOf?.(move)}
+            </>
+          }
+        />
       ))}
     </li>
   );
@@ -90,11 +110,11 @@ export function MoveLine({ stretch, ...props }: Props & { stretch: Stretch }) {
 
 /** Every move in the game, a round at a time. */
 export function MoveList({ comments, onComments, ...props }: Props & { comments: ReadonlyMap<number, number>; onComments: (ply: number) => void }) {
-  const { moves, roundOf, markOf } = props;
-  if (moves.length === 0) return <p className="quiet empty">No moves yet.</p>;
+  const { played, partsOf, roundOf, markOf } = props;
+  if (played === 0) return <p className="quiet empty">No moves yet.</p>;
   return (
     <ol className={markOf ? 'move-list turns' : 'move-list'} aria-label="Moves">
-      {roundsOf(moves.length, roundOf).map((round) => (
+      {roundsOf(played, roundOf).map((round) => (
         <li key={round[0]}>
           <i>{roundOf(round[0]!)}.</i>
           {markOf?.(round[0]!)}
@@ -102,14 +122,18 @@ export function MoveList({ comments, onComments, ...props }: Props & { comments:
             {round.map((move) => {
               const count = comments.get(move + 1);
               return (
-                <span key={move}>
-                  <Move {...props} move={move} />
-                  {count !== undefined && (
-                    <button type="button" className="comments" aria-label={`${count} ${count === 1 ? 'comment' : 'comments'} on ${moves[move]}`} onClick={() => onComments(move + 1)}>
-                      <Icon of="comment" />{count}
-                    </button>
-                  )}
-                </span>
+                <Move
+                  key={move}
+                  {...props}
+                  move={move}
+                  after={
+                    count !== undefined && (
+                      <button type="button" className="comments" aria-label={`${count} ${count === 1 ? 'comment' : 'comments'} on ${listOf(partsOf(move).map(({ name }) => name))}`} onClick={() => onComments(move + 1)}>
+                        <Icon of="comment" />{count}
+                      </button>
+                    )
+                  }
+                />
               );
             })}
           </div>

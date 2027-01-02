@@ -38,6 +38,18 @@ export function foldedUntil([from, to]: Stretch, roundOf: RoundOf): number {
   return kept;
 }
 
+/** A place in the log: how many moves had been played, and how many of the parts that the last one was made of. */
+export interface Stop {
+  readonly ply: number;
+  readonly part: number;
+}
+
+/** One part back in the log, or one on. `partsIn` says how many parts the last of so many moves has, and for the start that is none. */
+export function stepFrom({ ply, part }: Stop, by: -1 | 1, partsIn: (ply: number) => number): Stop {
+  if (by === -1) return part > 1 ? { ply, part: part - 1 } : { ply: ply - 1, part: partsIn(ply - 1) };
+  return part < partsIn(ply) ? { ply, part: part + 1 } : { ply: ply + 1, part: 1 };
+}
+
 /** The moves of a whole game, round by round. */
 export function roundsOf(played: number, roundOf: RoundOf): number[][] {
   const rounds: number[][] = [];

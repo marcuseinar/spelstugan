@@ -17,6 +17,17 @@ export interface Story {
 /** The latest first. */
 export const STORIES: readonly Story[] = [
   {
+    id: 'actions',
+    day: '2027-01-02',
+    icon: 'rewind',
+    headline: 'See what every landmark did in Bygden',
+    text: [
+      'Tap Moves at a table in Bygden. Every turn now lists what was done in it, in order: the land of the card, and each landmark that was used. Tap one of them, and the map goes to where it happened. A dashed edge marks the place a house was moved from.',
+      'A landmark leaves you for good when none of your houses stands beside it any more. The game now warns you on your turn, while you can still undo it.',
+    ],
+    picture: 'A part of the map in Bygden. A dashed edge marks where a house stood, and a whole one where it stands now, two steps away. Under it is that turn in the list of moves: forest, paddock and farm, and paddock is chosen.',
+  },
+  {
     id: 'tips',
     day: '2027-01-01',
     icon: 'settings',

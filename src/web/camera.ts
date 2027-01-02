@@ -130,6 +130,11 @@ export class Camera {
     return this.close / this.view.scale;
   }
 
+  /** Whether it was asked for the whole map, and you haven't moved it since. */
+  get showsAll(): boolean {
+    return this.goal === null;
+  }
+
   get isClose(): boolean {
     return this.view.scale > 1.1 * this.smallest;
   }
