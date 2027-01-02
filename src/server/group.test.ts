@@ -60,7 +60,7 @@ describe('getting in', () => {
     gone.anna.send({ type: 'leave', erase: false });
     await gone.anna.closed;
     const mine = await post('/api/groups/mine', {}, cookies);
-    expect(await mine.json()).toMatchObject([{ id: stay.id, name: 'Friday games', you: 1, unread: 0, turns: [] }]);
+    expect(await mine.json()).toEqual([{ id: stay.id }]);
     expect(mine.headers.get('set-cookie')).toContain(`__Host-login-${gone.id}=; Path=/; Max-Age=0`);
   });
 
@@ -73,7 +73,7 @@ describe('getting in', () => {
 
   it('shows your other groups when one of them fails', async () => {
     const [broken, fine] = [await annasGroup(), await annasGroup()];
-    await runInDurableObject(groupWith(broken.id), (_, { storage }) => void storage.sql.exec('DROP TABLE reads'));
+    await runInDurableObject(groupWith(broken.id), (_, { storage }) => void storage.sql.exec('DROP TABLE logins'));
     const mine = await post('/api/groups/mine', {}, `${broken.cookie}; ${fine.cookie}`);
     expect((await mine.json<Mine[]>()).map(({ id }) => id)).toEqual([fine.id]);
     expect(mine.headers.get('set-cookie')).not.toContain(broken.id); // Still signed in there.

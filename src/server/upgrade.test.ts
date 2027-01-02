@@ -2,7 +2,7 @@ import { evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { expect, it } from 'vitest';
 import { positionAfter } from '../shared/chess';
 import { playerOf, turnOf } from '../shared/game';
-import { annasGroup, groupWith, Phone, post } from './testing';
+import { annasGroup, groupWith, Phone } from './testing';
 
 const [ANNA, BO] = [1, 2];
 const BEFORE_PLAYERS = 8; // How many changes to the database there were when games only had a white and a black.
@@ -80,7 +80,6 @@ it('works on after a delivery is undone, and leaves what that one stored for whe
   const table = { name: expect.stringContaining('table'), game: null };
   expect(channels).toMatchObject([{ name: 'general' }, { id: 2, ...table }, { id: 3, ...table }, { id: 4, ...table }]);
   for (const channel of [2, 3, 4]) expect(await phone.say('Where did our game go?', channel)).toMatchObject({ channel, ply: null });
-  expect(await (await post('/api/groups/mine', {}, cookie)).json()).toMatchObject([{ id, turns: [] }]);
 
   expect(await schema()).toBe(newer);
   const kept = await runInDurableObject(group, (_, { storage }) => storage.sql.exec('SELECT game FROM games ORDER BY channel').toArray());

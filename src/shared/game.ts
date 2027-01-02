@@ -1,3 +1,4 @@
+import { chance } from './chance';
 import { chess } from './chess';
 import { climb } from './climb';
 import { rails } from './rails';
@@ -103,8 +104,6 @@ export interface Rules {
 export const GAMES: Readonly<Record<Kind, Rules>> = { chess, climb, rails, village };
 export const KINDS = Object.keys(GAMES) as Kind[];
 const ENDINGS: Readonly<Record<string, string>> = { resigned: 'by resignation', left: 'because the other player left', time: 'by the clock' };
-
-export const chance: Chance = (sides = 6) => Math.floor(Math.random() * sides) + 1;
 
 export function newGame(kind: Kind, players: readonly number[], roll = chance, own?: string): Game {
   const start = GAMES[kind].deal?.(players.length, roll, own);

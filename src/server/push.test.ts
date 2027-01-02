@@ -3,7 +3,7 @@ import { runDurableObjectAlarm } from 'cloudflare:test';
 import type { Wishes } from '../shared/protocol';
 import type { Time } from '../shared/time';
 import type { Notice } from './push';
-import { annasGroup, groupWith, post } from './testing';
+import { annasGroup, chanceGives, groupWith, post } from './testing';
 
 const BO = 2;
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -66,7 +66,7 @@ describe('being told that it is your turn', () => {
     const group = await annasGroup();
     const { phone: bo, device, reach, look, hears } = await goesAway('Bo', group, {});
     const start = async (first: 'Anna' | 'Bo', time?: Time) => {
-      vi.spyOn(Math, 'random').mockReturnValue(first === 'Anna' ? 0 : 0.9);
+      chanceGives(first === 'Anna' ? 1 : 2);
       group.anna.send({ type: 'new-game', kind: 'chess', against: [BO], time });
       return (await group.anna.next('channel')).channel.id;
     };
@@ -143,7 +143,7 @@ describe('being told that it is your turn', () => {
     const [bo, carin] = [await goesAway('Bo', group, {}), await goesAway('Carin', group, {})];
     let now = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => now);
-    vi.spyOn(Math, 'random').mockReturnValue(0.9); // Bo goes first, then Carin.
+    chanceGives(6); // The last seat each time, so Bo goes first, then Carin.
     group.anna.send({ type: 'new-game', kind: 'climb', against: [2, 3], time: { each: 86_400_000 } });
     const { id: channel } = (await group.anna.next('channel')).channel;
     now += 86_400_000;
@@ -164,10 +164,10 @@ describe('being told that it is your turn', () => {
 
   it('waits until a climber has stopped or fallen', async () => {
     const { anna, device } = await boIsAway();
-    vi.spyOn(Math, 'random').mockReturnValue(0); // Anna goes first,
+    chanceGives(1); // Anna goes first,
     anna.send({ type: 'new-game', kind: 'climb', against: [BO] });
     const { id: channel } = (await anna.next('channel')).channel;
-    vi.mocked(Math.random).mockReturnValue(0.55); // and throws only fours.
+    chanceGives(4); // and throws only fours.
     for (const [ply, move] of [[0, 'roll'], [0, '8 8'], [1, 'anchor']] as const) {
       expect(sent).toHaveLength(0);
       anna.send({ type: 'move', channel, ply, move });
@@ -179,7 +179,7 @@ describe('being told that it is your turn', () => {
 
   it('says nothing of a card that only the player has seen', async () => {
     const { anna, device } = await boIsAway();
-    vi.spyOn(Math, 'random').mockReturnValue(0); // Anna goes first, and every card is red.
+    chanceGives(1); // Anna goes first, and every card is red.
     anna.send({ type: 'new-game', kind: 'rails', against: [BO] });
     const { id: channel } = (await anna.next('channel')).channel;
     for (const [ply, move] of ['keep 0 1', 'take', 'take'].entries()) {
@@ -276,7 +276,7 @@ describe('being told about messages', () => {
     const { anna } = group;
     const bo = await goesAway('Bo', group, MESSAGES);
     const carin = await goesAway('Carin', group, { turns: true, messages: false });
-    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    chanceGives(2);
     anna.send({ type: 'new-game', kind: 'chess', against: [BO] }); // Bo has the first move.
     anna.send({ type: 'new-game', kind: 'chess', against: [3] }); // So has Carin.
     expect(await carin.hears(1)).toMatchObject({ title: 'Anna wants to play', app_badge: '1' });

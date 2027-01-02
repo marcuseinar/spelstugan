@@ -1,6 +1,7 @@
+import type { Mine } from '../shared/protocol';
 import { LIMITS } from '../shared/protocol';
 import type { Entry, Group } from './group';
-import { groupWith } from './groups';
+import { groupWith, mayStartGroup } from './groups';
 import { cleanLine, parsePicture, parseTrouble } from './input';
 import { parseAddress } from './push';
 import { randomCode } from './secrets';
@@ -96,6 +97,7 @@ async function startGroup(request: Request, env: Env): Promise<Response> {
   const groupName = cleanLine(body?.group, LIMITS.groupName);
   const name = cleanLine(body?.name, LIMITS.name);
   if (groupName === null || name === null) return problem(400, 'Give the group a name, and yourself one too.');
+  if (!(await mayStartGroup(env))) return problem(429, 'Too many groups were started today. Try again tomorrow.');
   const id = randomCode(12);
   return arrive(request, env, id, await groupWith(env, id).create(groupName, name));
 }
@@ -113,10 +115,10 @@ async function askMine<T>(request: Request, env: Env, ask: (group: ReturnType<ty
 /** The groups this browser is signed in to. Logins that no longer work are cleared away, and the others last for another 400 days. */
 async function myGroups(request: Request, env: Env): Promise<Response> {
   const headers = new Headers();
-  const groups = await askMine(request, env, async (group, login, id) => {
-    const mine = await group.mine(login);
-    headers.append('set-cookie', mine === null ? loginCookie(id, '', 0) : loginCookie(id, login, LOGIN_LIFETIME));
-    return mine && { id, ...mine };
+  const groups = await askMine<Mine>(request, env, async (group, login, id) => {
+    const isIn = await group.knows(login);
+    headers.append('set-cookie', isIn ? loginCookie(id, login, LOGIN_LIFETIME) : loginCookie(id, '', 0));
+    return isIn ? { id } : null;
   });
   return Response.json(groups, { headers });
 }
@@ -191,9 +193,13 @@ function loginsOf(request: Request): Map<string, string> {
   return new Map(Array.from(cookies.matchAll(LOGIN_COOKIE), ([, id, login]) => [id as string, login as string]));
 }
 
+/** What was sent along, or null if that makes no sense. Stops reading once it is too much. */
 async function readBody(request: Request, largest = LARGEST_BODY): Promise<Record<string, unknown> | null> {
-  const raw = await request.text();
-  if (raw.length > largest) return null;
+  let raw = '';
+  for await (const part of request.body?.pipeThrough(new TextDecoderStream()) ?? []) {
+    raw += part;
+    if (raw.length > largest) return null;
+  }
   try {
     const body: unknown = JSON.parse(raw);
     return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null;
