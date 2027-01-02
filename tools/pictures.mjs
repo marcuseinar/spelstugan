@@ -56,6 +56,14 @@ async function pretend(page, game, shows) {
 const climb = (page, more) => pretend(page, { kind: 'climb', players: [1, 2, 3], ended: null, ...more }, '.game .mountain');
 
 const PICTURES = {
+  actions: async (page) => {
+    await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...VILLAGE }, '.game .village');
+    await page.getByRole('button', { name: 'Moves', exact: true }).tap();
+    await page.getByRole('button', { name: 'paddock', exact: true }).last().tap();
+    await page.waitForTimeout(400);
+    const [from, turn] = [await page.locator('.country .moved').boundingBox(), await page.locator('li:has(.chosen)').boundingBox()];
+    return card(await cut(page, { x: 0, y: from.y - 15, width: 400, height: 166 }), 'left: 24px; width: 352px; top: 18px; border-radius: 18px') + card(await cut(page, { x: 0, y: turn.y - 6, width: 400, height: turn.height + 12 }), 'left: 24px; width: 352px; bottom: 18px; border-radius: 14px');
+  },
   tips: async (page) => {
     await pretend(page, { kind: 'village', players: [1, 2, 3], ended: null, ...VILLAGE }, '.game .village');
     await page.getByRole('button', { name: 'More', exact: true }).tap();

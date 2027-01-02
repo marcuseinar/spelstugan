@@ -18,6 +18,8 @@ export interface BoardProps {
   readonly state: GroupState;
   /** The moment to show, as how many moves had been played. */
   readonly ply: number;
+  /** Which part of the last of them to show, counted from 1, with the board as it was right after that. Left out for the whole move. */
+  readonly part?: number | undefined;
   /** Whether that is an earlier moment than now. */
   readonly past: boolean;
   /** Whether you got there by taking back the move after it. */

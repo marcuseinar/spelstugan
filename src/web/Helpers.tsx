@@ -4,8 +4,7 @@ import { isPlayer } from '../shared/game';
 import type { Helper } from '../shared/land';
 import { HELPERS } from '../shared/land';
 import type { Reason, Village } from '../shared/village';
-import { askedBy, helpersNow, HOUSES, isMover, mustBuild, pointsFor, reasonsIn, totalOf, villageAt, WHERE } from '../shared/village';
-import { listOf } from '../shared/words';
+import { askedBy, helpersNow, HOUSES, inAll, isMover, mustBuild, pointsFor, reasonsIn, totalOf, villageAt, WHERE } from '../shared/village';
 import { Face } from './art';
 import type { BoardProps } from './Board';
 import { Drawer } from './Drawer';
@@ -127,27 +126,26 @@ export function VillageControls(props: BoardProps) {
 /** In the place of whose turn it is, from the first thing you do until you are done. Without tips it only tells you what you couldn't know. */
 export function aboutTurn(props: BoardProps): ReactNode {
   const { onMove, tips = false, onPick } = props;
-  const { now, words, asked, from, ways, open, isFull } = turnSoFar(props);
+  const { now, words, lost, asked, from, ways, open, isFull } = turnSoFar(props);
   const { card } = now.seats[now.player]!;
   const count = mustBuild(now);
   const toMove = [...ways.keys()].filter((hex) => hex in now.houses).length;
   if (asked && open === null) return <div className="answer"><p className="grow" role="status">{wordsAbout(props, now, asked)}</p><IconButton icon="close" label="Close" onClick={() => onPick?.(write(words))} /></div>;
-  if (!onMove || !card || (!isFull && (!tips || (words.length === 0 && open === null)))) return null;
-  return (
-    <p className="grow says" role="status">
-      {open !== null ? `${open in now.houses ? 'Move it' : 'Build here'} with ${eitherOf(ways.get(open)!)}?`
-      : from !== null ? <><strong>{capital(words.at(-2)!)}</strong>: move it {HELP[words.at(-2) as Helper]}.</>
-      : isFull ? `There is no room left ${WHERE[card]}.`
-      : count > 0 ? `${count} more ${WHERE[card]}${now.ready.length > 0 && helpersNow(now).length === 0 ? `, then your ${now.ready.length === 1 ? now.ready[0] : 'landmarks'}` : ''}.`
-      : ways.size > 0 ? `${toMove === 0 ? 'Build one more' : toMove === ways.size ? 'Move a house' : 'Use a landmark'}, or finish.`
-      : 'That is your turn.'}
-    </p>
-  );
+  if (!onMove || !card) return null;
+  const ask = open !== null ? `${open in now.houses ? 'Move it' : 'Build here'} with ${eitherOf(ways.get(open)!)}?`
+    : from !== null && <><strong>{capital(words.at(-2)!)}</strong>: move it {HELP[words.at(-2) as Helper]}.</>;
+  const news = isFull ? `There is no room left ${WHERE[card]}.`
+    : lost.length > 0 && <><strong>You lose {inAll(lost)} for good</strong>: no house beside {lost.length > 1 ? 'them' : 'it'}.</>;
+  const next = count > 0 ? `${count} more ${WHERE[card]}${now.ready.length > 0 && helpersNow(now).length === 0 ? `, then your ${now.ready.length === 1 ? now.ready[0] : 'landmarks'}` : ''}.`
+    : ways.size > 0 ? `${toMove === 0 ? 'Build one more' : toMove === ways.size ? 'Move a house' : 'Use a landmark'}, or finish.`
+    : 'That is your turn.';
+  const says = (tips && ask) || news || (tips && words.length > 0 && next);
+  return says ? <p className="grow says" role="status">{says}</p> : null;
 }
 
 function wordsAbout({ game, state, onMove }: BoardProps, now: Village, asked: string): ReactNode {
   const [what, which] = asked.split(' ');
-  const landmarksOf = (player: number): string => listOf(helpersIn(now).flatMap((one) => [[], [one], [`two ${one.replace(/is$/, 'e')}s`]][countOf(now, player, one)]!)) || 'none yet';
+  const landmarksOf = (player: number): string => inAll(now.seats[player]!.helpers.map((place) => now.help[place]!)) || 'none';
   if (what === 'have') {
     const { card } = now.seats[state.you]!;
     const yours = !onMove ? card && <>Next turn you build <strong>{WHERE[card]}</strong>. Nobody else sees that before.</> : mustBuild(now) > 0 ? <>Build <strong>{askedBy(now)}</strong>, beside your own if you can.</> : 'You have built all that your card asks for.';
@@ -165,7 +163,8 @@ function wordsAbout({ game, state, onMove }: BoardProps, now: Village, asked: st
 
 /** Whether you have this helper, and when they can start. */
 function helpSays(now: Village, you: number | null, helper: Helper, isYours: boolean): string {
-  if (you === null || countOf(now, you, helper) === 0) return 'Build a house beside one, and it helps you every turn after that. Each has room for two friends.';
+  const had = you === null ? [] : now.seats[you]!.had.filter((place) => now.help[place] === helper);
+  if (you === null || countOf(now, you, helper) === 0) return had.length > 0 ? 'You had one, and lost it for good when your last house beside it moved away.' : 'Build a house beside one, and it helps you every turn after that. Each has room for two friends.';
   if (!isYours) return `It helps you ${countOf(now, you, helper) > 1 ? 'twice' : 'once'} every turn.`;
   if (now.ready.includes(helper)) return mustBuild(now) > 0 && helpersNow(now).length === 0 ? 'It helps before your three houses or after them, not in between.' : 'There is nothing it can do right now.';
   return now.fresh.some((place) => now.help[place] === helper) ? 'It helps from your next turn on.' : 'It has helped you this turn.';
